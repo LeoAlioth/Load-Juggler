@@ -24,6 +24,7 @@
 - **The early-start note names the real start time**: a tank waiting for an early start read *Early start HH:MM* with the current time for the last 15-20 minutes before the group really started - the note counted back without the 10 % margin the start itself waits for. It now shows the time the group will start.
 - **A faulted charger no longer reads *Charging***: a charger whose connector reports *Faulted* showed *Charging* whenever it had a limit; its status now reads *Charger fault*.
 - **No more "Start transaction failed" when a charger starts by itself**: Load Juggler starts a charging session itself (the charger's charge control) only once a car has been plugged in for 15 seconds. A charger that starts its own session a few seconds after the plug (an EVBox) rejected the start sent in that moment, and the ocpp integration showed a warning.
+- **A paused charger no longer reads *readout stuck***: a charger that leaves its per-phase readings standing while Load Juggler holds it at 0 A (an EVBox) read *Paused (readout stuck - controlled on assumed current)* on every pause. Load Juggler was already controlling it on 0 A; the note now shows only when a reading contradicts a limit above 0 A.
 
 ## 2.1.7
 
