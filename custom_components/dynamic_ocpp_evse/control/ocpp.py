@@ -39,6 +39,24 @@ from ..const import (
 )
 from ..helpers import detect_charge_rate_unit, get_entry_value, stored_legs, load_label
 from . import stamp_command
+
+
+# Seconds a plugged-in status must have held before Load Juggler starts a
+# transaction itself (the charge-control switch, RemoteStartTransaction). A
+# charger that starts its own transaction does so within seconds of the plug -
+# Home's EVBox 6 s after Preparing - and a remote start in that window is
+# rejected: "Start transaction failed with response Rejected" (2026-11-29).
+REMOTE_START_SETTLE_S = 15.0
+
+
+def remote_start_due(status_state, now: datetime | None = None) -> bool:
+    """Has the connector's status held long enough for a remote start? A state
+    with no ``last_changed`` (nothing to wait on) never holds it up."""
+    changed = getattr(status_state, "last_changed", None)
+    if changed is None:
+        return True
+    now = now or datetime.now(timezone.utc)
+    return (now - changed).total_seconds() >= REMOTE_START_SETTLE_S
 from .. import units
 
 _LOGGER = logging.getLogger(__name__)
@@ -369,6 +387,7 @@ async def send_ocpp_command(
         and charge_control_state.state == "off"
         and limit > 0
         and car_plugged_in
+        and remote_start_due(connector_status_state)
     ):
         _LOGGER.info(
             f"Charge control switch {sensor._charge_control_entity} is off but limit is "
