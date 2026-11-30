@@ -229,6 +229,21 @@ def test_going_back_to_three_phases_would_pause_the_second_charger():
     assert paused_by_three_phases(site, "stara") is None
 
 
+def test_a_charger_drawing_nothing_is_still_weighed_at_its_minimum_on_three_phases():
+    """JUG-42, 2026-11-20 19:39: Stara's car had finished (SuspendedEV, drawing
+    nothing, its draw settled at 0) and it went back to three phases beside Nova
+    charging on one. Its 0 A footprint left Nova untouched in the trial, though
+    a restart would take 6 A on every leg and pause Nova."""
+    site, stara, nova = _two_chargers(4400, stara_phases=ONE, drawing=False)
+    stara.connector_status = "SuspendedEV"
+    stara.draw_settled = True
+    calculate_all_load_targets(site)
+    assert nova.available_current >= 6
+    assert paused_by_three_phases(site, "stara") == "charger_nova"
+    # the trial leaves the real site alone
+    assert stara.l1_current == 0.0 and stara.active_phases_mask == stara.l1_phase
+
+
 def test_a_sharing_site_narrows_to_one_phase_for_a_waiting_load():
     spares = lambda: (9.5, "charger_nova")
     phases, since, reason = _decide(on=THREE, permit=6.2, spares=spares, sharing=True)

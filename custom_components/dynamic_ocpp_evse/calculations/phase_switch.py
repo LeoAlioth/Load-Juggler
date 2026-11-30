@@ -55,10 +55,19 @@ def _runs(load: LoadContext) -> bool:
     return load.available_current > 0 and load.available_current >= load.min_current
 
 
-def _trial(site: SiteContext, load_id: str, phases: int) -> SiteContext:
-    """The site calculated again on a copy, with that one load on ``phases``."""
+def _trial(site: SiteContext, load_id: str, phases: int, *, drawing: bool = False) -> SiteContext:
+    """The site calculated again on a copy, with that one load on ``phases``.
+    ``drawing``: book it as drawing at least its minimum on every leg, so a
+    charger whose car draws nothing now still takes the room its next start
+    would (JUG-42: a finished car went back to three phases beside a charger
+    sharing one, and its restart would have paused that charger)."""
     trial = deepcopy(site)
-    set_phases(next(c for c in trial.loads if c.load_id == load_id), phases)
+    load = next(c for c in trial.loads if c.load_id == load_id)
+    set_phases(load, phases)
+    if drawing:
+        load.l1_current = max(load.l1_current, load.min_current)
+        load.l2_current = max(load.l2_current, load.min_current)
+        load.l3_current = max(load.l3_current, load.min_current)
     calculate_all_load_targets(trial)
     return trial
 
@@ -84,7 +93,7 @@ def paused_by_three_phases(site: SiteContext, load_id: str) -> str | None:
     running = [c.load_id for c in site.loads if c.load_id != load_id and _runs(c)]
     if not running:
         return None
-    trial = {c.load_id: c for c in _trial(site, load_id, THREE).loads}
+    trial = {c.load_id: c for c in _trial(site, load_id, THREE, drawing=True).loads}
     return next((trial[i].entity_id for i in running if not _runs(trial[i])), None)
 
 

@@ -640,6 +640,36 @@ def test_a_waiting_load_says_when_it_will_start_and_at_what_power():
     assert with_early_start("Off", {}) == "Off"
 
 
+def test_the_note_names_the_time_the_group_actually_starts():
+    """JUG-47, Kozolec 2026-11-23: the note counted back at 1.0 x the group's
+    power, the start at EARLY_START_MARGIN x, so for the last stretch before each
+    start the note named the current time and seemed to slide with the clock.
+    The note's time is where ``early_group`` turns due."""
+    from datetime import datetime, timedelta, timezone
+    from unittest.mock import patch
+
+    from custom_components.dynamic_ocpp_evse.calculations.forecast_excess import early_group
+    from custom_components.dynamic_ocpp_evse.const import DOMAIN
+
+    site = _site()
+    site.loads = [_tank(early_start_ok=False), _tank(early_start_ok=False)]
+    site.loads[1].load_id = "other"
+    planned, hours = 2.4, 8.0
+    now = datetime(2026, 11, 23, 5, 0, tzinfo=timezone.utc)
+    hass = SimpleNamespace(data={DOMAIN: {"loads": {"tank": {}, "other": {}}}})
+    with patch("custom_components.dynamic_ocpp_evse.engine.hub_calculation.dt_util.utcnow", return_value=now), \
+            patch("custom_components.dynamic_ocpp_evse.engine.hub_calculation.dt_util.as_local", side_effect=lambda t: t):
+        _publish_early_start(hass, {"_excess_by_forecast_on": True}, site, planned, hours, False)
+    note = hass.data[DOMAIN]["loads"]["tank"]["early_start_note"]
+    hhmm = note.split()[2]
+    at = now.replace(hour=int(hhmm[:2]), minute=int(hhmm[3:]))
+    left = hours - (at - now).total_seconds() / 3600
+    watts = [3800 / 2] * 2
+    # a minute before the named time it is not due, at the named time (to the minute) it is
+    assert not early_group(watts, [None, None], planned, left + 2 / 60)[0]
+    assert early_group(watts, [None, None], planned, left - 1 / 60)[0]
+
+
 def test_a_load_not_due_does_not_start_on_the_top_up():
     # 3 kW into the battery, 2 kW of it topped up into the pool: the boiler that is
     # not due must not read that as its surplus, one that is due does

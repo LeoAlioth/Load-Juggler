@@ -6310,6 +6310,104 @@ async def test_a_finished_car_stops_getting_profiles_even_though_the_entity_says
     )
 
 
+async def test_our_own_hold_keeps_a_finished_car_out_of_the_share(
+    hass,
+    mock_hub_entry,
+    mock_charger_entry,
+    charger_sensor,
+):
+    """JUG-44, the third site 2026-11-20 19:40: a charger we held at 0 A
+    (SuspendedEVSE, here a phase switch's pause) whose car had finished kept
+    half of the Shared pool. The car-idle marker now outlives our hold; a hold
+    that starts with no marker (the car was charging) keeps the charger active."""
+    import time
+
+    from custom_components.dynamic_ocpp_evse.engine.load_builders import (
+        _build_evse_load,
+    )
+
+    hass.states.async_set("sensor.wallbox_1_status_connector", "SuspendedEVSE")
+    hass.states.async_set(
+        "sensor.wallbox_1_current_import", "0.0",
+        {"device_class": "current", "unit_of_measurement": "A",
+         "l1_current": 0.0, "l2_current": 0.0, "l3_current": 0.0},
+    )
+    load_rt = (
+        hass.data.setdefault(DOMAIN, {})
+        .setdefault("loads", {})
+        .setdefault(mock_charger_entry.entry_id, {})
+    )
+    # held while charging: no idle marker, still wants power
+    load_rt.pop("_suspended_ev_since", None)
+    held = _build_evse_load(hass, mock_charger_entry, 230, "wallbox_1", 1)
+    assert held.connector_status == "SuspendedEVSE"
+    assert "_suspended_ev_since" not in load_rt
+    # held after the car had sat idle (SuspendedEV, 0 A) past the timeout
+    load_rt["_suspended_ev_since"] = time.monotonic() - 600
+    finished = _build_evse_load(hass, mock_charger_entry, 230, "wallbox_1", 1)
+    assert finished.connector_status == "Finishing"
+    # the car draws again: the marker goes
+    hass.states.async_set("sensor.wallbox_1_status_connector", "Charging")
+    _build_evse_load(hass, mock_charger_entry, 230, "wallbox_1", 1)
+    assert "_suspended_ev_since" not in load_rt
+
+
+async def test_a_charger_gone_offline_mid_charge_is_booked_at_its_maximum_for_a_while(
+    hass,
+    mock_hub_entry,
+    mock_charger_entry,
+    charger_sensor,
+):
+    """JUG-45, the third site 2026-11-20 19:34: Nova rebooted mid-charge and for
+    20 s charged at its own default (16 A on three phases) while its unavailable
+    status read as no car, so the other charger was paused. Unavailable within
+    EVSE_OFFLINE_HOLD_S of Charging, it is booked at its maximum on its legs;
+    later, or with no charge before, unavailable stays inactive."""
+    import time
+
+    from custom_components.dynamic_ocpp_evse.calculations.models import is_inactive_status
+    from custom_components.dynamic_ocpp_evse.const import EVSE_OFFLINE_HOLD_S
+    from custom_components.dynamic_ocpp_evse.engine.load_builders import (
+        _build_evse_load,
+    )
+
+    load_rt = (
+        hass.data.setdefault(DOMAIN, {})
+        .setdefault("loads", {})
+        .setdefault(mock_charger_entry.entry_id, {})
+    )
+    hass.states.async_set("sensor.wallbox_1_status_connector", "Charging")
+    _build_evse_load(hass, mock_charger_entry, 230, "wallbox_1", 1)
+    assert "_charging_seen_at" in load_rt
+
+    # off OCPP: the status and its meter go unavailable together
+    hass.states.async_set("sensor.wallbox_1_status_connector", "unavailable")
+    hass.states.async_set("sensor.wallbox_1_current_import", "unavailable")
+    held = _build_evse_load(hass, mock_charger_entry, 230, "wallbox_1", 1)
+    assert held.connector_status == "Charging"
+    assert held.l1_current == held.l2_current == held.l3_current == held.max_current > 0
+    assert held.draw_settled and not held.unmetered
+    # a meter that still reads is believed (test_a_plugged_in_charger_keeps_its_measured_draw)
+    hass.states.async_set(
+        "sensor.wallbox_1_current_import", "13.2",
+        {"device_class": "current", "unit_of_measurement": "A"},
+    )
+    metered = _build_evse_load(hass, mock_charger_entry, 230, "wallbox_1", 1)
+    assert metered.connector_status == "Charging" and metered.l1_current == 13.2
+    hass.states.async_set("sensor.wallbox_1_current_import", "unavailable")
+
+    # past the hold: an offline charger draws nothing as far as we know
+    load_rt["_charging_seen_at"] = time.monotonic() - EVSE_OFFLINE_HOLD_S - 1
+    gone = _build_evse_load(hass, mock_charger_entry, 230, "wallbox_1", 1)
+    assert is_inactive_status(gone.connector_status)
+
+    # never seen charging: no hold either
+    load_rt.pop("_charging_seen_at")
+    assert is_inactive_status(
+        _build_evse_load(hass, mock_charger_entry, 230, "wallbox_1", 1).connector_status
+    )
+
+
 # ── The Excess verdict counts only the rate the battery MAY take ───────
 #
 # The engine half of the narrowing. The charge control publishes what it is

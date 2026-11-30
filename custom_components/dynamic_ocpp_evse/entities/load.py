@@ -10,6 +10,8 @@ from homeassistant.core import callback
 from datetime import datetime, timezone
 from ..const import (
     behaviour_type,
+    PHASE_SWITCH_SETTLE_S,
+    RT_PHASE_SWITCH_AT,
     CONF_LOAD_PRIORITY,
     CONF_BINARY_MIN_OFF_TIME,
     CONF_CHARGE_PAUSE_DURATION,
@@ -965,7 +967,15 @@ class LoadJugglerDeviceSensor(SiteFreshnessMixin, LoadEntityMixin, SensorEntity)
             idle = hub_data.get("load_connector_status", {}).get(
                 self.config_entry.entry_id
             ) == "Finishing"
-            if self._pause_started_at is None and self._had_runnable_permit and not idle:
+            # Nor while a phase change of ours settles (JUG-43): the switch
+            # restarts the allowance at the minimum and the charger stops to
+            # switch, so a shortage of a cycle or two is expected - the third
+            # site's Nova moved to one phase to share and then sat paused for
+            # 3 minutes with 9.6 A allocated (2026-11-20). The 0 A still goes
+            # out while the engine itself sees the shortage.
+            # (the cycle that decides the change comes before its stamp).
+            settling = phase_due or time.monotonic() - load_rt.get(RT_PHASE_SWITCH_AT, -math.inf) < PHASE_SWITCH_SETTLE_S
+            if self._pause_started_at is None and self._had_runnable_permit and not idle and not settling:
                 self._pause_started_at = time.monotonic()
                 _LOGGER.debug("Charge pause started for %s", self._attr_name)
             limit = 0

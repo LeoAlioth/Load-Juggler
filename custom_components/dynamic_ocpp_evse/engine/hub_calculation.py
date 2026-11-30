@@ -22,6 +22,7 @@ from ..calculations import sg_ready
 from ..calculations.target_calculator import grid_headroom_w, grid_headrooms_w
 from ..calculations.catch_up import catch_up_verdict, max_power_w
 from ..calculations.forecast_excess import (
+    EARLY_START_MARGIN,
     clip_load_room_kwh,
     early_blocker,
     early_group,
@@ -941,17 +942,22 @@ def _publish_early_start(hass, hub_runtime, site, planned, hours_left, excess_on
         load.early_room_kwh for load in group
     )
     usable = planned if planned is None or room is None else min(planned, room)
-    # (hours until the group starts, what to add to the note) per source on
+    # (hours until the group starts, what to add to the note) per source on.
+    # The start is ``starts_early``'s: the energy has to fill EARLY_START_MARGIN
+    # times the group's power over the hours left - without the margin the note
+    # named the current time (local) for 13-20 minutes before each start, and
+    # read as sliding a minute a minute (JUG-47, Kozolec 2026-11-23).
     waits = []
+    start_w = EARLY_START_MARGIN * group_w
     if on and hours_left is not None and group_w > 0 and usable is not None:
-        waits.append((hours_left - usable * 1000.0 / group_w, ""))
+        waits.append((hours_left - usable * 1000.0 / start_w, ""))
     if clip is not None and group_w > 0:
         kwh, start_h, span_h = clip
         clip_usable = min(kwh, sum(
             clip_load_room_kwh(load.early_room_kwh, _load_max_watts(load, site), span_h)
             for load in group
         ))
-        waits.append((start_h - clip_usable * 1000.0 / group_w, " for forecast clipping"))
+        waits.append((start_h - clip_usable * 1000.0 / start_w, " for forecast clipping"))
     for load in site.loads:
         load_rt = hass.data[DOMAIN]["loads"].get(load.load_id)
         if load_rt is None:
