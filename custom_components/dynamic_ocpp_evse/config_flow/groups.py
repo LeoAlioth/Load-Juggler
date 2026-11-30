@@ -63,7 +63,7 @@ _CHARGER_CURRENT = [
 ]
 
 _CHARGER_TIMING = [
-    ("profile", ("charge_rate_unit", "profile_validity_mode", "ocpp_profile_timeout", "stack_level"), False),
+    ("profile", ("charge_rate_unit", "profile_validity_mode", "remote_start", "ocpp_profile_timeout", "stack_level"), False),
     ("pause", ("charge_pause_duration", "pause_profile_validity"), False),
     ("forecast", ("pace_over_horizon", "catch_up_enabled"), False),
     ("timing", ("update_frequency", "solar_grace_period"), False),

@@ -106,6 +106,9 @@ from ..const import (
     CONF_PLUG_FINISH_FOR,
     CONF_PLUG_SWITCH_ENTITY_ID,
     CONF_PROFILE_VALIDITY_MODE,
+    CONF_REMOTE_START,
+    DEFAULT_REMOTE_START,
+    REMOTE_START_OPTIONS,
     # The Filters page: its keys, and the constants that are its defaults.
     CONF_FILTER_CTRL_FAST_TAU_S,
     CONF_FILTER_DEAD_BAND,
@@ -1220,6 +1223,21 @@ def _charger_timing_schema(
                                     },
                                 ],
                                 "mode": "dropdown",
+                            }
+                        }
+                    ),
+                ),
+                (
+                    vol.Required(
+                        CONF_REMOTE_START,
+                        default=defaults.get(CONF_REMOTE_START, DEFAULT_REMOTE_START),
+                    ),
+                    selector(
+                        {
+                            "select": {
+                                "options": REMOTE_START_OPTIONS,
+                                "mode": "dropdown",
+                                "translation_key": CONF_REMOTE_START,
                             }
                         }
                     ),

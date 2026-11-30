@@ -182,6 +182,23 @@ PROFILE_VALIDITY_MODE_RELATIVE = "relative"
 PROFILE_VALIDITY_MODE_ABSOLUTE = "absolute"
 DEFAULT_PROFILE_VALIDITY_MODE = PROFILE_VALIDITY_MODE_ABSOLUTE
 
+# Whether Load Juggler starts a charging session itself (the ocpp integration's
+# charge-control switch, RemoteStartTransaction) when a car is plugged in and no
+# session is running. OCPP 1.6 has no standard key saying a charger needs one -
+# every maker has its own - so Auto learns it from what the charger does: a
+# charger that starts its own session within REMOTE_START_SETTLE_S of the plug
+# never gets one (a start in that moment is rejected - Home's EVBox, 2026-11-29),
+# one still waiting then gets it, and gets it at once from then on.
+CONF_REMOTE_START = "remote_start"
+REMOTE_START_AUTO = "auto"
+REMOTE_START_ALWAYS = "always"
+REMOTE_START_NEVER = "never"
+REMOTE_START_OPTIONS = [REMOTE_START_AUTO, REMOTE_START_ALWAYS, REMOTE_START_NEVER]
+DEFAULT_REMOTE_START = REMOTE_START_AUTO
+# What Auto learned this run: "self" (starts its own sessions) or "needs" (waits
+# for a start); not stored - a restart learns it again at the next plug-in.
+EVSE_RT_REMOTE_START_LEARNED = "remote_start_learned"
+
 # EVSE operating modes - priority is the distribution urgency tier (1-4).
 EVSE_MODE_STANDARD = OperatingMode(
     key="Standard", label="Standard", priority=1, icon="mdi:flash",

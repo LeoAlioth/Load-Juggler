@@ -693,13 +693,15 @@
                             "charge_rate_unit": "Enota hitrosti polnjenja",
                             "profile_validity_mode": "Način veljavnosti profila",
                             "ocpp_profile_timeout": "Časovna omejitev profila",
-                            "stack_level": "Nivo sklada OCPP"
+                            "stack_level": "Nivo sklada OCPP",
+                            "remote_start": "Začni polnjenje"
                         },
                         "data_description": {
                             "charge_rate_unit": "Večina polnilnih postaj OCPP uporablja ampere. Nekatere (npr. nekateri modeli Wallbox) zahtevajo vate.",
                             "profile_validity_mode": "Absolutni uporablja časovne žige, relativni uporablja trajanja. Najprej poskusite absolutni - preklopite na relativnega, če polnilna postaja ne reagira pravilno.",
                             "ocpp_profile_timeout": "Koliko časa profil polnjenja ostane veljaven. Polnilna postaja se vrne na privzeto obnašanje, če v tem času ne prejme novega profila.",
-                            "stack_level": "Parameter OCPP protokola. Spremenite le, če polnilna postaja ignorira profile polnjenja na privzetem nivoju."
+                            "stack_level": "Parameter OCPP protokola. Spremenite le, če polnilna postaja ignorira profile polnjenja na privzetem nivoju.",
+                            "remote_start": "Ali Load Juggler sam začne polnjenje (nadzor polnjenja na polnilni postaji), ko je avto priključen in polnjenje ne teče. Samodejno se nauči: po priklopu počaka 15 s; polnilna postaja, ki v tem času sama začne polnjenje, ukaza ne dobi nikoli, tista, ki še čaka, ga dobi takrat in od tedaj takoj. Vedno: takoj ob vsakem priklopu. Nikoli: za polnilno postajo, ki sama odobri polnjenje (RFID, brezplačno polnjenje)."
                         }
                     },
                     "pause": {
@@ -1736,13 +1738,15 @@
                             "charge_rate_unit": "Enota hitrosti polnjenja",
                             "profile_validity_mode": "Način veljavnosti profila",
                             "ocpp_profile_timeout": "Časovna omejitev profila",
-                            "stack_level": "Nivo sklada OCPP"
+                            "stack_level": "Nivo sklada OCPP",
+                            "remote_start": "Začni polnjenje"
                         },
                         "data_description": {
                             "charge_rate_unit": "Večina polnilnih postaj OCPP uporablja ampere. Nekatere (npr. nekateri modeli Wallbox) zahtevajo vate.",
                             "profile_validity_mode": "Absolutni uporablja časovne žige, relativni uporablja trajanja. Najprej poskusite absolutni - preklopite na relativnega, če polnilna postaja ne reagira pravilno.",
                             "ocpp_profile_timeout": "Koliko časa profil polnjenja ostane veljaven. Polnilna postaja se vrne na privzeto obnašanje, če v tem času ne prejme novega profila.",
-                            "stack_level": "Parameter OCPP protokola. Spremenite le, če polnilna postaja ignorira profile polnjenja na privzetem nivoju."
+                            "stack_level": "Parameter OCPP protokola. Spremenite le, če polnilna postaja ignorira profile polnjenja na privzetem nivoju.",
+                            "remote_start": "Ali Load Juggler sam začne polnjenje (nadzor polnjenja na polnilni postaji), ko je avto priključen in polnjenje ne teče. Samodejno se nauči: po priklopu počaka 15 s; polnilna postaja, ki v tem času sama začne polnjenje, ukaza ne dobi nikoli, tista, ki še čaka, ga dobi takrat in od tedaj takoj. Vedno: takoj ob vsakem priklopu. Nikoli: za polnilno postajo, ki sama odobri polnjenje (RFID, brezplačno polnjenje)."
                         }
                     },
                     "pause": {
@@ -2149,6 +2153,13 @@
             "options": {
                 "individual": "Vsaka posebej - ena faza 3 kW prevzema, dve po 1 kW oddaje: obračunano 3 kW prevzema in 2 kW oddaje",
                 "summed": "Vsota vseh faz - ena faza 3 kW prevzema, dve po 1 kW oddaje: obračunano 1 kW prevzema"
+            }
+        },
+        "remote_start": {
+            "options": {
+                "auto": "Samodejno - nauči se, ali postaja sama začne polnjenje",
+                "always": "Vedno - začni polnjenje ob vsakem priklopu",
+                "never": "Nikoli - postaja sama začne polnjenje"
             }
         }
     },

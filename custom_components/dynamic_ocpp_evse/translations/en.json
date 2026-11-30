@@ -693,13 +693,15 @@
                             "charge_rate_unit": "Charge rate unit",
                             "profile_validity_mode": "Profile validity mode",
                             "ocpp_profile_timeout": "Profile timeout",
-                            "stack_level": "OCPP stack level"
+                            "stack_level": "OCPP stack level",
+                            "remote_start": "Start charging sessions"
                         },
                         "data_description": {
                             "charge_rate_unit": "Most OCPP chargers use Amperes. Some chargers (e.g., certain Wallbox models) require Watts instead.",
                             "profile_validity_mode": "Absolute uses timestamps, Relative uses durations. Try Absolute first - switch to Relative if your charger doesn't respond correctly.",
                             "ocpp_profile_timeout": "How long a charging profile remains valid. The charger reverts to default behavior if no new profile is sent within this time.",
-                            "stack_level": "OCPP protocol parameter. Only change if your charger ignores charging profiles at the default level."
+                            "stack_level": "OCPP protocol parameter. Only change if your charger ignores charging profiles at the default level.",
+                            "remote_start": "Whether Load Juggler starts a charging session itself (the charger's charge control) when a car is plugged in and none is running. Auto learns it: it waits 15 s after the plug, and a charger that starts its own session in that time never gets one; one still waiting gets it then, and at once from then on. Always: at once at every plug-in. Never: for a charger that authorises itself (RFID, free charging)."
                         }
                     },
                     "pause": {
@@ -1736,13 +1738,15 @@
                             "charge_rate_unit": "Charge rate unit",
                             "profile_validity_mode": "Profile validity mode",
                             "ocpp_profile_timeout": "Profile timeout",
-                            "stack_level": "OCPP stack level"
+                            "stack_level": "OCPP stack level",
+                            "remote_start": "Start charging sessions"
                         },
                         "data_description": {
                             "charge_rate_unit": "Most OCPP chargers use Amperes. Some chargers (e.g., certain Wallbox models) require Watts instead.",
                             "profile_validity_mode": "Absolute uses timestamps, Relative uses durations. Try Absolute first - switch to Relative if your charger doesn't respond correctly.",
                             "ocpp_profile_timeout": "How long a charging profile remains valid. The charger reverts to default behavior if no new profile is sent within this time.",
-                            "stack_level": "OCPP protocol parameter. Only change if your charger ignores charging profiles at the default level."
+                            "stack_level": "OCPP protocol parameter. Only change if your charger ignores charging profiles at the default level.",
+                            "remote_start": "Whether Load Juggler starts a charging session itself (the charger's charge control) when a car is plugged in and none is running. Auto learns it: it waits 15 s after the plug, and a charger that starts its own session in that time never gets one; one still waiting gets it then, and at once from then on. Always: at once at every plug-in. Never: for a charger that authorises itself (RFID, free charging)."
                         }
                     },
                     "pause": {
@@ -2149,6 +2153,13 @@
             "options": {
                 "individual": "Individually - one phase imports 3 kW, two export 1 kW each: billed as 3 kW imported and 2 kW exported",
                 "summed": "Sum of all phases - one phase imports 3 kW, two export 1 kW each: billed as 1 kW imported"
+            }
+        },
+        "remote_start": {
+            "options": {
+                "auto": "Auto - learn whether the charger starts its own sessions",
+                "always": "Always - start a session at every plug-in",
+                "never": "Never - the charger starts its own sessions"
             }
         }
     },

@@ -170,6 +170,7 @@ One entry per inverter - everything physically attached to it, including its PV 
 | Send the phase count in charging profiles | Profiles carry `numberPhases`. Off: as before 2.1.7, and phase switching cannot work | On |
 | Charge rate unit | Amps or Watts (auto-detected) | Auto |
 | Profile validity mode | Absolute (timestamp) or Relative (duration) | Absolute |
+| Start charging sessions | Whether Load Juggler starts a session (charge control) at a plug-in: Auto (learns whether the charger starts its own - waits 15 s, then sends it and from then on at once), Always (at once), Never | Auto |
 | OCPP profile timeout | Profile validity duration (seconds) | 120 |
 | Charge pause duration | Minimum pause before restart (minutes) | 3 |
 | Stack level | OCPP charging profile stack level | 2 |

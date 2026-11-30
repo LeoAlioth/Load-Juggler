@@ -1,6 +1,12 @@
 import logging
 from datetime import datetime, timedelta, timezone
 from ..const import (
+    CONF_REMOTE_START,
+    DEFAULT_REMOTE_START,
+    EVSE_RT_REMOTE_START_LEARNED,
+    REMOTE_START_ALWAYS,
+    REMOTE_START_AUTO,
+    REMOTE_START_NEVER,
     CONF_OCPP_DEVICE_ID,
     CONF_SEND_NUMBER_PHASES,
     DEFAULT_SEND_NUMBER_PHASES,
@@ -49,14 +55,32 @@ from . import stamp_command
 REMOTE_START_SETTLE_S = 15.0
 
 
-def remote_start_due(status_state, now: datetime | None = None) -> bool:
-    """Has the connector's status held long enough for a remote start? A state
-    with no ``last_changed`` (nothing to wait on) never holds it up."""
+def remote_start_due(status_state, now: datetime | None = None, mode: str = REMOTE_START_AUTO,
+                     learned: str | None = None) -> bool:
+    """May a session start go out now (CONF_REMOTE_START)? Never: no. Always, or
+    Auto once the charger was seen waiting for one ("needs"): at once. Auto
+    otherwise: once the connector's status has held REMOTE_START_SETTLE_S, so a
+    charger that starts its own session gets there first. A state with no
+    ``last_changed`` (nothing to wait on) never holds it up."""
+    if mode == REMOTE_START_NEVER:
+        return False
+    if mode == REMOTE_START_ALWAYS or learned == "needs":
+        return True
     changed = getattr(status_state, "last_changed", None)
     if changed is None:
         return True
     now = now or datetime.now(timezone.utc)
     return (now - changed).total_seconds() >= REMOTE_START_SETTLE_S
+
+
+def learn_remote_start(load_rt: dict, plugged_in: bool, session_on: bool) -> None:
+    """Auto's learning, every command: a session running with a car in that no
+    start of ours began is the charger's own ("self"); our start after the wait
+    marks it "needs" (see send_ocpp_command). Each plug-in starts afresh."""
+    if not plugged_in:
+        load_rt.pop("_remote_start_sent", None)
+    elif session_on and not load_rt.get("_remote_start_sent"):
+        load_rt[EVSE_RT_REMOTE_START_LEARNED] = "self"
 from .. import units
 
 _LOGGER = logging.getLogger(__name__)
@@ -382,13 +406,23 @@ async def send_ocpp_command(
         f"limit={limit}A, switch_state={charge_control_state.state if charge_control_state else 'not found'}"
     )
 
+    load_rt = sensor._runtime()
+    start_mode = get_entry_value(sensor.config_entry, CONF_REMOTE_START, DEFAULT_REMOTE_START)
+    learn_remote_start(
+        load_rt, car_plugged_in, bool(charge_control_state and charge_control_state.state == "on")
+    )
     if (
         charge_control_state
         and charge_control_state.state == "off"
         and limit > 0
         and car_plugged_in
-        and remote_start_due(connector_status_state)
+        and remote_start_due(
+            connector_status_state, mode=start_mode, learned=load_rt.get(EVSE_RT_REMOTE_START_LEARNED)
+        )
     ):
+        load_rt["_remote_start_sent"] = True
+        if start_mode == REMOTE_START_AUTO:
+            load_rt[EVSE_RT_REMOTE_START_LEARNED] = "needs"
         _LOGGER.info(
             f"Charge control switch {sensor._charge_control_entity} is off but limit is "
             f"{limit}A and car is plugged in (connector: {connector_status}) - turning on"

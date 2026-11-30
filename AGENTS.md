@@ -24,12 +24,13 @@ Load Juggler is a Home Assistant custom component for intelligent load managemen
 
 **Improvement Ideas** `dev/IMPROVEMENTS.md` List of ideas for future imporovements and changes. Developer will prompt Claude to discuss and refine them.
 
-**TODOs** Keep track of TODOs as a checkbox list in `dev/TODO.md`. Before and after making code changes, make sure that the TODO is up to date. Completed items are removed - history lives in `git log` and `RELEASE_NOTES.md`. Two parts:
+**TODOs** Keep track of TODOs as a checkbox list in `dev/TODO.md`. Before and after making code changes, make sure that the TODO is up to date. Completed items are removed - history lives in `git log` and `RELEASE_NOTES.md`. Three sections, every entry in exactly one (the owner, 2026-11-30):
 
-- **Backlog**: Upcoming work.
-- **Other**: Non-code tasks (e.g., icon submissions, external PRs).
+- **1. Needs code work**: something is still to build or fix (bugs first, then features).
+- **2. Built - waiting for live validation only**: done and tested, closes once a real site shows it working; grouped by the site or event that can show it.
+- **3. Deferred**: parked, or waiting for the owner's decision (non-code tasks too, e.g. icon submissions).
 
-Each Backlog TODO must be tagged **[BUG]** or **[FEATURE]**. Bugs are prioritized over features.
+An entry moves when its state changes (built -> section 2; a validated one is removed). Each entry is tagged **[BUG]** or **[FEATURE]**. Bugs are prioritized over features.
 
 ## Architecture
 
