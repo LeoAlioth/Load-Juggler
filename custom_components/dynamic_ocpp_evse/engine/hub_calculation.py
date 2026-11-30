@@ -1265,6 +1265,16 @@ def _apply_household_figures(
         )
         hub_runtime["_household_held"] = household
         site.household_consumption = household
+        if site.is_off_grid:
+            # Off-grid the total is the AC side too - what the inverters' output
+            # carries less our loads - not solar + battery, which also holds the
+            # inverters' own losses and DC consumers: Kozolec read ~120 W against
+            # 33 W on the Multi's AC out, and the inverter's AC rating was sized
+            # against the larger figure (the owner, 2026-11-30, JUG-10/11).
+            site.household_consumption_total = max(
+                0.0,
+                sum(v or 0.0 for v in (household.a, household.b, household.c)) * site.voltage,
+            )
         _LOGGER.debug(
             "Per-phase household from inverter output: A=%.1fA B=%.1fA "
             "C=%.1fA (raw A=%.1fA B=%.1fA C=%.1fA, hold decay %.3f)",
