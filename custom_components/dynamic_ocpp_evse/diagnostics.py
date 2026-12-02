@@ -108,6 +108,13 @@ def _entry_dump(hass: HomeAssistant, entry: ConfigEntry) -> dict:
     return dump
 
 
+def _phase_volts():
+    """The power phase readings' voltage sensors worked out so far (engine.readers)."""
+    from .engine.readers import _VOLTS_FOR
+
+    return _VOLTS_FOR
+
+
 async def async_get_config_entry_diagnostics(
     hass: HomeAssistant, entry: ConfigEntry
 ) -> dict:
@@ -174,6 +181,8 @@ async def async_get_config_entry_diagnostics(
             ),
             "load_allocations": _jsonable(domain_data.get("load_allocations")),
             "load_status": _jsonable(domain_data.get("load_status")),
+            # each W / kW phase reading's measured voltage sensor (None: the fixed voltage) - JUG-51
+            "phase_voltage_sensors": dict(_phase_volts()),
         },
         "runtime": {
             "hub": _jsonable((domain_data.get("hubs") or {}).get(hub_entry.entry_id)),

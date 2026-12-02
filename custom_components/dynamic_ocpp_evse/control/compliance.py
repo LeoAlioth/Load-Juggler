@@ -24,12 +24,86 @@ from ..const import (
     DEFAULT_PHASE_VOLTAGE,
     EVSE_RT_COMMANDED_LIMIT,
     EVSE_RT_READOUT_WATCH,
+    CONF_OCPP_DEVICE_ID,
 )
 from ..engine.readout_watch import normal_gap
 from ..helpers import get_entry_value, load_label
 from .. import units
 
 _LOGGER = logging.getLogger(__name__)
+
+# The charger's own current setting, read over OCPP (a go-eCharger's ``amp``).
+# Under the command it caps what the charger offers whatever profile it
+# accepted - the third site's Nova sat at 6 A on 19-20 Nov and compliance ran
+# three resets and a hard reboot for nothing (JUG-46).
+OCPP_KEY_STATION_MAX = "Station-MaxCurrent"
+# runtime: the charger's limit while it holds the offer under the command (A), shown by the status
+EVSE_RT_CHARGER_LIMIT = "charger_limit"
+
+
+def _issue_id(sensor) -> str:
+    return f"charger_limited_{sensor.config_entry.entry_id}"
+
+
+def charger_limits_itself(sensor, offered: float, commanded: float, tolerance: float) -> bool:
+    """Is the offer under the command the charger's OWN current setting? True
+    holds back the escalating resets: while the setting is being read (in the
+    background, once per episode) and when it is about the offer. False when
+    the charger has no such key or its setting is not what holds the offer."""
+    runtime = getattr(sensor, "_runtime", None)
+    if runtime is None or offered <= 0.0:
+        return False                     # 0 A offered is no current setting: the resets stand
+    rt = runtime()
+    known = rt.get("_station_max")
+    if known is None:
+        devid = get_entry_value(sensor.config_entry, CONF_OCPP_DEVICE_ID, None)
+        if not devid:
+            return False
+        rt["_station_max"] = "pending"
+
+        async def _read():
+            from .ocpp import read_charger_setting
+            value = await read_charger_setting(sensor.hass, devid, OCPP_KEY_STATION_MAX)
+            try:
+                rt["_station_max"] = float(value)
+            except (TypeError, ValueError):
+                rt["_station_max"] = "n/a"
+
+        sensor.hass.async_create_task(_read())
+        return True
+    if known == "pending":
+        return True
+    if not isinstance(known, float) or abs(known - offered) > 1.0 or known >= commanded - tolerance:
+        return False
+    if rt.get(EVSE_RT_CHARGER_LIMIT) != known:
+        rt[EVSE_RT_CHARGER_LIMIT] = known
+        _LOGGER.warning(
+            "%s: the charger's own current setting is %.0f A, under the %.1f A Load Juggler allows - "
+            "raise it in the charger's app; no reset is sent for it",
+            load_label(sensor), known, commanded,
+        )
+        from homeassistant.helpers import issue_registry as ir
+
+        ir.async_create_issue(
+            sensor.hass, DOMAIN, _issue_id(sensor), is_fixable=False,
+            severity=ir.IssueSeverity.WARNING, translation_key="charger_limited",
+            translation_placeholders={"name": load_label(sensor), "limit": f"{known:.0f}",
+                                      "allowed": f"{commanded:.0f}"},
+        )
+    return True
+
+
+def clear_charger_limit(sensor) -> None:
+    """The offer follows the command again: forget the limit, read it afresh next time."""
+    runtime = getattr(sensor, "_runtime", None)
+    if runtime is None:
+        return
+    rt = runtime()
+    rt.pop("_station_max", None)
+    if rt.pop(EVSE_RT_CHARGER_LIMIT, None) is not None:
+        from homeassistant.helpers import issue_registry as ir
+
+        ir.async_delete_issue(sensor.hass, DOMAIN, _issue_id(sensor))
 
 
 def _charger_id(sensor):
@@ -229,6 +303,14 @@ async def check_profile_compliance(
                 sensor._mismatch_count,
                 sensor._profile_reset_count,
             )
+        _clear_mismatch(sensor)
+        sensor._profile_reset_count = 0
+        clear_charger_limit(sensor)
+        return
+
+    if mismatched_s >= window and current_offered < sensor._last_commanded_limit and charger_limits_itself(
+        sensor, current_offered, sensor._last_commanded_limit, tolerance
+    ):
         _clear_mismatch(sensor)
         sensor._profile_reset_count = 0
         return

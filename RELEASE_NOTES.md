@@ -8,6 +8,10 @@
 
 ### Bug Fixes
 
+- **A charger held back by its own current setting is no longer reset**: when a charger offers less than Load Juggler allows because of its own current setting (on a go-eCharger, the current set in its app), the compliance check took that for a charger ignoring its profile and ran three resets and a reboot. Load Juggler now reads the charger's setting; if that is what holds it, no reset is sent, a repair in Home Assistant says what to raise, and the charging status reads *limited by the charger's own setting*.
+
+- **Grid and inverter readings in watts use the measured voltage**: a phase read as power (W or kW) was turned into amps with the fixed phase voltage (230 V). When a phase sags - a car charging on one phase pulled one to 216 V - that read the current about 6 % low, and a charger was allowed up to 1.2 A over its breaker. Each such reading now uses its own phase's voltage sensor from the same meter when there is one (the fixed voltage stays the fallback, and for a reading outside 180-260 V). Meters read in amps are unchanged. The diagnostics list which voltage sensor each phase uses.
+
 - **Off-grid: the household is what the house draws on the AC side**: on an off-grid site whose inverter output is read, *Household Power* (and the room the inverter's rating leaves for the managed loads) was solar + battery less our loads, which also holds the inverters' own losses and DC consumers - about 120 W against 33 W on a Victron's AC output. It is now the inverter output less our loads. A site with no output sensor keeps solar + battery, the only figure it has.
 
 - **A slow charger is no longer sent profiles on top of each other**: the ocpp integration gives up on a charging profile after a fixed 10 seconds, and some chargers (an EVBox Elvi) answer 14-38 seconds later - the profile is applied, but Load Juggler saw "Set charging profile failed" and sent the next one at once, up to every 15 seconds, while the first was still unanswered. After a failed send, nothing goes out to that charger for 45 seconds, long enough for the late answer to arrive.

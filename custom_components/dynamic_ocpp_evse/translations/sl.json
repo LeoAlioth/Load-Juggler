@@ -2167,6 +2167,10 @@
         "tank_target_not_kept": {
             "title": "Load Juggler - {tank}: naprava drži {kept} °C, ne {asked} °C",
             "description": "Load Juggler je napravi {device} nastavil {asked} °C ({setting}), a naprava drži svojo, nižjo ciljno temperaturo: po vsakem vpisu se je vrnila na {kept} °C. Load Juggler je zato bojlerju znižal {lowered} na {value} °C in ne vpisuje več cilja, ki ga naprava ne obdrži.\n\nČe ima naprava svojo omejitev - na primer najvišjo temperaturo tople vode - jo najprej zvišajte tam, nato znova zvišajte {setting}, da se višja temperatura vrne."
+        },
+        "charger_limited": {
+            "title": "{name}: lastna nastavitev toka polnilne postaje je {limit} A",
+            "description": "{name} ponuja le {limit} A, čeprav Load Juggler dovoli {allowed} A: omejuje jo lastna nastavitev toka polnilne postaje (Station-MaxCurrent, pri go-eChargerju tok v aplikaciji). Zvišajte jo v aplikaciji polnilne postaje; Load Juggler zaradi tega ne pošilja ponastavitev, opozorilo pa izgine, ko postaja spet sledi dovoljenemu toku."
         }
     }
 }

@@ -379,3 +379,21 @@ async def test_an_unreadable_dashboard_leaves_the_forms_as_they_were(hass: HomeA
     result = await _to_config(hass, result, ["solar", "battery"])
     assert _suggested(result, CONF_SOLAR_PRODUCTION_ENTITY_ID) is None
     assert (await _hub_grid(hass))["type"] == FlowResultType.FORM
+
+
+def test_a_suggested_phase_set_is_one_naming_family():
+    """JUG-50, Kozolec 2026-11-30: a one-phase MultiPlus names its input power
+    input_power_l1 and again 0_line_1_input_power / 0_line_l2_input_power (the L2
+    always 0); the new-hub page took phase B from the second family. A meter that
+    only names its phases unevenly keeps them (test_grid_ct_detection's Huawei)."""
+    from custom_components.dynamic_ocpp_evse.config_flow.helpers import _one_family
+
+    mp = "sensor.multiplus_ii_48_15000_200_100_id_276_"
+    ids = [mp + "input_power_l1", mp + "0_line_1_input_power", mp + "0_line_l2_input_power"]
+    assert _one_family({"phase_a": mp + "input_power_l1", "phase_b": mp + "0_line_l2_input_power",
+                        "phase_c": None}, ids) == {"phase_a": mp + "input_power_l1", "phase_b": None, "phase_c": None}
+    se = {f"phase_{p}": f"sensor.solaredge_se17k_m1_ac_power_{p}" for p in "abc"}
+    assert _one_family(se, list(se.values())) == se
+    hw = {"phase_a": "sensor.power_meter_phase_a_active_power",
+          "phase_b": "sensor.power_meter_l2_active_power", "phase_c": "sensor.power_meter_l3_active_power"}
+    assert _one_family(hw, list(hw.values())) == hw

@@ -502,17 +502,44 @@ def _count(triple: dict) -> int:
     return sum(1 for eid in triple.values() if eid)
 
 
+_PHASE_TOKEN = re.compile(r"(?<=_)(?:l?[123]|[abc])(?=_|$)")
+_FIRST_PHASE = re.compile(r"(?<=_)(?:l?1|a)(?=_|$)")
+
+
+def _one_family(triple: dict[str, str | None], device_ids) -> dict[str, str | None]:
+    """The triple with phase B or C dropped when it belongs to ANOTHER complete
+    family of the device's sensors - one with its own first-phase reading that
+    is not the phase A chosen. A one-phase Victron MultiPlus exposes
+    ``input_power_l1`` and a second family ``0_line_1_input_power`` /
+    ``0_line_l2_input_power`` (the L2 always 0), and Kozolec's new-hub page
+    offered that L2 as phase B (JUG-50, 2026-11-30). A meter that only names
+    its phases unevenly (a Huawei's ``phase_a_active_power`` beside
+    ``l2_active_power``) has no second first-phase reading and keeps B and C."""
+    a = triple.get("phase_a")
+    if not a:
+        return triple
+    def family(eid):
+        return _PHASE_TOKEN.sub("#", eid)
+    def other_first(eid):
+        fam = family(eid)
+        return any(x != a and _FIRST_PHASE.search(x) and family(x) == fam for x in device_ids)
+    return {slot: eid if slot == "phase_a" or eid is None or family(eid) == family(a) or not other_first(eid)
+            else None
+            for slot, eid in triple.items()}
+
+
 def _meter_triple(hass, device_id: str) -> tuple[str, dict[str, str | None]]:
     """A device's per-phase readings as a grid connection's
     (phases.match_meter_entities, role "grid" - only that device's rows):
     ``("power" | "current", {phase_a, phase_b, phase_c})``, the kind that
-    covers more phases, power on a tie."""
-    meter = match_meter_entities(
-        _device_rows(hass, async_get_entity_registry(hass), device_id), "grid"
-    )
+    covers more phases, power on a tie; no phase from another family of its
+    sensors (_one_family)."""
+    rows = _device_rows(hass, async_get_entity_registry(hass), device_id)
+    meter = match_meter_entities(rows, "grid")
+    ids = [r["entity_id"] for r in rows]
     return max(
         (
-            (kind, {slot: meter.get(f"{kind}_{slot[-1]}") for slot in _PHASE_SLOTS})
+            (kind, _one_family({slot: meter.get(f"{kind}_{slot[-1]}") for slot in _PHASE_SLOTS}, ids))
             for kind in ("power", "current")
         ),
         key=lambda kt: _count(kt[1]),

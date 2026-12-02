@@ -2167,6 +2167,10 @@
         "tank_target_not_kept": {
             "title": "Load Juggler - {tank}: the device keeps {kept} °C, not {asked} °C",
             "description": "Load Juggler asked {device} for {asked} °C ({setting}), but the device keeps a lower target of its own: after each write it went back to {kept} °C. Load Juggler has lowered the tank's {lowered} to {value} °C, so it no longer writes a target the device will not hold.\n\nIf the device has a limit of its own - such as its maximum hot water temperature - raise it there first, then raise {setting} again to get the higher temperature back."
+        },
+        "charger_limited": {
+            "title": "{name}: the charger's own current setting is {limit} A",
+            "description": "{name} offers only {limit} A although Load Juggler allows {allowed} A: the charger's own current setting (Station-MaxCurrent, on a go-eCharger its current in the app) caps it. Raise it in the charger's app; Load Juggler sends no resets for it, and this goes away once the charger follows the allowance again."
         }
     }
 }

@@ -85,6 +85,10 @@ def determine_charging_status(
         return f"Paused: {remaining}s"
 
     if limit > 0:
+        # the charger's own current setting holds it under what we allow (JUG-46)
+        own = sensor._runtime().get("charger_limit") if hasattr(sensor, "_runtime") else None
+        if own is not None and own < limit:
+            return f"Charging - limited by the charger's own setting ({own:.0f} A)"
         return "Charging"
 
     mode = sensor._operating_mode

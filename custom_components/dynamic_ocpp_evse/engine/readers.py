@@ -14,6 +14,7 @@ defining them; config_flow.py reuses two of them for its live previews.
 
 import logging
 import math
+import re
 import time
 from datetime import datetime, timezone
 
@@ -301,6 +302,65 @@ def _read_entity(hass, entity_id: str, default=0, unit: str = None, voltage: flo
     return _UNAVAILABLE if value is None else value
 
 
+# A phase reading in W or kW is turned into amps with ITS phase's measured voltage
+# where the meter publishes one (JUG-51, the third site 2026-12-01: B sagged to
+# ~216 V under a one-phase charge and the fixed 230 V read it 1.3 A low, so the
+# charger was permitted that much over the breaker). A voltage outside this band
+# is taken for a glitch and the fixed one stands for that cycle.
+PHASE_VOLTAGE_MIN = 180.0
+PHASE_VOLTAGE_MAX = 260.0
+_PHASE_TOKEN = re.compile(r"(?<=_)(l?[123]|[abc])(?=_|$)")
+_PHASE_NUMBER = {"a": "1", "b": "2", "c": "3", "l1": "1", "l2": "2", "l3": "3", "1": "1", "2": "2", "3": "3"}
+# ponytail: cached by entity id for the life of the process; a re-wired meter needs a reload
+_VOLTS_FOR: dict = {}
+
+
+def _phase_of(entity_id: str):
+    """The phase an entity id names (its last phase token, as "1"/"2"/"3"), or None."""
+    found = _PHASE_TOKEN.findall(entity_id or "")
+    return _PHASE_NUMBER.get(found[-1]) if found else None
+
+
+def phase_voltage_entity(hass, entity_id):
+    """The voltage sensor of ``entity_id``'s phase on the same device, or None: the
+    one whose name carries the same phase, or the device's only voltage sensor
+    (a one-phase meter). Worked out once per entity (_VOLTS_FOR)."""
+    if entity_id in _VOLTS_FOR:
+        return _VOLTS_FOR[entity_id]
+    found = None
+    try:
+        from homeassistant.helpers import entity_registry as er
+
+        reg = er.async_get(hass)
+        entry = reg.async_get(entity_id)
+        if entry is not None and entry.device_id:
+            volts = []
+            for e in er.async_entries_for_device(reg, entry.device_id):
+                st = hass.states.get(e.entity_id)
+                unit = st.attributes.get("unit_of_measurement") if st is not None else None
+                if e.domain == "sensor" and ((e.device_class or e.original_device_class) == "voltage"
+                                             or units.normalize(unit) in ("V", "MV", "KV")):
+                    volts.append(e.entity_id)
+            phase = _phase_of(entity_id)
+            same = [v for v in volts if phase is not None and _phase_of(v) == phase]
+            found = same[0] if len(same) == 1 else (volts[0] if len(volts) == 1 else None)
+    except Exception:  # noqa: BLE001 - no registry (tests) or an odd device: the fixed voltage
+        found = None
+    _VOLTS_FOR[entity_id] = found
+    return found
+
+
+def _measured_voltage(hass, entity_id, voltage):
+    """The voltage a W / kW phase reading is divided by: its phase's measured one
+    when in PHASE_VOLTAGE_MIN..MAX, else ``voltage`` (the hub's fixed one)."""
+    state = hass.states.get(entity_id) if entity_id else None
+    unit = units.normalize(state.attributes.get("unit_of_measurement")) if state is not None else ""
+    if unit not in ("W", "KW"):
+        return voltage
+    v = units.read_number(hass, phase_voltage_entity(hass, entity_id), units.DOMAIN_VOLTS)
+    return v if v is not None and PHASE_VOLTAGE_MIN <= v <= PHASE_VOLTAGE_MAX else voltage
+
+
 def _read_signed_amps(hass, entity_id, voltage):
     """One grid CT or inverter output phase in amps, SIGNED (A/mA/W/kW accepted).
 
@@ -320,6 +380,8 @@ def _read_signed_amps(hass, entity_id, voltage):
     sensor that is temporarily unreadable - the caller's stale guard and EMA
     decide what that stands for.
     """
+    if entity_id:
+        voltage = _measured_voltage(hass, entity_id, voltage)
     return _read_entity(hass, entity_id, None, unit=units.DOMAIN_AMPS, voltage=voltage)
 
 

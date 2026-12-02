@@ -75,3 +75,29 @@ def test_auto_starts_at_once_once_a_charger_was_seen_waiting():
     assert rt[EVSE_RT_REMOTE_START_LEARNED] == "needs"
     learn_remote_start(rt, plugged_in=False, session_on=False)     # unplugged: a fresh plug-in
     assert "_remote_start_sent" not in rt and rt[EVSE_RT_REMOTE_START_LEARNED] == "needs"
+
+
+async def test_a_charger_capped_by_its_own_setting_gets_no_resets_and_a_repair(hass):
+    """JUG-46, the third site 19-20 Nov: Nova's own current setting was 6 A; it
+    accepted every profile and offered 6 A, and compliance ran three resets and a
+    hard reboot. The setting is read once; matching the offer, it holds the resets,
+    raises a repair and shows in the status; the offer following again clears both."""
+    from homeassistant.helpers import issue_registry as ir
+
+    from custom_components.dynamic_ocpp_evse.control import compliance as c
+
+    rt = {"_station_max": 6.0}
+    sensor = SimpleNamespace(_runtime=lambda: rt, hass=hass,
+                             config_entry=SimpleNamespace(entry_id="nova", data={"name": "Nova"}, options={}, title="Nova"))
+    assert c.charger_limits_itself(sensor, 6.0, 16.0, 1.0)
+    assert rt[c.EVSE_RT_CHARGER_LIMIT] == 6.0
+    assert ir.async_get(hass).async_get_issue("dynamic_ocpp_evse", "charger_limited_nova") is not None
+    status_sensor = SimpleNamespace(_runtime=lambda: rt, _grace_started_at=None, _pause_started_at=None,
+                                    _operating_mode="Standard", _available_current=16.0, config_entry=sensor.config_entry)
+    assert determine_charging_status(status_sensor, {}, 16.0, "Charging", True, 6.0).endswith("(6 A)")
+    # a setting that is not what holds the offer: the resets go on
+    rt2 = {"_station_max": 32.0}
+    assert not c.charger_limits_itself(SimpleNamespace(**{**sensor.__dict__, "_runtime": lambda: rt2}), 6.0, 16.0, 1.0)
+    c.clear_charger_limit(sensor)
+    assert c.EVSE_RT_CHARGER_LIMIT not in rt and "_station_max" not in rt
+    assert ir.async_get(hass).async_get_issue("dynamic_ocpp_evse", "charger_limited_nova") is None
