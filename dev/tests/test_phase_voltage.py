@@ -45,6 +45,15 @@ async def test_the_fixed_voltage_stands_in_for_a_missing_or_implausible_one(hass
     assert abs(readers._read_signed_amps(hass, "sensor.m1_ac_power_a", 230.0) - 10.0) < 1e-9
 
 
+async def test_a_dc_voltage_on_the_device_is_never_the_phase_voltage(hass):
+    readers._VOLTS_FOR.clear()
+    _meter(hass, ["gx_device_consumption_power_l1", "gx_device_dc_battery_voltage"])   # Kozolec's GX
+    hass.states.async_set("sensor.gx_device_consumption_power_l1", "2300", W)
+    hass.states.async_set("sensor.gx_device_dc_battery_voltage", "52.4", V)
+    assert readers.phase_voltage_entity(hass, "sensor.gx_device_consumption_power_l1") is None
+    assert abs(readers._read_signed_amps(hass, "sensor.gx_device_consumption_power_l1", 230.0) - 10.0) < 1e-9
+
+
 async def test_a_one_phase_meter_uses_its_only_voltage_and_amps_are_left_alone(hass):
     readers._VOLTS_FOR.clear()
     _meter(hass, ["multiplus_input_power_l1", "multiplus_input_voltage"])

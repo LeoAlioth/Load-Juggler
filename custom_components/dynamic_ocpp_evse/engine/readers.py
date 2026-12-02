@@ -311,6 +311,9 @@ PHASE_VOLTAGE_MIN = 180.0
 PHASE_VOLTAGE_MAX = 260.0
 _PHASE_TOKEN = re.compile(r"(?<=_)(l?[123]|[abc])(?=_|$)")
 _PHASE_NUMBER = {"a": "1", "b": "2", "c": "3", "l1": "1", "l2": "2", "l3": "3", "1": "1", "2": "2", "3": "3"}
+# DC voltages on the same device are never a phase's voltage: Kozolec's GX has only
+# sensor.gx_device_dc_battery_voltage (~52 V), which the "only voltage sensor" rule took.
+_DC_TOKEN = re.compile(r"(?:^|[._])(dc|battery|bat|pv|mppt)(?=_|$)")
 # ponytail: cached by entity id for the life of the process; a re-wired meter needs a reload
 _VOLTS_FOR: dict = {}
 
@@ -338,8 +341,9 @@ def phase_voltage_entity(hass, entity_id):
             for e in er.async_entries_for_device(reg, entry.device_id):
                 st = hass.states.get(e.entity_id)
                 unit = st.attributes.get("unit_of_measurement") if st is not None else None
-                if e.domain == "sensor" and ((e.device_class or e.original_device_class) == "voltage"
-                                             or units.normalize(unit) in ("V", "MV", "KV")):
+                if e.domain == "sensor" and not _DC_TOKEN.search(e.entity_id) and (
+                        (e.device_class or e.original_device_class) == "voltage"
+                        or units.normalize(unit) in ("V", "MV", "KV")):
                     volts.append(e.entity_id)
             phase = _phase_of(entity_id)
             same = [v for v in volts if phase is not None and _phase_of(v) == phase]
