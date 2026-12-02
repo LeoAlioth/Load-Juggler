@@ -493,6 +493,25 @@ def grid_headrooms_w(site: SiteContext, mask: str) -> tuple[Optional[float], Opt
     return breaker, imported
 
 
+def grid_supply_w(site: SiteContext) -> Optional[float]:
+    """What the grid can supply the whole site (W): the breaker less the power
+    buffer over the phases the site has, capped by the max import power - the
+    limits ``grid_headrooms_w`` judges by, as a site total. None without a grid
+    limit (off-grid). Read by the SG Ready forecast peak, whose house forecast
+    is a site total too."""
+    basis = _grid_basis(site)
+    if basis is None or site.voltage <= 0:
+        return None
+    rating, consumption = basis
+    present = sum(1 for c in (consumption.a, consumption.b, consumption.c) if c is not None)
+    if not present:
+        return None
+    breaker = rating * present * site.voltage - max(site.power_buffer or 0.0, 0.0)
+    if site.max_grid_import_power is None:
+        return breaker
+    return min(breaker, site.max_grid_import_power)
+
+
 def grid_headroom_w(site: SiteContext, mask: str) -> Optional[float]:
     """The tighter of the two (``grid_headrooms_w``), None when neither limit applies."""
     known = [h for h in grid_headrooms_w(site, mask) if h is not None]

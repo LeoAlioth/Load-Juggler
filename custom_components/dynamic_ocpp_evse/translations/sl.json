@@ -885,11 +885,13 @@
                         "name": "Prostor za porabo",
                         "data": {
                             "early_room_entity_id": "Prostor za porabo danes (neobvezno)",
-                            "early_rate_entity_id": "Moč sprejema (neobvezno)"
+                            "early_rate_entity_id": "Moč sprejema (neobvezno)",
+                            "sg_house_forecast_entity_id": "Napoved porabe hiše (neobvezno)"
                         },
                         "data_description": {
                             "early_room_entity_id": "Neobvezen senzor v kWh: koliko energije lahko ta porabnik danes še sprejme - Load Insights »Prostor za porabo danes«. Vnaprejšnja poraba viška šteje samo porabnike, ki imajo še prostor; brez njega se predpostavi, da lahko sprejme načrtovano.",
-                            "early_rate_entity_id": "Neobvezen senzor moči (W ali kW), ki pove, kaj ta porabnik zares vleče, ko deluje - Load Insights \"Moč sprejema\". Skupina za vnaprejšnjo porabo viška šteje to namesto najmanjše moči porabnika, tako da porabnik, ki vleče manj od nazivne moči, začne pravočasno. Brez tega velja najmanjša moč."
+                            "early_rate_entity_id": "Neobvezen senzor moči (W ali kW), ki pove, kaj ta porabnik zares vleče, ko deluje - Load Insights \"Moč sprejema\". Skupina za vnaprejšnjo porabo viška šteje to namesto najmanjše moči porabnika, tako da porabnik, ki vleče manj od nazivne moči, začne pravočasno. Brez tega velja najmanjša moč.",
+                            "sg_house_forecast_entity_id": "Neobvezen senzor moči (W ali kW) z napovedjo porabe hiše - napoved hiše iz Load Insights (naslednja ura, z urno napovedjo v atributu). Ko bi napoved v naslednjih 2 urah skupaj z zgornjo dodatno močjo presegla, kar omrežje lahko da (varovalka brez rezerve moči in največja moč odjema), se črpalka drži v Blokadi, v istih omejitvah blokad. Brez njega ali ko ni na voljo, nikoli ne blokira."
                         }
                     },
                     "timing": {
@@ -1920,11 +1922,13 @@
                         "name": "Prostor za porabo",
                         "data": {
                             "early_room_entity_id": "Prostor za porabo danes (neobvezno)",
-                            "early_rate_entity_id": "Moč sprejema (neobvezno)"
+                            "early_rate_entity_id": "Moč sprejema (neobvezno)",
+                            "sg_house_forecast_entity_id": "Napoved porabe hiše (neobvezno)"
                         },
                         "data_description": {
                             "early_room_entity_id": "Neobvezen senzor v kWh: koliko energije lahko ta porabnik danes še sprejme - Load Insights »Prostor za porabo danes«. Vnaprejšnja poraba viška šteje samo porabnike, ki imajo še prostor; brez njega se predpostavi, da lahko sprejme načrtovano.",
-                            "early_rate_entity_id": "Neobvezen senzor moči (W ali kW), ki pove, kaj ta porabnik zares vleče, ko deluje - Load Insights \"Moč sprejema\". Skupina za vnaprejšnjo porabo viška šteje to namesto najmanjše moči porabnika, tako da porabnik, ki vleče manj od nazivne moči, začne pravočasno. Brez tega velja najmanjša moč."
+                            "early_rate_entity_id": "Neobvezen senzor moči (W ali kW), ki pove, kaj ta porabnik zares vleče, ko deluje - Load Insights \"Moč sprejema\". Skupina za vnaprejšnjo porabo viška šteje to namesto najmanjše moči porabnika, tako da porabnik, ki vleče manj od nazivne moči, začne pravočasno. Brez tega velja najmanjša moč.",
+                            "sg_house_forecast_entity_id": "Neobvezen senzor moči (W ali kW) z napovedjo porabe hiše - napoved hiše iz Load Insights (naslednja ura, z urno napovedjo v atributu). Ko bi napoved v naslednjih 2 urah skupaj z zgornjo dodatno močjo presegla, kar omrežje lahko da (varovalka brez rezerve moči in največja moč odjema), se črpalka drži v Blokadi, v istih omejitvah blokad. Brez njega ali ko ni na voljo, nikoli ne blokira."
                         }
                     },
                     "timing": {

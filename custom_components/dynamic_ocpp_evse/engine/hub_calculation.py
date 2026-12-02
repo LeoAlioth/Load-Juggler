@@ -19,7 +19,7 @@ from ..calculations import (
     grid_overdraw,
 )
 from ..calculations import sg_ready
-from ..calculations.target_calculator import grid_headroom_w, grid_headrooms_w
+from ..calculations.target_calculator import grid_headroom_w, grid_headrooms_w, grid_supply_w
 from ..calculations.catch_up import catch_up_verdict, max_power_w
 from ..calculations.forecast_excess import (
     EARLY_START_MARGIN,
@@ -111,6 +111,7 @@ from ..const import (
     DEVICE_TYPE_SG_READY,
     DEVICE_TYPE_VARIABLE_LOAD,
     LEG_DRAWING_CURRENT,
+    CONF_SG_HOUSE_FORECAST_ENTITY_ID,
     CONF_SG_MAX_BLOCK_TIME,
     CONF_SG_MAX_BLOCKS_PER_DAY,
     CONF_SG_MIN_STATE_TIME,
@@ -1462,6 +1463,31 @@ def _sg_relays_ok(hass, entry, load_rt) -> bool:
     return True
 
 
+def _house_forecast_peak_w(hass, entity_id, now=None):
+    """The highest house draw (W) Load Insights' house forecast sensor expects
+    within ``sg_ready.FORECAST_PEAK_HORIZON_S``: its state (the coming hour's
+    mean) and every ``detailedForecast`` hourly slot that overlaps the horizon
+    (kWh per hour = mean W / 1000). None when the sensor is unset or
+    unavailable - no forecast, no forecast peak."""
+    peak = units.read_number(hass, entity_id, units.DOMAIN_WATTS)
+    if peak is None:
+        return None
+    now = now or dt_util.utcnow()
+    end = now + timedelta(seconds=sg_ready.FORECAST_PEAK_HORIZON_S)
+    rows = hass.states.get(entity_id).attributes.get("detailedForecast")
+    for row in rows if isinstance(rows, list) else ():
+        try:
+            start = dt_util.parse_datetime(str(row["period_start"]))
+            watts = float(row["kwh"]) * 1000.0
+        except (KeyError, TypeError, ValueError):
+            continue
+        if start is None or start.tzinfo is None or not math.isfinite(watts):
+            continue
+        if start < end and start + timedelta(hours=1) > now:
+            peak = max(peak, watts)
+    return peak
+
+
 def grid_headroom_w_of(pair):
     """The tighter of a ``grid_headrooms_w`` pair, None when neither applies."""
     known = [h for h in pair if h is not None]
@@ -1493,6 +1519,10 @@ def _apply_sg_ready(hass, hub_runtime, site, excess_on, now):
       devices in priority order (``overloaded_devices``), per cause: a breaker
       overload blocks within seconds, max import power only after 2 minutes
       (calculations/sg_ready.py).
+    - **Block / forecast peak**: the device's optional Load Insights house
+      forecast (``_house_forecast_peak_w``, the next 2 hours) plus its nominal
+      extra power over the grid's supply (``grid_supply_w``, the same breaker
+      less buffer and max import power, as a site total). No forecast, no row.
     """
     loads_rt = hass.data[DOMAIN]["loads"]
     devices = [c for c in site.loads if c.device_type == DEVICE_TYPE_SG_READY]
@@ -1541,6 +1571,7 @@ def _apply_sg_ready(hass, hub_runtime, site, excess_on, now):
         and site.battery_soc_target is not None
         and site.battery_soc > site.battery_soc_target
     )
+    supply = grid_supply_w(site)
     for load, rt, mem, cfg in managed:
         grouped = early_blocker(load, load.load_id in hub_runtime.get("_early_members", ())) is None
         early = grouped and (
@@ -1548,6 +1579,11 @@ def _apply_sg_ready(hass, hub_runtime, site, excess_on, now):
             or (sg_ready.FOLLOW_CLIP_EARLY and hub_runtime.get("_early_clip_on", False))
         )
         noted = mem.allowance_noted
+        peak = sg_ready.forecast_peak(
+            _house_forecast_peak_w(hass, get_entry_value(rt["entry"], CONF_SG_HOUSE_FORECAST_ENTITY_ID, None)),
+            float(get_entry_value(rt["entry"], CONF_SG_NOMINAL_POWER, DEFAULT_SG_NOMINAL_POWER) or 0),
+            supply,
+        )
         decision = sg_ready.step(
             mem,
             sg_ready.SgInputs(
@@ -1559,6 +1595,7 @@ def _apply_sg_ready(hass, hub_runtime, site, excess_on, now):
                 actual_excess=load.available_current > 0 and (excess_on or full),
                 early_start=early,
                 battery_above_target=above_target,
+                forecast_peak=peak,
                 relays_ok=_sg_relays_ok(hass, rt["entry"], rt),
             ),
             cfg,

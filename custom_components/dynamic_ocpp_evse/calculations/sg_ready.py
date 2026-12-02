@@ -13,10 +13,13 @@ The device has no operating mode: the state follows the site, first match wins
 
     1 overload that reached this device         -> Block (a breaker overload at
                                                    once, max import power after 2 min)
-    2 actual excess                             -> Force
-    3 an early-start verdict (predicted excess) -> Recommended
-    4 battery above its target SOC              -> Recommended
-    5 otherwise                                 -> Normal
+    2 forecast peak: the house forecast plus    -> Block (only while a Block is
+      the pump's extra power over the supply       in the allowance; never on
+      within the next 2 hours                      missing data)
+    3 actual excess                             -> Force
+    4 an early-start verdict (predicted excess) -> Recommended
+    5 battery above its target SOC              -> Recommended
+    6 otherwise                                 -> Normal
 
 The standard's timing limits are enforced HERE, on the sender: every state
 stays at least ``min_state_s``; one Block lasts at most ``max_block_s``; at most
@@ -65,6 +68,8 @@ IMPORT_HOLD_S = 120.0
 # forecast_clip_early_enabled)? Following it is this one flag; the default
 # follows the forecast-excess early start only.
 FOLLOW_CLIP_EARLY = False
+# How far ahead a forecast peak holds a Block (owner, 2026-12-02).
+FORECAST_PEAK_HORIZON_S = 2 * 3600.0
 
 
 @dataclass(frozen=True)
@@ -88,6 +93,8 @@ class SgMemory:
     # since when the breaker / the max import power has been over, None = not over
     breaker_since: float | None = None
     import_since: float | None = None
+    # why the current Block was asked for ("overload" / "forecast peak")
+    block_cause: str = "overload"
 
 
 @dataclass(frozen=True)
@@ -109,6 +116,9 @@ class SgInputs:
     # An early-start verdict applies to this device (already source-filtered).
     early_start: bool = False
     battery_above_target: bool = False
+    # The house forecast plus the pump's extra power exceeds the supply within
+    # FORECAST_PEAK_HORIZON_S (``forecast_peak``); False without a forecast.
+    forecast_peak: bool = False
     # The relays can be read and obey. False -> Normal at once.
     relays_ok: bool = True
 
@@ -172,10 +182,19 @@ def _enter(mem: SgMemory, state: str, now: float) -> None:
         mem.block_starts = [t for t in mem.block_starts if now - t < DAY_S] + [now]
 
 
-def _label(state: str, inp: SgInputs) -> str:
+def forecast_peak(peak_house_w: float | None, extra_w: float, supply_w: float | None) -> bool:
+    """Would the house forecast's peak plus the pump's extra power exceed what
+    the site can supply? False when either figure is missing: never Block on
+    missing data."""
+    if peak_house_w is None or supply_w is None:
+        return False
+    return peak_house_w + extra_w > supply_w
+
+
+def _label(state: str, inp: SgInputs, mem: SgMemory) -> str:
     if state == RECOMMENDED:
         return "predicted excess" if inp.early_start else "battery above target"
-    return {BLOCK: "overload", NORMAL: "battery below target or no excess", FORCE: "excess"}[state]
+    return {BLOCK: mem.block_cause, NORMAL: "battery below target or no excess", FORCE: "excess"}[state]
 
 
 def step(mem: SgMemory, inp: SgInputs, cfg: SgConfig, now: float) -> SgDecision:
@@ -212,6 +231,10 @@ def step(mem: SgMemory, inp: SgInputs, cfg: SgConfig, now: float) -> SgDecision:
         else:
             # Allowance used up: the overload goes unanswered here.
             want, reason, used_up = NORMAL, "block allowance used up", True
+    elif inp.forecast_peak and (can_block(mem, cfg, now) or mem.state == BLOCK):
+        # A coming peak: no unanswered overload when the allowance is gone,
+        # the rows below simply apply.
+        want, reason = BLOCK, "forecast peak"
     elif inp.actual_excess:
         want, reason = FORCE, "excess"
     elif inp.early_start:
@@ -240,12 +263,14 @@ def step(mem: SgMemory, inp: SgInputs, cfg: SgConfig, now: float) -> SgDecision:
 
     if want != mem.state:
         _enter(mem, want, now)
+    if want == BLOCK and not held:
+        mem.block_cause = reason
     if used_up and not mem.allowance_noted:
         mem.allowance_noted = True
     elif not used_up:
         mem.allowance_noted = False
 
     if held:
-        reason = f"{_label(mem.state, inp)} (held: {held})"
+        reason = f"{_label(mem.state, inp, mem)} (held: {held})"
     min_left = max(0.0, cfg.min_state_s - served())
     return SgDecision(mem.state, reason, blocks_in_day(mem, now), min_left, used_up, mem.state != before)

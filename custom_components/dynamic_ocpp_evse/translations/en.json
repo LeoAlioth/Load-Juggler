@@ -885,11 +885,13 @@
                         "name": "Room to absorb",
                         "data": {
                             "early_room_entity_id": "Room to absorb today (optional)",
-                            "early_rate_entity_id": "Absorption rate (optional)"
+                            "early_rate_entity_id": "Absorption rate (optional)",
+                            "sg_house_forecast_entity_id": "House forecast (optional)"
                         },
                         "data_description": {
                             "early_room_entity_id": "Optional kWh sensor saying how much more this load can take today - Load Insights' \"Room to absorb today\". Early start counts only the loads that still have room; without it the load is assumed able to take what is planned.",
-                            "early_rate_entity_id": "Optional power sensor (W or kW) saying what this load really pulls when it runs - Load Insights' \"Absorption rate\". The early-start group counts this instead of the load's minimum power, so a load that pulls less than its rating starts in time. Without it the minimum power is used."
+                            "early_rate_entity_id": "Optional power sensor (W or kW) saying what this load really pulls when it runs - Load Insights' \"Absorption rate\". The early-start group counts this instead of the load's minimum power, so a load that pulls less than its rating starts in time. Without it the minimum power is used.",
+                            "sg_house_forecast_entity_id": "Optional power sensor (W or kW) with the house's consumption forecast - Load Insights' house forecast (the coming hour, with its hourly forecast as an attribute). When the forecast within the next 2 hours plus the extra power above would exceed what the grid can supply (the breaker less the power buffer, and the max import power), the pump is held in Block, within the same Block limits. Without it, or while it is unavailable, this never blocks."
                         }
                     },
                     "timing": {
@@ -1920,11 +1922,13 @@
                         "name": "Room to absorb",
                         "data": {
                             "early_room_entity_id": "Room to absorb today (optional)",
-                            "early_rate_entity_id": "Absorption rate (optional)"
+                            "early_rate_entity_id": "Absorption rate (optional)",
+                            "sg_house_forecast_entity_id": "House forecast (optional)"
                         },
                         "data_description": {
                             "early_room_entity_id": "Optional kWh sensor saying how much more this load can take today - Load Insights' \"Room to absorb today\". Early start counts only the loads that still have room; without it the load is assumed able to take what is planned.",
-                            "early_rate_entity_id": "Optional power sensor (W or kW) saying what this load really pulls when it runs - Load Insights' \"Absorption rate\". The early-start group counts this instead of the load's minimum power, so a load that pulls less than its rating starts in time. Without it the minimum power is used."
+                            "early_rate_entity_id": "Optional power sensor (W or kW) saying what this load really pulls when it runs - Load Insights' \"Absorption rate\". The early-start group counts this instead of the load's minimum power, so a load that pulls less than its rating starts in time. Without it the minimum power is used.",
+                            "sg_house_forecast_entity_id": "Optional power sensor (W or kW) with the house's consumption forecast - Load Insights' house forecast (the coming hour, with its hourly forecast as an attribute). When the forecast within the next 2 hours plus the extra power above would exceed what the grid can supply (the breaker less the power buffer, and the max import power), the pump is held in Block, within the same Block limits. Without it, or while it is unavailable, this never blocks."
                         }
                     },
                     "timing": {

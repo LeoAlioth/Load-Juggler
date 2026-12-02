@@ -232,6 +232,7 @@ from ..const import (
     INVERTER_FEATURES,
 )
 from ..const.sg_ready import (
+    CONF_SG_HOUSE_FORECAST_ENTITY_ID,
     CONF_SG_MAX_BLOCK_TIME,
     CONF_SG_MAX_BLOCKS_PER_DAY,
     CONF_SG_MIN_STATE_TIME,
@@ -1485,6 +1486,12 @@ def _sg_ready_schema(defaults: dict | None = None) -> vol.Schema:
                 (
                     # Power sensors: Load Insights' "Absorption rate"
                     _optional_entity_field(CONF_EARLY_RATE_ENTITY_ID, defaults),
+                    power_selector,
+                ),
+                (
+                    # Power sensors: Load Insights' house forecast (the next hour,
+                    # hourly detailedForecast attribute)
+                    _optional_entity_field(CONF_SG_HOUSE_FORECAST_ENTITY_ID, defaults),
                     power_selector,
                 ),
                 _override_duration(defaults, DEFAULT_MANUAL_OVERRIDE_TIMEOUT),

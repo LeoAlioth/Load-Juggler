@@ -42,7 +42,7 @@ _SG_READY = [
     ("relays", ("sg_relay_1_entity_id", "sg_relay_2_entity_id", "sg_power_entity_id", "sg_nominal_power"), False),
     ("rules", ("sg_min_state_time", "sg_max_block_time", "sg_max_blocks_per_day"), False),
     _SITE,
-    ("forecast", ("early_room_entity_id", "early_rate_entity_id"), False),
+    ("forecast", ("early_room_entity_id", "early_rate_entity_id", "sg_house_forecast_entity_id"), False),
     ("timing", ("manual_override_timeout",), False),
 ]
 

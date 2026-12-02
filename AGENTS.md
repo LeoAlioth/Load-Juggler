@@ -104,7 +104,8 @@ custom_components/dynamic_ocpp_evse/
 │   ├── sg_ready.py                # SG Ready heat pump state machine (JUG-24): Block / Normal / Recommended / Force, the
 │   │                              #   10-minute rule, Block limits (rolling 24 h), release rule; engine/hub_calculation.
 │   │                              #   _apply_sg_ready feeds it (grant + Excess latch -> Force, early-start source,
-│   │                              #   SOC, target_calculator.grid_headroom_w -> Block). FOLLOW_CLIP_EARLY is the one flag
+│   │                              #   SOC, target_calculator.grid_headroom_w -> Block; the optional LI house forecast
+│   │                              #   + nominal power over grid_supply_w within 2 h -> Block "forecast peak", row 2). FOLLOW_CLIP_EARLY is the one flag
 │   │                              #   for following the PV-clipping early start
 │   ├── variable_load.py           # Variable Load (JUG-30), pure: bounds in amps from the setpoint unit, the
 │   │                              #   setpoint for an allowance (bias, entity step/min/max), the published allowance
