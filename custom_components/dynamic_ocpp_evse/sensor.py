@@ -60,6 +60,7 @@ from .entities.load_sensors import (
 from .entities.hub import (
     LoadJugglerHubSensor,
     LoadJugglerHubStatusSensor,
+    LoadJugglerHubLastFullChargeSensor,
     LoadJugglerHubDataSensor,
     HUB_SENSOR_DEFINITIONS,
     publish_hub_data,
@@ -224,6 +225,11 @@ async def async_setup_entry(
             LoadJugglerHubSensor(hass, config_entry, name, entity_id),
             LoadJugglerHubStatusSensor(hass, config_entry, name, entity_id),
         ]
+        if has_battery:
+            # JUG-52: when the battery last reached Full SOC (restores itself)
+            entities.append(
+                LoadJugglerHubLastFullChargeSensor(hass, config_entry, name, entity_id)
+            )
         for desc in HUB_SENSOR_DEFINITIONS:
             if desc.requires_battery and not has_battery:
                 continue

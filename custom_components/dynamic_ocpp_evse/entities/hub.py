@@ -7,7 +7,9 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from datetime import datetime, timezone
-from ..const import DOMAIN
+from homeassistant.helpers.restore_state import RestoreEntity
+from homeassistant.util import dt as dt_util
+from ..const import DOMAIN, LAST_FULL_CHARGE_KEY, LAST_FULL_SEEDED_KEY
 from .mixins import HubEntityMixin, SiteCycleConsumerMixin
 from .readout import hub_estimate_attributes
 
@@ -110,6 +112,48 @@ class LoadJugglerHubStatusSensor(
             if self._attr_native_value == "OK"
             else "mdi:alert-circle-outline"
         )
+
+
+class LoadJugglerHubLastFullChargeSensor(
+    SiteCycleConsumerMixin, HubEntityMixin, SensorEntity, RestoreEntity
+):
+    """When the battery last reached the hub's Full SOC (JUG-52).
+
+    The engine stamps it (hub_calculation._apply_full_charge) and this sensor
+    shows it. It is also the memory across restarts: its restored state seeds
+    the engine's value, so the "full charge every N days" count does not start
+    over with every restart. A value the engine only seeded with "now" (no
+    stamp yet) gives way to the restored one; a real stamp is newer anyway.
+    """
+
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_icon = "mdi:battery-check"
+
+    def __init__(self, hass, config_entry, name, entity_id):
+        self._init_entity(
+            hass, config_entry, f"{name} Last Full Charge", f"{entity_id}_last_full_charge"
+        )
+        self._attr_native_value = None
+
+    async def async_added_to_hass(self) -> None:
+        last = await self.async_get_last_state()
+        restored = dt_util.parse_datetime(last.state) if last is not None else None
+        if restored is not None:
+            restored = dt_util.as_local(restored)
+            runtime = self._runtime()
+            current = runtime.get(LAST_FULL_CHARGE_KEY)
+            if current is None or runtime.get(LAST_FULL_SEEDED_KEY) or restored > current:
+                runtime[LAST_FULL_CHARGE_KEY] = restored
+                runtime[LAST_FULL_SEEDED_KEY] = False
+            self._attr_native_value = runtime.get(LAST_FULL_CHARGE_KEY, restored)
+        await super().async_added_to_hass()
+
+    def _read_site_data(self):
+        # The runtime, not the published dict: right after the restore above the
+        # last published value may still be the engine's "first seen" seed.
+        value = self._runtime().get(LAST_FULL_CHARGE_KEY)
+        if value is not None:
+            self._attr_native_value = value
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -400,6 +444,10 @@ _HUB_REPUBLISH_KEYS = frozenset(
     "excess_margin_power",
     "forecast_excess",
     "outage_precharge",
+    # JUG-52 / JUG-53: the Last Full Charge sensor's value, and whether the grid
+    # present sensor says the grid is gone this cycle (for automations).
+    "last_full_charge",
+    "grid_lost",
     "inverters",
     # Fleet forecast advice - no hub sensor anymore (the per-battery sensors
     # live on the inverter entries) but kept in hub_data for automations.

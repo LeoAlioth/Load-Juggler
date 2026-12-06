@@ -70,7 +70,8 @@ _CHARGER_TIMING = [
 ]
 
 _HUB = [
-    ("grid", ("phase_a_current_entity_id", "phase_b_current_entity_id", "phase_c_current_entity_id", "invert_phases"), False),
+    ("grid", ("phase_a_current_entity_id", "phase_b_current_entity_id", "phase_c_current_entity_id", "invert_phases",
+              "grid_present_entity_id"), False),
     ("limits", ("main_breaker_rating", "phase_voltage", "enable_max_import_power", "max_import_power_entity_id"), False),
     ("generator", ("grid_input_is_generator", "generator_rating"), False),
     ("export", ("grid_export_limit", "grid_export_limit_per_phase", "phase_billing"), False),
@@ -83,6 +84,7 @@ _HUB = [
     ("early", ("forecast_excess_enabled", "forecast_clip_early_enabled", "forecast_excess_soc_source",
                "forecast_excess_soc"), False),
     ("outage", ("outage_entity_id", "outage_precharge_lead_hours", "outage_hold_hours"), False),
+    ("full_charge", ("full_charge_every_days", "full_charge_start_hour"), False),
 ]
 
 _FILTERS = [

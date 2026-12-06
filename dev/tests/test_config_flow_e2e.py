@@ -676,12 +676,15 @@ async def test_options_flow_hub_saves_changes(
             CONF_GENERATOR_RATING: 6,
             CONF_MAX_IMPORT_POWER_ENTITY_ID: "sensor.grid_power_limit",
             CONF_PHASE_VOLTAGE: 230,
+            "grid_present_entity_id": "binary_sensor.inverter_grid",
         },
     )
     assert result["type"] == FlowResultType.CREATE_ENTRY
     # JUG-13: additive optional keys, no migration - stored as given.
     assert mock_hub_entry.options.get(CONF_GRID_INPUT_IS_GENERATOR) is True
     assert mock_hub_entry.options.get(CONF_GENERATOR_RATING) == 6
+    # JUG-53: the grid present sensor, additive, no migration
+    assert mock_hub_entry.options.get("grid_present_entity_id") == "binary_sensor.inverter_grid"
 
     result = await _open_options(hass, mock_hub_entry.entry_id, step="hub_export")
     result = await hass.config_entries.options.async_configure(
@@ -710,6 +713,8 @@ async def test_options_flow_hub_saves_changes(
         "outage_entity_id",
         "outage_precharge_lead_hours",
         "outage_hold_hours",
+        "full_charge_every_days",
+        "full_charge_start_hour",
     ):
         assert _schema_has(result["data_schema"], key)
     hass.states.async_set("calendar.planned_outages", "off")
@@ -719,6 +724,8 @@ async def test_options_flow_hub_saves_changes(
             "outage_entity_id": "calendar.planned_outages",
             "outage_precharge_lead_hours": 8,
             "outage_hold_hours": 2,
+            "full_charge_every_days": 10,
+            "full_charge_start_hour": 23,
             CONF_BATTERY_SOC_HYSTERESIS: 5,
             CONF_BASE_CONSUMPTION: 400,
             CONF_FORECAST_SOC_FLOOR: 35,
@@ -741,6 +748,9 @@ async def test_options_flow_hub_saves_changes(
     assert mock_hub_entry.options.get("outage_entity_id") == "calendar.planned_outages"
     assert mock_hub_entry.options.get("outage_precharge_lead_hours") == 8
     assert mock_hub_entry.options.get("outage_hold_hours") == 2
+    # JUG-52: the periodic full charge, additive keys, no migration
+    assert mock_hub_entry.options.get("full_charge_every_days") == 10
+    assert mock_hub_entry.options.get("full_charge_start_hour") == 23
 
     result = await _open_options(hass, mock_hub_entry.entry_id, step="hub_timing")
     result = await hass.config_entries.options.async_configure(

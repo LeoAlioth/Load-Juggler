@@ -143,6 +143,9 @@ from ..const import (
     CONF_OUTAGE_ENTITY_ID,
     CONF_OUTAGE_HOLD_HOURS,
     CONF_OUTAGE_LEAD_HOURS,
+    CONF_FULL_CHARGE_EVERY_DAYS,
+    CONF_FULL_CHARGE_START_HOUR,
+    CONF_GRID_PRESENT_ENTITY_ID,
     CONF_PACE_OVER_HORIZON,
     CONF_CATCH_UP_ENABLED,
     CONF_EARLY_ROOM_ENTITY_ID,
@@ -211,6 +214,8 @@ from ..const import (
     DEFAULT_FORECAST_EXCESS_SOC_SOURCE,
     DEFAULT_OUTAGE_HOLD_HOURS,
     DEFAULT_OUTAGE_LEAD_HOURS,
+    DEFAULT_FULL_CHARGE_EVERY_DAYS,
+    DEFAULT_FULL_CHARGE_START_HOUR,
     DEFAULT_PACE_OVER_HORIZON,
     DEFAULT_CATCH_UP_ENABLED,
     FORECAST_EXCESS_SOC_SOURCES,
@@ -425,6 +430,11 @@ def _build_hub_grid_schema(hass, defaults: dict | None = None) -> list[tuple]:
             ),
             bool,
         ),
+        # JUG-53: off = the grid is gone, the site runs as off-grid that cycle.
+        (
+            _optional_entity_field(CONF_GRID_PRESENT_ENTITY_ID, defaults),
+            selector({"entity": {"domain": ["binary_sensor", "sensor"]}}),
+        ),
         # JUG-13: the sensors above read a backup generator on the inverter's AC
         # input, not a grid. Off-grid, with the generator one more supply capped
         # at its own rating; nothing can be exported to it.
@@ -596,6 +606,16 @@ def _build_hub_grid_schema(hass, defaults: dict | None = None) -> list[tuple]:
         _num(
             CONF_OUTAGE_HOLD_HOURS, defaults, DEFAULT_OUTAGE_HOLD_HOURS,
             0, 24, 0.5, "h",
+        ),
+        # JUG-52: take the battery to full every N days (0 = off); from the
+        # start hour the SOC slots lift to full like the outage pre-charge.
+        _num(
+            CONF_FULL_CHARGE_EVERY_DAYS, defaults, DEFAULT_FULL_CHARGE_EVERY_DAYS,
+            0, 90, 1, "d",
+        ),
+        _num(
+            CONF_FULL_CHARGE_START_HOUR, defaults, DEFAULT_FULL_CHARGE_START_HOUR,
+            0, 23, 1, "h",
         ),
     ]
 
@@ -932,6 +952,7 @@ HUB_CONNECTION_KEYS = (
     CONF_PHASE_B_CURRENT_ENTITY_ID,
     CONF_PHASE_C_CURRENT_ENTITY_ID,
     CONF_INVERT_PHASES,
+    CONF_GRID_PRESENT_ENTITY_ID,
     CONF_GRID_INPUT_IS_GENERATOR,
     CONF_MAIN_BREAKER_RATING,
     CONF_GENERATOR_RATING,
@@ -962,6 +983,8 @@ HUB_POLICY_KEYS = (
     CONF_OUTAGE_ENTITY_ID,
     CONF_OUTAGE_LEAD_HOURS,
     CONF_OUTAGE_HOLD_HOURS,
+    CONF_FULL_CHARGE_EVERY_DAYS,
+    CONF_FULL_CHARGE_START_HOUR,
 )
 HUB_TIMING_KEYS = (
     CONF_SITE_UPDATE_FREQUENCY,

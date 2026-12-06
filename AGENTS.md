@@ -118,6 +118,14 @@ custom_components/dynamic_ocpp_evse/
 │   │                              #   down, and control/inverter.send_inverter_soc_limit(lift=True) puts the slots at
 │   │                              #   full (hub_data["outage_precharge"]). Grid-tied + battery only; never touches
 │   │                              #   a Storm Reserve switch
+│   ├── full_charge.py             # Periodic full charge (JUG-52) and the grid present verdict (JUG-53): the last-full
+│   │                              #   stamp (SOC >= Full SOC; none yet = now), due after N days -> precharge_target, lifting
+│   │                              #   from the start hour, held past midnight until full. The engine (hub_calculation.
+│   │                              #   _apply_full_charge) folds lifting into the one BATTERY_WANTS_FULL_KEY flag the outage
+│   │                              #   pre-charge also sets; the slot lift (hub_data["outage_precharge"]) waits for the grid.
+│   │                              #   The Last Full Charge hub sensor restores the stamp into hub_runtime[LAST_FULL_CHARGE_KEY].
+│   │                              #   A grid present sensor reading off makes run_hub_calculation zero the CT phases and run
+│   │                              #   the cycle off-grid (``grid_tied`` keeps the configured CTs for the status checks)
 │   ├── phase_switch.py            # Phase switching (plan docs/plans/2026-11-01/phase-switching.md): ``decide`` - one phase
 │   │                              #   only when three would pause a switchable charger and one would not (at once), back to
 │   │                              #   three at min + 2 A held 5 min, no sooner than the charger's ``phase_switch_interval`` (15 min) after the last change; ``single_phase_permit``

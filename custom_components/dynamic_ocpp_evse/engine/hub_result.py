@@ -76,9 +76,11 @@ _LOGGER = logging.getLogger(__name__)
 # long it lasts. Gone whenever the advice is off, which is what keeps the
 # early start inert there.
 _CLIP_EARLY_KEY = "_clip_early"
-# True in hub_runtime while the planned-outage pre-charge is on (JUG-23); set by
-# engine/hub_calculation._apply_outage_precharge, read here and by the early starts.
-OUTAGE_PRECHARGE_KEY = "_outage_precharge"
+# True in hub_runtime while the battery is being taken to full with its slots
+# lifted: the planned-outage pre-charge (JUG-23) or a running periodic full charge
+# (JUG-52). Set by engine/hub_calculation.run_hub_calculation, read here (charge
+# cap and published SOC stand down) and by the early starts and catch-up.
+BATTERY_WANTS_FULL_KEY = "_battery_wants_full"
 
 # The forecast advice's carried state in hub_runtime (see
 # _compute_forecast_advice), dropped together whenever the advice is off.
@@ -444,10 +446,11 @@ def _compute_forecast_advice(
     export_now_w = reconstructed_export_power(view)
     charge_limit = None
     limiting = False
-    # The planned-outage pre-charge (JUG-23) stands the whole advice down: no
+    # The planned-outage pre-charge (JUG-23) and a running periodic full charge
+    # (JUG-52) stand the whole advice down: no
     # ceiling below full, no charge-rate cap - the site wants every watt it can
     # put into the battery before the grid goes.
-    precharge = bool(hub_runtime.get(OUTAGE_PRECHARGE_KEY))
+    precharge = bool(hub_runtime.get(BATTERY_WANTS_FULL_KEY))
     if fleet_charge_cap and not off_grid and not precharge:
         # Above the destination the battery is the absorber of LAST RESORT: the
         # Excess loads that exist to soak up surplus get it first, and the

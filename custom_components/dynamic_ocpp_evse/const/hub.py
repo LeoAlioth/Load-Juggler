@@ -177,6 +177,22 @@ CONF_OUTAGE_LEAD_HOURS = "outage_precharge_lead_hours"
 CONF_OUTAGE_HOLD_HOURS = "outage_hold_hours"
 DEFAULT_OUTAGE_LEAD_HOURS = 6
 DEFAULT_OUTAGE_HOLD_HOURS = 1
+# Periodic full charge (JUG-52): every N days (0 = off) a grid-tied site's
+# battery is taken to its Full SOC - the target is full while due, and from the
+# start hour (0-23, local) the SOC slots lift to full: see calculations/full_charge.py.
+CONF_FULL_CHARGE_EVERY_DAYS = "full_charge_every_days"
+CONF_FULL_CHARGE_START_HOUR = "full_charge_start_hour"
+DEFAULT_FULL_CHARGE_EVERY_DAYS = 14
+DEFAULT_FULL_CHARGE_START_HOUR = 22
+# Grid present sensor (JUG-53): a binary_sensor / sensor reading off or false
+# while the grid is gone; the site then counts as off-grid for that cycle.
+# Unavailable / unknown / unset: the grid is present.
+CONF_GRID_PRESENT_ENTITY_ID = "grid_present_entity_id"
+# hub_runtime keys (JUG-52): the last full charge (a datetime, stamped by the
+# engine, restored by the hub's Last Full Charge sensor) and whether that value
+# is only the engine's "first seen" seed, which a restored state replaces.
+LAST_FULL_CHARGE_KEY = "_last_full_charge"
+LAST_FULL_SEEDED_KEY = "_last_full_charge_seeded"
 DEFAULT_FORECAST_EXCESS_ENABLED = False
 DEFAULT_FORECAST_EXCESS_SOC_SOURCE = FORECAST_EXCESS_SOURCE_TARGET
 DEFAULT_FORECAST_EXCESS_SOC = 80
