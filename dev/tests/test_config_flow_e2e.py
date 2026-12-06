@@ -715,6 +715,7 @@ async def test_options_flow_hub_saves_changes(
         "outage_hold_hours",
         "full_charge_every_days",
         "full_charge_start_hour",
+        "full_charge_hold_minutes",
     ):
         assert _schema_has(result["data_schema"], key)
     hass.states.async_set("calendar.planned_outages", "off")
@@ -726,6 +727,7 @@ async def test_options_flow_hub_saves_changes(
             "outage_hold_hours": 2,
             "full_charge_every_days": 10,
             "full_charge_start_hour": 23,
+            "full_charge_hold_minutes": 90,
             CONF_BATTERY_SOC_HYSTERESIS: 5,
             CONF_BASE_CONSUMPTION: 400,
             CONF_FORECAST_SOC_FLOOR: 35,
@@ -751,6 +753,7 @@ async def test_options_flow_hub_saves_changes(
     # JUG-52: the periodic full charge, additive keys, no migration
     assert mock_hub_entry.options.get("full_charge_every_days") == 10
     assert mock_hub_entry.options.get("full_charge_start_hour") == 23
+    assert mock_hub_entry.options.get("full_charge_hold_minutes") == 90
 
     result = await _open_options(hass, mock_hub_entry.entry_id, step="hub_timing")
     result = await hass.config_entries.options.async_configure(

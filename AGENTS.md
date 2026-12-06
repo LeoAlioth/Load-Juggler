@@ -119,7 +119,7 @@ custom_components/dynamic_ocpp_evse/
 │   │                              #   full (hub_data["outage_precharge"]). Grid-tied + battery only; never touches
 │   │                              #   a Storm Reserve switch
 │   ├── full_charge.py             # Periodic full charge (JUG-52) and the grid present verdict (JUG-53): the last-full
-│   │                              #   stamp (SOC >= Full SOC; none yet = now), due after N days -> precharge_target, lifting
+│   │                              #   stamp (SOC held >= Full SOC for full_charge_hold_minutes; none yet = now), due after N days -> precharge_target, lifting
 │   │                              #   from the start hour, held past midnight until full. The engine (hub_calculation.
 │   │                              #   _apply_full_charge) folds lifting into the one BATTERY_WANTS_FULL_KEY flag the outage
 │   │                              #   pre-charge also sets; the slot lift (hub_data["outage_precharge"]) waits for the grid.

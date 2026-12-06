@@ -217,11 +217,13 @@
                         "name": "Periodic full charge",
                         "data": {
                             "full_charge_every_days": "Full charge every",
-                            "full_charge_start_hour": "Full charge grid start"
+                            "full_charge_start_hour": "Full charge grid start",
+                            "full_charge_hold_minutes": "Hold at full"
                         },
                         "data_description": {
                             "full_charge_every_days": "Days between full charges of the battery, for a battery that needs to reach full now and then to keep its capacity reckoning. Once that many days have passed since the battery was last at the hub's Full SOC (the Last Full Charge sensor), a site on the grid charges its battery to full: Solar Only and Solar Priority loads wait for the battery, as before a planned outage (Standard loads are not changed). Off-grid sites ignore it. 0: off.",
-                            "full_charge_start_hour": "Hour of the day (0-23) from which a full charge the sun has not finished lifts the SOC ceiling to full, as the planned-outage pre-charge does, so the battery charges from the grid. It goes on past midnight until the battery is full, then everything returns to normal. Needs the battery's SOC ceiling entities."
+                            "full_charge_start_hour": "Hour of the day (0-23) from which a full charge the sun has not finished lifts the SOC ceiling to full, as the planned-outage pre-charge does, so the battery charges from the grid. It goes on past midnight until the battery is full, then everything returns to normal. Needs the battery's SOC ceiling entities.",
+                            "full_charge_hold_minutes": "Minutes the battery stays at full before the full charge counts as done, so the BMS has time to balance the cells at the top. The SOC ceiling stays at full until then; a drop below full starts the wait again. 0: done as soon as it reaches full."
                         }
                     }
                 }
@@ -1277,11 +1279,13 @@
                         "name": "Periodic full charge",
                         "data": {
                             "full_charge_every_days": "Full charge every",
-                            "full_charge_start_hour": "Full charge grid start"
+                            "full_charge_start_hour": "Full charge grid start",
+                            "full_charge_hold_minutes": "Hold at full"
                         },
                         "data_description": {
                             "full_charge_every_days": "Days between full charges of the battery, for a battery that needs to reach full now and then to keep its capacity reckoning. Once that many days have passed since the battery was last at the hub's Full SOC (the Last Full Charge sensor), a site on the grid charges its battery to full: Solar Only and Solar Priority loads wait for the battery, as before a planned outage (Standard loads are not changed). Off-grid sites ignore it. 0: off.",
-                            "full_charge_start_hour": "Hour of the day (0-23) from which a full charge the sun has not finished lifts the SOC ceiling to full, as the planned-outage pre-charge does, so the battery charges from the grid. It goes on past midnight until the battery is full, then everything returns to normal. Needs the battery's SOC ceiling entities."
+                            "full_charge_start_hour": "Hour of the day (0-23) from which a full charge the sun has not finished lifts the SOC ceiling to full, as the planned-outage pre-charge does, so the battery charges from the grid. It goes on past midnight until the battery is full, then everything returns to normal. Needs the battery's SOC ceiling entities.",
+                            "full_charge_hold_minutes": "Minutes the battery stays at full before the full charge counts as done, so the BMS has time to balance the cells at the top. The SOC ceiling stays at full until then; a drop below full starts the wait again. 0: done as soon as it reaches full."
                         }
                     }
                 }

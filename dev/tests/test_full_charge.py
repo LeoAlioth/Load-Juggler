@@ -19,6 +19,7 @@ from custom_components.dynamic_ocpp_evse.calculations.full_charge import (
     days_since,
     full_charge_note,
     full_charge_state,
+    full_since_after,
     stamp_last_full,
 )
 from custom_components.dynamic_ocpp_evse.const import (
@@ -36,17 +37,24 @@ H = timedelta(hours=1)
 # --- the pure rule -------------------------------------------------------------
 
 
-def test_the_stamp_follows_full_soc():
+def test_full_since_tracks_the_unbroken_stretch():
+    assert full_since_after(None, 97, 97, NOW) == NOW
+    assert full_since_after(NOW - H, 99, 97, NOW) == NOW - H
+    assert full_since_after(NOW - H, 96.9, 97, NOW) is None
+    assert full_since_after(NOW - H, None, 97, NOW) is None
+
+
+def test_the_stamp_waits_for_the_hold():
     old = NOW - 3 * D
-    assert stamp_last_full(old, 97, 97, NOW) == NOW
-    assert stamp_last_full(old, 99, 97, NOW) == NOW
-    assert stamp_last_full(old, 96.9, 97, NOW) == old
-    assert stamp_last_full(old, None, 97, NOW) == old
+    assert stamp_last_full(old, NOW, NOW) == NOW  # hold 0: at once
+    assert stamp_last_full(old, NOW - 59 * timedelta(minutes=1), NOW, H) == old
+    assert stamp_last_full(old, NOW - H, NOW, H) == NOW
+    assert stamp_last_full(old, None, NOW, H) == old
 
 
 def test_no_stamp_yet_counts_from_now():
     """A new hub is not due on day one."""
-    assert stamp_last_full(None, 40, 97, NOW) == NOW
+    assert stamp_last_full(None, None, NOW, H) == NOW
 
 
 def test_due_after_n_days():
@@ -146,11 +154,16 @@ async def test_from_the_start_hour_the_slots_lift_until_full(hass):
     assert result["outage_precharge"] is True
     assert result["hub_status"] == "Full charge running"
 
-    # the battery reaches Full SOC: restamped, back to normal
+    # the battery reaches Full SOC: the slots stay at full for the hold (60 min)
     states(soc=97)
     result = run(_local(7, 3))
+    assert result["outage_precharge"] is True
+    assert result["hub_status"] == "Full charge running"
+
+    # an hour at full: restamped, back to normal
+    result = run(_local(7, 4))
     assert result["outage_precharge"] is False
-    assert result["last_full_charge"] == dt_util.parse_datetime(_local(7, 3))
+    assert result["last_full_charge"] == dt_util.parse_datetime(_local(7, 4))
     assert result["hub_status"] == "OK"
     assert runtime[LAST_FULL_SEEDED_KEY] is False
 

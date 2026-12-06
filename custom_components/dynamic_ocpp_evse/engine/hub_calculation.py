@@ -32,6 +32,7 @@ from ..calculations.forecast_excess import (
 from ..calculations.full_charge import (
     full_charge_note,
     full_charge_state,
+    full_since_after,
     grid_present,
     stamp_last_full,
 )
@@ -66,6 +67,7 @@ from ..const import (
     CONF_FORECAST_EXCESS_SOC_SOURCE,
     CONF_FULL_CHARGE_EVERY_DAYS,
     CONF_FULL_CHARGE_START_HOUR,
+    CONF_FULL_CHARGE_HOLD_MINUTES,
     CONF_GENERATOR_RATING,
     CONF_GRID_PRESENT_ENTITY_ID,
     CONF_GRID_EXPORT_LIMIT,
@@ -105,6 +107,7 @@ from ..const import (
     DEFAULT_FORECAST_EXCESS_SOC_SOURCE,
     DEFAULT_FULL_CHARGE_EVERY_DAYS,
     DEFAULT_FULL_CHARGE_START_HOUR,
+    DEFAULT_FULL_CHARGE_HOLD_MINUTES,
     DEFAULT_GENERATOR_RATING,
     DEFAULT_GRID_EXPORT_LIMIT,
     DEFAULT_MAIN_BREAKER_RATING,
@@ -619,6 +622,8 @@ def _apply_outage_precharge(hass, hub_entry, hub_runtime, has_grid_cts, members)
 # Whether the periodic full charge (JUG-52) has begun lifting, in hub_runtime
 # (the last full charge itself: LAST_FULL_CHARGE_KEY, const/hub.py).
 _FULL_CHARGE_LIFTING_KEY = "_full_charge_lifting"
+# When the SOC reached Full SOC in the current unbroken stretch (the hold).
+_FULL_SINCE_KEY = "_full_charge_full_since"
 
 
 def _apply_full_charge(hub_entry, hub_runtime, grid_tied, members, battery_soc):
@@ -632,11 +637,17 @@ def _apply_full_charge(hub_entry, hub_runtime, grid_tied, members, battery_soc):
     """
     if not any(m.has_battery for m in members):
         hub_runtime.pop(_FULL_CHARGE_LIFTING_KEY, None)
+        hub_runtime.pop(_FULL_SINCE_KEY, None)
         return False, False, None
     now = dt_util.now()
     previous = hub_runtime.get(LAST_FULL_CHARGE_KEY)
     full = hub_runtime.get("battery_soc_full") or DEFAULT_BATTERY_SOC_FULL
-    last_full = stamp_last_full(previous, battery_soc, full, now)
+    full_since = full_since_after(hub_runtime.get(_FULL_SINCE_KEY), battery_soc, full, now)
+    hub_runtime[_FULL_SINCE_KEY] = full_since
+    hold = timedelta(minutes=float(get_entry_value(
+        hub_entry, CONF_FULL_CHARGE_HOLD_MINUTES, DEFAULT_FULL_CHARGE_HOLD_MINUTES
+    ) or 0))
+    last_full = stamp_last_full(previous, full_since, now, hold)
     if last_full is not previous:
         # A real stamp (SOC at full) ends the seed; a missing one IS the seed.
         hub_runtime[LAST_FULL_SEEDED_KEY] = previous is None and not (
