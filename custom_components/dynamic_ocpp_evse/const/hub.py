@@ -182,6 +182,9 @@ DEFAULT_OUTAGE_HOLD_HOURS = 1
 # start hour (0-23, local) the SOC slots lift to full: see calculations/full_charge.py.
 CONF_FULL_CHARGE_EVERY_DAYS = "full_charge_every_days"
 CONF_FULL_CHARGE_START_HOUR = "full_charge_start_hour"
+# Hour (0-23, local) the grid top-up stops for the night and waits for the next
+# start; equal to the start hour: no end, it runs until full.
+CONF_FULL_CHARGE_END_HOUR = "full_charge_end_hour"
 # Minutes the SOC must stay at full before the charge counts as done.
 CONF_FULL_CHARGE_HOLD_MINUTES = "full_charge_hold_minutes"
 # Charge power (W) the battery must be under to count as full; 0 = SOC alone.

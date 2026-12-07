@@ -59,17 +59,24 @@ def days_since(last_full: datetime, now: datetime) -> int:
     return max(int((now - last_full) / timedelta(days=1)), 0)
 
 
-def full_charge_state(every_days, last_full, now, start_hour, lifting):
+def full_charge_state(every_days, last_full, now, start_hour, lifting, end_hour=None):
     """``(due, lifting)`` for this cycle.
 
-    ``every_days`` 0 (or unset) is off. ``lifting`` in is the previous cycle's
-    verdict: once on it stays on while due, whatever the hour.
+    ``every_days`` 0 (or unset) is off. With no ``end_hour`` (unset, or equal to
+    the start hour) ``lifting`` in is the previous cycle's verdict: once on it
+    stays on while due, whatever the hour. With one, the lift runs only from the
+    start hour to the end hour (across midnight when the end is earlier) and
+    waits for the next night's window outside it, still due.
     """
     if not every_days or every_days <= 0 or last_full is None:
         return False, False
     if now - last_full < timedelta(days=every_days):
         return False, False
-    return True, bool(lifting) or now.hour >= int(start_hour or 0)
+    start = int(start_hour or 0)
+    if end_hour is None or int(end_hour) == start:
+        return True, bool(lifting) or now.hour >= start
+    end, h = int(end_hour), now.hour
+    return True, (start <= h < end) if start < end else (h >= start or h < end)
 
 
 def grid_present(state) -> bool:

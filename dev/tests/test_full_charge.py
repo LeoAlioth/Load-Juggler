@@ -91,6 +91,19 @@ def test_once_lifting_it_holds_past_midnight_until_full():
     assert full_charge_state(14, after_midnight, after_midnight, 22, True) == (False, False)
 
 
+def test_an_end_hour_keeps_the_lift_inside_the_window():
+    """22-06: on at night, paused in the day, still due; the same hour as the start is no end."""
+    due = NOW - 20 * D
+    at = lambda h: NOW.replace(hour=h)
+    assert full_charge_state(14, due, at(23), 22, False, 6) == (True, True)
+    assert full_charge_state(14, due, at(3), 22, True, 6) == (True, True)
+    assert full_charge_state(14, due, at(6), 22, True, 6) == (True, False)
+    assert full_charge_state(14, due, at(12), 22, False, 6) == (True, False)
+    assert full_charge_state(14, due, at(1), 1, False, 6) == (True, True)
+    assert full_charge_state(14, due, at(7), 1, True, 6) == (True, False)
+    assert full_charge_state(14, due, at(3), 22, True, 22) == (True, True)
+
+
 def test_the_notes():
     last = NOW - 15.5 * D
     assert days_since(last, NOW) == 15
@@ -200,6 +213,14 @@ async def test_the_start_hour_is_the_setting(hass):
     runtime[LAST_FULL_CHARGE_KEY] = dt_util.parse_datetime(_local(6, 12)) - 15 * D
     assert run(_local(6, 12))["outage_precharge"] is False
     assert run(_local(6, 13))["outage_precharge"] is True
+
+
+async def test_the_end_hour_pauses_the_lift(hass):
+    states, _, run, runtime = _rig(hass, full_charge_start_hour=13, full_charge_end_hour=15)
+    states(soc=85)
+    runtime[LAST_FULL_CHARGE_KEY] = dt_util.parse_datetime(_local(6, 12)) - 15 * D
+    assert run(_local(6, 14))["outage_precharge"] is True
+    assert run(_local(6, 15))["outage_precharge"] is False
 
 
 async def test_zero_days_is_off(hass):

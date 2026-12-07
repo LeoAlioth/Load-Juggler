@@ -2062,6 +2062,77 @@ def test_floor_source_among_the_managed_slots_defers_all_writes():
     assert rt[INVERTER_RT_SOC_DESIRED] is None
 
 
+def _floor_rig(slots, normal):
+    hass = _soc_hass(slots={eid: slots for eid in SOC_SLOTS}, normal=normal)
+    entry = _soc_entry(
+        {
+            CONF_SOC_LIMIT_NORMAL_ENTITY_ID: NORMAL_ENTITY,
+            CONF_SOC_LIMIT_SEMANTICS: SOC_LIMIT_SEMANTICS_FLOOR,
+        }
+    )
+    _arm_soc(hass, entry)
+    return hass, entry
+
+
+def _apply_writes(hass):
+    for entity_id, value in _soc_writes(hass):
+        hass.states.set(entity_id, value)
+    hass.services.calls.clear()
+
+
+def test_floor_slots_we_wrote_follow_a_falling_source():
+    """A forecast SOC target as the source (Sean's site, 2026-12-07): it falls
+    80 -> 60 and the slots we put at 80 must follow, or the inverter keeps
+    grid-charging to 80."""
+    hass, entry = _floor_rig(slots=25, normal=80)
+    asyncio.run(send_inverter_soc_limit(hass, entry, None, 0.0))
+    assert {v for _e, v in _soc_writes(hass)} == {80.0}
+    _apply_writes(hass)
+    hass.states.set(NORMAL_ENTITY, 60)
+    asyncio.run(send_inverter_soc_limit(hass, entry, None, 10.0))
+    assert {v for _e, v in _soc_writes(hass)} == {60.0}
+    assert len(_soc_writes(hass)) == len(SOC_SLOTS)
+
+
+def test_floor_slot_set_by_hand_is_not_lowered():
+    """A slot changed by hand since our write (a storm hold at 100) stays."""
+    hass, entry = _floor_rig(slots=25, normal=80)
+    asyncio.run(send_inverter_soc_limit(hass, entry, None, 0.0))
+    _apply_writes(hass)
+    hass.states.set(SOC_SLOTS[0], 100)
+    hass.states.set(NORMAL_ENTITY, 60)
+    asyncio.run(send_inverter_soc_limit(hass, entry, None, 10.0))
+    assert SOC_SLOTS[0] not in {e for e, _v in _soc_writes(hass)}
+    assert len(_soc_writes(hass)) == len(SOC_SLOTS) - 1
+
+
+def test_a_source_move_under_three_points_writes_nothing():
+    """The forecast target wobbles a point or two an hour: no Modbus writes."""
+    hass, entry = _floor_rig(slots=25, normal=80)
+    asyncio.run(send_inverter_soc_limit(hass, entry, None, 0.0))
+    _apply_writes(hass)
+    hass.states.set(NORMAL_ENTITY, 78)
+    asyncio.run(send_inverter_soc_limit(hass, entry, None, 10.0))
+    assert _soc_writes(hass) == []
+    hass.states.set(NORMAL_ENTITY, 77)
+    asyncio.run(send_inverter_soc_limit(hass, entry, None, 20.0))
+    assert {v for _e, v in _soc_writes(hass)} == {77.0}
+
+
+def test_after_a_restart_a_slot_near_the_source_counts_as_ours():
+    """Nothing written since the start: a slot within 3 points of the source
+    is ours and follows it down; one far from it (set by hand) is not."""
+    hass, entry = _floor_rig(slots=62, normal=60)
+    hass.states.set(SOC_SLOTS[0], 100)
+    asyncio.run(send_inverter_soc_limit(hass, entry, None, 0.0))
+    assert _soc_writes(hass) == []
+    hass.states.set(NORMAL_ENTITY, 55)
+    asyncio.run(send_inverter_soc_limit(hass, entry, None, 10.0))
+    written = dict(_soc_writes(hass))
+    assert SOC_SLOTS[0] not in written
+    assert set(written.values()) == {55.0} and len(written) == len(SOC_SLOTS) - 1
+
+
 # --- Source-level guards on the drive mechanism -------------------------------
 #
 # The entity half of this lives in test_sensor_update.py (it needs a real HA

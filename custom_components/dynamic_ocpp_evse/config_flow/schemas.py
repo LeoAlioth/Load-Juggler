@@ -145,6 +145,7 @@ from ..const import (
     CONF_OUTAGE_LEAD_HOURS,
     CONF_FULL_CHARGE_EVERY_DAYS,
     CONF_FULL_CHARGE_START_HOUR,
+    CONF_FULL_CHARGE_END_HOUR,
     CONF_FULL_CHARGE_HOLD_MINUTES,
     CONF_FULL_CHARGE_FINISH_POWER,
     CONF_GRID_PRESENT_ENTITY_ID,
@@ -621,6 +622,12 @@ def _build_hub_grid_schema(hass, defaults: dict | None = None) -> list[tuple]:
             CONF_FULL_CHARGE_START_HOUR, defaults, DEFAULT_FULL_CHARGE_START_HOUR,
             0, 23, 1, "h",
         ),
+        # Equal to the start hour (the default): no end, until full.
+        _num(
+            CONF_FULL_CHARGE_END_HOUR, defaults,
+            defaults.get(CONF_FULL_CHARGE_START_HOUR, DEFAULT_FULL_CHARGE_START_HOUR),
+            0, 23, 1, "h",
+        ),
         _num(
             CONF_FULL_CHARGE_HOLD_MINUTES, defaults, DEFAULT_FULL_CHARGE_HOLD_MINUTES,
             0, 600, 5, "min",
@@ -997,6 +1004,7 @@ HUB_POLICY_KEYS = (
     CONF_OUTAGE_HOLD_HOURS,
     CONF_FULL_CHARGE_EVERY_DAYS,
     CONF_FULL_CHARGE_START_HOUR,
+    CONF_FULL_CHARGE_END_HOUR,
     CONF_FULL_CHARGE_HOLD_MINUTES,
     CONF_FULL_CHARGE_FINISH_POWER,
 )

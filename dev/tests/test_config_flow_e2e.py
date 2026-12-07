@@ -715,6 +715,7 @@ async def test_options_flow_hub_saves_changes(
         "outage_hold_hours",
         "full_charge_every_days",
         "full_charge_start_hour",
+        "full_charge_end_hour",
         "full_charge_hold_minutes",
         "full_charge_finish_power",
     ):
@@ -728,6 +729,7 @@ async def test_options_flow_hub_saves_changes(
             "outage_hold_hours": 2,
             "full_charge_every_days": 10,
             "full_charge_start_hour": 23,
+            "full_charge_end_hour": 6,
             "full_charge_hold_minutes": 90,
             "full_charge_finish_power": 150,
             CONF_BATTERY_SOC_HYSTERESIS: 5,
@@ -755,6 +757,7 @@ async def test_options_flow_hub_saves_changes(
     # JUG-52: the periodic full charge, additive keys, no migration
     assert mock_hub_entry.options.get("full_charge_every_days") == 10
     assert mock_hub_entry.options.get("full_charge_start_hour") == 23
+    assert mock_hub_entry.options.get("full_charge_end_hour") == 6
     assert mock_hub_entry.options.get("full_charge_hold_minutes") == 90
     assert mock_hub_entry.options.get("full_charge_finish_power") == 150
 

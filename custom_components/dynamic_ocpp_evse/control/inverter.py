@@ -153,6 +153,7 @@ from ..const import (
     DEFAULT_SOC_LIMIT_NORMAL,
     DEFAULT_SOC_LIMIT_SEMANTICS,
     SOC_LIMIT_DEADBAND,
+    SOC_SOURCE_DEADBAND,
     SOC_LIMIT_SEMANTICS_FLOOR,
     INVERTER_RT_APPLIED,
     INVERTER_RT_CONTROL_ENABLED,
@@ -213,6 +214,9 @@ INVERTER_RT_SOC_FLOOR_WARNED = "soc_control_floor_warned"
 # until the write that restored them: the only thing that lets a FLOOR register be
 # lowered again, which its direction rule otherwise forbids for an above-normal slot.
 INVERTER_RT_SOC_LIFTED = "soc_control_lifted"
+# What we last wrote into each slot: a slot still holding it is ours to move
+# either way on a floor register; one changed since by hand is left as it is.
+INVERTER_RT_SOC_WRITTEN = "soc_control_written"
 SOC_NORMAL_WARN_INTERVAL = 300.0  # s between repeats of that warning
 
 
@@ -933,6 +937,7 @@ async def send_inverter_soc_limit(hass, entry, advice_soc, now_mono, lift=False)
     # slots' write. An unreadable slot is skipped rather than written blind -
     # its siblings are still driven, so a single dead entity degrades this to
     # partial control instead of none.
+    written = inverter_rt.setdefault(INVERTER_RT_SOC_WRITTEN, {})
     due = []
     for entity_id, current in slots.items():
         if current is None:
@@ -942,9 +947,18 @@ async def send_inverter_soc_limit(hass, entry, advice_soc, now_mono, lift=False)
                 entity_id,
             )
             continue
-        if abs(current - desired) < SOC_LIMIT_DEADBAND:
+        # Ours: it still holds what we last wrote. Nothing written since a start,
+        # a slot first seen near the source is adopted as ours. Such a slot
+        # follows the source down too (a forecast target that falls); a hand-set
+        # one keeps the rule below.
+        if entity_id not in written and abs(current - normal) < SOC_SOURCE_DEADBAND:
+            written[entity_id] = current
+        mine = written.get(entity_id)
+        ours = mine is not None and abs(current - mine) < SOC_SOURCE_DEADBAND
+        following = not lift and not restoring and desired >= normal
+        if abs(current - desired) < (SOC_SOURCE_DEADBAND if following else SOC_LIMIT_DEADBAND):
             continue
-        if floor_semantics and not restoring and (desired < normal) != (current > desired):
+        if floor_semantics and not restoring and not ours and (desired < normal) != (current > desired):
             # A floor register is only ever written in the state's own safe
             # direction. Limiting (desired below the normal) may only LOWER a
             # slot - "the house may drain to here", the pre-clip drop - and
@@ -967,6 +981,7 @@ async def send_inverter_soc_limit(hass, entry, advice_soc, now_mono, lift=False)
 
     for entity_id in due:
         await _write(hass, entry, entity_id, desired, "%")
+        written[entity_id] = desired
     inverter_rt[INVERTER_RT_SOC_LIFTED] = bool(lift)
     # One clock for the whole fan-out: when the interval opens, every due slot
     # goes in that cycle, and the next window starts from there. Per-slot clocks

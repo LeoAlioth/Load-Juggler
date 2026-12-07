@@ -168,6 +168,10 @@ DEFAULT_SOC_LIMIT_SEMANTICS = SOC_LIMIT_SEMANTICS_CEILING
 # already within a point of the desired ceiling is not worth a Modbus write.
 
 SOC_LIMIT_DEADBAND = 1.0
+# Following the normal source itself (a forecast SOC target moves a point or two
+# an hour): the slots are rewritten only once it is this far from what they hold.
+# A lift, a restore and the forecast's own limiting keep the 1-point deadband.
+SOC_SOURCE_DEADBAND = 3.0
 
 # Runtime keys under hass.data[DOMAIN]["inverters"][entry_id].
 INVERTER_RT_CONTROL_ENABLED = "charge_control_enabled"

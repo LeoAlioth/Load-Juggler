@@ -218,12 +218,14 @@
                         "data": {
                             "full_charge_every_days": "Polno polnjenje vsakih",
                             "full_charge_start_hour": "Polno polnjenje iz omrežja od",
+                            "full_charge_end_hour": "Polno polnjenje iz omrežja do",
                             "full_charge_hold_minutes": "Zadrži polno",
                             "full_charge_finish_power": "Konec pod močjo polnjenja"
                         },
                         "data_description": {
                             "full_charge_every_days": "Število dni med polnimi polnjenji baterije, za baterijo, ki mora občasno doseči polno, da ohrani pravilno oceno kapacitete. Ko od zadnje polne baterije (napolnjenost polne baterije na hubu, senzor Last Full Charge) mine toliko dni, objekt z omrežjem baterijo napolni do konca: porabniki Solar Only in Solar Priority čakajo na baterijo kot pred načrtovano prekinitvijo (porabniki Standard se ne spremenijo). Objekti brez omrežja tega ne upoštevajo. 0: izklopljeno.",
                             "full_charge_start_hour": "Ura dneva (0-23), od katere se polno polnjenje, ki ga sonce ni dokončalo, nadaljuje iz omrežja: zgornja meja napolnjenosti se dvigne na polno kot pri predpolnjenju pred načrtovano prekinitvijo. Polnjenje teče tudi čez polnoč, dokler baterija ni polna, nato se vse vrne v običajno stanje. Potrebne so entitete zgornje meje napolnjenosti baterije.",
+                            "full_charge_end_hour": "Ura dneva (0-23), ob kateri se polnjenje iz omrežja ustavi in počaka na naslednjo uro začetka, polno polnjenje pa ostane na vrsti - npr. 6 z začetkom ob 22 ga omeji na nočno tarifo. Enaka ura kot začetek: brez konca, polni, dokler baterija ni polna.",
                             "full_charge_hold_minutes": "Koliko minut mora baterija ostati polna, preden polno polnjenje šteje za končano, da BMS izravna celice na vrhu. Do takrat ostane zgornja meja napolnjenosti na polno; padec pod polno začne čakanje znova. 0: končano takoj, ko je polna.",
                             "full_charge_finish_power": "Baterija šteje za polno šele, ko je tudi njena moč polnjenja pod toliko vati: paket, ki pri 100 % še jemlje nekaj sto vatov, še absorbira in izravnava celice. Z možnostjo *Zadrži polno* je polnjenje končano, ko oboje drži toliko časa. 0 ali brez senzorja moči baterije: samo napolnjenost."
                         }
@@ -1282,12 +1284,14 @@
                         "data": {
                             "full_charge_every_days": "Polno polnjenje vsakih",
                             "full_charge_start_hour": "Polno polnjenje iz omrežja od",
+                            "full_charge_end_hour": "Polno polnjenje iz omrežja do",
                             "full_charge_hold_minutes": "Zadrži polno",
                             "full_charge_finish_power": "Konec pod močjo polnjenja"
                         },
                         "data_description": {
                             "full_charge_every_days": "Število dni med polnimi polnjenji baterije, za baterijo, ki mora občasno doseči polno, da ohrani pravilno oceno kapacitete. Ko od zadnje polne baterije (napolnjenost polne baterije na hubu, senzor Last Full Charge) mine toliko dni, objekt z omrežjem baterijo napolni do konca: porabniki Solar Only in Solar Priority čakajo na baterijo kot pred načrtovano prekinitvijo (porabniki Standard se ne spremenijo). Objekti brez omrežja tega ne upoštevajo. 0: izklopljeno.",
                             "full_charge_start_hour": "Ura dneva (0-23), od katere se polno polnjenje, ki ga sonce ni dokončalo, nadaljuje iz omrežja: zgornja meja napolnjenosti se dvigne na polno kot pri predpolnjenju pred načrtovano prekinitvijo. Polnjenje teče tudi čez polnoč, dokler baterija ni polna, nato se vse vrne v običajno stanje. Potrebne so entitete zgornje meje napolnjenosti baterije.",
+                            "full_charge_end_hour": "Ura dneva (0-23), ob kateri se polnjenje iz omrežja ustavi in počaka na naslednjo uro začetka, polno polnjenje pa ostane na vrsti - npr. 6 z začetkom ob 22 ga omeji na nočno tarifo. Enaka ura kot začetek: brez konca, polni, dokler baterija ni polna.",
                             "full_charge_hold_minutes": "Koliko minut mora baterija ostati polna, preden polno polnjenje šteje za končano, da BMS izravna celice na vrhu. Do takrat ostane zgornja meja napolnjenosti na polno; padec pod polno začne čakanje znova. 0: končano takoj, ko je polna.",
                             "full_charge_finish_power": "Baterija šteje za polno šele, ko je tudi njena moč polnjenja pod toliko vati: paket, ki pri 100 % še jemlje nekaj sto vatov, še absorbira in izravnava celice. Z možnostjo *Zadrži polno* je polnjenje končano, ko oboje drži toliko časa. 0 ali brez senzorja moči baterije: samo napolnjenost."
                         }

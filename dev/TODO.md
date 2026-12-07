@@ -69,6 +69,8 @@ Completed items are removed - history lives in `git log` and `RELEASE_NOTES.md`.
 
 - **Periodic full charge and grid present sensor** (sl, 2026-12-06, JUG-52 / JUG-53): the section *Občasno polno polnjenje* with the labels *Polno polnjenje vsakih* / *Polno polnjenje iz omrežja od* and their help texts (`full_charge_every_days`, `full_charge_start_hour`, and *Zadrži polno* `full_charge_hold_minutes`, *Konec pod močjo polnjenja* `full_charge_finish_power` under `hub_grid` / `hub_policy`), and *Senzor prisotnosti omrežja (neobvezno)* with its help text (`grid_present_entity_id` under `hub_grid` / `hub_connection` > *Grid current sensors*).
 
+- **Full charge grid end** (sl, 2026-12-07): the label *Polno polnjenje iz omrežja do* and its help text (`full_charge_end_hour` under `hub_grid` / `hub_policy` > *Občasno polno polnjenje*).
+
 ### To translate (English-only so far)
 
 - **SG Ready** (owner 2026-10-20: low priority): the state names and reasons ("Block (overload)", "Block (forecast peak)", "Recommended (predicted excess)" ...) and the state sensor's entity name. Proposed terms: "Blokada", "Običajno", "Priporočeno", "Vsiljeno".

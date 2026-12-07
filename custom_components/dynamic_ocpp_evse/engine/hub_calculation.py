@@ -67,6 +67,7 @@ from ..const import (
     CONF_FORECAST_EXCESS_SOC_SOURCE,
     CONF_FULL_CHARGE_EVERY_DAYS,
     CONF_FULL_CHARGE_START_HOUR,
+    CONF_FULL_CHARGE_END_HOUR,
     CONF_FULL_CHARGE_HOLD_MINUTES,
     CONF_FULL_CHARGE_FINISH_POWER,
     CONF_GENERATOR_RATING,
@@ -675,6 +676,7 @@ def _apply_full_charge(hub_entry, hub_runtime, grid_tied, members, battery_soc,
                 hub_entry, CONF_FULL_CHARGE_START_HOUR, DEFAULT_FULL_CHARGE_START_HOUR
             ),
             hub_runtime.get(_FULL_CHARGE_LIFTING_KEY, False),
+            get_entry_value(hub_entry, CONF_FULL_CHARGE_END_HOUR, None),
         )
     hub_runtime[_FULL_CHARGE_LIFTING_KEY] = lifting
     return due, lifting, last_full

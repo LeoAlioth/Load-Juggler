@@ -84,7 +84,7 @@ _HUB = [
     ("early", ("forecast_excess_enabled", "forecast_clip_early_enabled", "forecast_excess_soc_source",
                "forecast_excess_soc"), False),
     ("outage", ("outage_entity_id", "outage_precharge_lead_hours", "outage_hold_hours"), False),
-    ("full_charge", ("full_charge_every_days", "full_charge_start_hour", "full_charge_hold_minutes", "full_charge_finish_power"), False),
+    ("full_charge", ("full_charge_every_days", "full_charge_start_hour", "full_charge_end_hour", "full_charge_hold_minutes", "full_charge_finish_power"), False),
 ]
 
 _FILTERS = [
