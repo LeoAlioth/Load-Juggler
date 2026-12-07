@@ -2133,6 +2133,23 @@ def test_after_a_restart_a_slot_near_the_source_counts_as_ours():
     assert set(written.values()) == {55.0} and len(written) == len(SOC_SLOTS) - 1
 
 
+def test_slots_we_wrote_still_follow_after_a_restart_across_a_big_source_move():
+    """Sean's site, 2026-12-07: slots written at 100, a restart, the source back
+    at 82 - the stored record says the slots are ours, so they follow down; a
+    slot changed by hand meanwhile is still left alone."""
+    hass, entry = _floor_rig(slots=25, normal=100)
+    asyncio.run(send_inverter_soc_limit(hass, entry, None, 0.0))
+    _apply_writes(hass)
+    hass.data[DOMAIN]["inverters"].clear()  # the restart: runtime memory gone
+    _arm_soc(hass, entry)                    # the control switch restores its state
+    hass.states.set(SOC_SLOTS[0], 90)        # changed by hand meanwhile
+    hass.states.set(NORMAL_ENTITY, 82)
+    asyncio.run(send_inverter_soc_limit(hass, entry, None, 0.0))
+    written = dict(_soc_writes(hass))
+    assert SOC_SLOTS[0] not in written
+    assert set(written.values()) == {82.0} and len(written) == len(SOC_SLOTS) - 1
+
+
 # --- Source-level guards on the drive mechanism -------------------------------
 #
 # The entity half of this lives in test_sensor_update.py (it needs a real HA

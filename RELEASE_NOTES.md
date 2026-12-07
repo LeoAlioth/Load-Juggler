@@ -12,7 +12,7 @@
 
 - **Grid present sensor** (hub settings, *Grid*): an optional binary sensor or sensor that reads *off* (or *false*) while the grid is gone - for example the inverter's grid connection sensor. Until now a lost grid looked like an idle one (the grid sensors read 0), so a charger kept its allowance and the inverter carried it from the battery. While the sensor reads off the site now counts as off-grid: no power from the grid, loads run only from solar and the battery above its minimum, Excess from export stays off, and neither the full charge nor the planned-outage pre-charge lifts the SOC ceiling. The hub status reads *Grid lost - running on battery*. Unavailable or unknown counts as the grid being there; without the sensor nothing changes.
 
-- **Inverter SOC slots follow a falling normal SOC**: with floor semantics, a time slot Load Juggler wrote now follows its normal SOC entity down as well as up (for example Load Insights' SOC target), while a slot changed by hand is still never lowered. A change of the normal SOC under 3 points writes nothing, so the slots are not rewritten for every small move of a forecast-driven target.
+- **Inverter SOC slots follow a falling normal SOC**: with floor semantics, a time slot Load Juggler wrote now follows its normal SOC entity down as well as up (for example Load Insights' SOC target), while a slot changed by hand is still never lowered. What Load Juggler last wrote to each slot is kept across restarts, so a slot still holding it keeps following however far the source moved meanwhile. A change of the normal SOC under 3 points writes nothing, so the slots are not rewritten for every small move of a forecast-driven target.
 
 ### Bug Fixes
 

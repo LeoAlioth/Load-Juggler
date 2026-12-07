@@ -937,7 +937,11 @@ async def send_inverter_soc_limit(hass, entry, advice_soc, now_mono, lift=False)
     # slots' write. An unreadable slot is skipped rather than written blind -
     # its siblings are still driven, so a single dead entity degrades this to
     # partial control instead of none.
-    written = inverter_rt.setdefault(INVERTER_RT_SOC_WRITTEN, {})
+    if INVERTER_RT_SOC_WRITTEN not in inverter_rt:
+        # What we last wrote to each slot survives a restart: a slot still holding
+        # it is ours and follows the source, however far the source moved since.
+        inverter_rt[INVERTER_RT_SOC_WRITTEN] = await _load_written(hass, entry)
+    written = inverter_rt[INVERTER_RT_SOC_WRITTEN]
     due = []
     for entity_id, current in slots.items():
         if current is None:
@@ -982,6 +986,7 @@ async def send_inverter_soc_limit(hass, entry, advice_soc, now_mono, lift=False)
     for entity_id in due:
         await _write(hass, entry, entity_id, desired, "%")
         written[entity_id] = desired
+    await _save_written(hass, entry, written)
     inverter_rt[INVERTER_RT_SOC_LIFTED] = bool(lift)
     # One clock for the whole fan-out: when the interval opens, every due slot
     # goes in that cycle, and the next window starts from there. Per-slot clocks
@@ -998,6 +1003,22 @@ async def send_inverter_soc_limit(hass, entry, advice_soc, now_mono, lift=False)
         len(targets),
         ", ".join(due),
     )
+
+
+def _written_store(hass, entry):
+    from homeassistant.helpers.storage import Store
+
+    return Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.soc_written")
+
+
+async def _load_written(hass, entry) -> dict:
+    """The value we last wrote to each SOC slot, as stored at the last write."""
+    data = await _written_store(hass, entry).async_load()
+    return {k: float(v) for k, v in (data or {}).items() if isinstance(v, (int, float))}
+
+
+async def _save_written(hass, entry, written) -> None:
+    await _written_store(hass, entry).async_save(dict(written))
 
 
 def _warn_floor_misconfig(entry, inverter_rt, now_mono, normal_entity) -> None:

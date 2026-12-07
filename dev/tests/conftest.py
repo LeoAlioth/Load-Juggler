@@ -156,6 +156,25 @@ def auto_enable_custom_integrations(enable_custom_integrations):
     yield
 
 
+@pytest.fixture(autouse=True)
+def memory_soc_written_store(monkeypatch):
+    """The inverter SOC slots' "what we last wrote" record, kept in memory per
+    entry: the fake hass of the control tests has no storage. Clearing the
+    runtime (a restart) keeps it, as the real store does."""
+    import custom_components.dynamic_ocpp_evse.control.inverter as inverter_mod
+
+    stored: dict = {}
+
+    async def load(hass, entry):
+        return dict(stored.get(entry.entry_id, {}))
+
+    async def save(hass, entry, written):
+        stored[entry.entry_id] = dict(written)
+
+    monkeypatch.setattr(inverter_mod, "_load_written", load)
+    monkeypatch.setattr(inverter_mod, "_save_written", save)
+
+
 @pytest.fixture
 def mock_hub_entry() -> MockConfigEntry:
     """Create a mock hub config entry."""
