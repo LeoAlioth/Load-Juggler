@@ -46,6 +46,7 @@ from ..control.inverter import (
     INVERTER_RT_SOC_NORMAL,
     INVERTER_RT_SOC_RECOMMENDED,
     INVERTER_RT_SOC_SLOTS,
+    send_grid_charge_permit,
     send_inverter_charge_limit,
     send_inverter_soc_limit,
 )
@@ -516,6 +517,14 @@ class LoadJugglerInverterSocControlSensor(
             advice_soc,
             time.monotonic(),
             # A planned outage is near or running: slots to full (JUG-23).
+            lift=bool((hub_data or {}).get("outage_precharge")),
+        )
+        # Grid charging only for a reason: SOC under the limit, or the same lift.
+        await send_grid_charge_permit(
+            self.hass,
+            self.config_entry,
+            (hub_data or {}).get("battery_soc"),
+            time.monotonic(),
             lift=bool((hub_data or {}).get("outage_precharge")),
         )
         self._read_control_status()

@@ -2531,3 +2531,66 @@ def test_the_release_still_completes_when_normal_is_off_the_grid():
 
     assert rt[INVERTER_RT_APPLIED] is None, "the release must finish"
     assert hass.services.calls[-1][2]["value"] == 84.0   # the grid, not 84.5
+
+
+# --- Grid charging permit (the owner, 2026-12-07) ------------------------------
+
+from custom_components.dynamic_ocpp_evse.const import (  # noqa: E402
+    CONF_GRID_CHARGE_BELOW_SOC,
+    CONF_GRID_CHARGE_ENTITY_IDS,
+)
+from custom_components.dynamic_ocpp_evse.control.inverter import (  # noqa: E402
+    grid_charge_wanted,
+    send_grid_charge_permit,
+)
+
+GRID_SWITCH = "switch.inverter_battery_grid_charging"
+SLOT_SELECT = "select.inverter_program_1_charging"
+
+
+def test_grid_charge_only_below_the_limit_with_hysteresis_or_for_a_lift():
+    assert grid_charge_wanted(60, 15, False, False) == (False, None)
+    assert grid_charge_wanted(14, 15, False, False) == (True, "below limit")
+    assert grid_charge_wanted(18, 15, True, False) == (True, "below limit")   # held until 20
+    assert grid_charge_wanted(20, 15, True, False) == (False, None)
+    assert grid_charge_wanted(18, 15, False, False) == (False, None)          # not on again until under 15
+    assert grid_charge_wanted(90, 15, False, True) == (True, "lift")          # full charge / outage
+    assert grid_charge_wanted(None, 15, True, False)[0] is True               # unknown SOC keeps the verdict
+
+
+def _permit_rig(switch="on", select="Grid", enabled=True):
+    hass = _Hass()
+    hass.states.set(GRID_SWITCH, switch)
+    hass.states.set(SLOT_SELECT, select)
+    entry = _soc_entry({CONF_GRID_CHARGE_ENTITY_IDS: [GRID_SWITCH, SLOT_SELECT], CONF_GRID_CHARGE_BELOW_SOC: 15})
+    _arm_soc(hass, entry, enabled)
+    return hass, entry
+
+
+def test_grid_charging_is_turned_off_above_the_limit_and_on_below_it():
+    hass, entry = _permit_rig()
+    asyncio.run(send_grid_charge_permit(hass, entry, 86, 0.0))
+    assert hass.services.calls == [("switch", "turn_off", {"entity_id": GRID_SWITCH}),
+                                   ("select", "select_option", {"entity_id": SLOT_SELECT, "option": "Disabled"})]
+    hass.services.calls.clear()
+    hass.states.set(GRID_SWITCH, "off")
+    hass.states.set(SLOT_SELECT, "Disabled")
+    asyncio.run(send_grid_charge_permit(hass, entry, 12, 10.0))
+    assert hass.services.calls == [("switch", "turn_on", {"entity_id": GRID_SWITCH}),
+                                   ("select", "select_option", {"entity_id": SLOT_SELECT, "option": "Grid"})]
+
+
+def test_a_lift_turns_grid_charging_on_and_nothing_is_written_when_it_already_matches():
+    hass, entry = _permit_rig(switch="on", select="Grid")
+    asyncio.run(send_grid_charge_permit(hass, entry, 90, 0.0, lift=True))
+    assert hass.services.calls == []
+
+
+def test_grid_charging_is_left_alone_with_the_soc_control_switch_off_or_nothing_configured():
+    hass, entry = _permit_rig(enabled=False)
+    asyncio.run(send_grid_charge_permit(hass, entry, 86, 0.0))
+    assert hass.services.calls == []
+    hass, entry = _soc_hass(), _soc_entry()
+    _arm_soc(hass, entry)
+    asyncio.run(send_grid_charge_permit(hass, entry, 86, 0.0))
+    assert hass.services.calls == []

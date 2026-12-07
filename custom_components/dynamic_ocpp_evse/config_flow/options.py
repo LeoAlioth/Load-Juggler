@@ -36,6 +36,7 @@ from ..const import (
     CONF_SOLAR_FORECAST_DEVICE_IDS,
     CONF_SOLAR_PRODUCTION_ENTITY_ID,
     CONF_SOC_LIMIT_ENTITY_IDS,
+    CONF_GRID_CHARGE_ENTITY_IDS,
     DEFAULT_LOAD_PRIORITY,
     DEFAULT_CIRCUIT_GROUP_CURRENT_LIMIT,
     DEVICE_TYPE_HOT_WATER_TANK,
@@ -464,7 +465,7 @@ class LoadJugglerOptionsFlow(SectionedFlowMixin, config_entries.OptionsFlow):
                 CONF_BATTERY_VOLTAGE_ENTITY_ID,
                 CONF_SOC_LIMIT_NORMAL_ENTITY_ID,
             ],
-            list_keys=(CONF_SOC_LIMIT_ENTITY_IDS,),
+            list_keys=(CONF_SOC_LIMIT_ENTITY_IDS, CONF_GRID_CHARGE_ENTITY_IDS),
             validate=lambda data, errors: _validate_entity_units(
                 self.hass, data, _write_control_unit_map(data), errors
             ),

@@ -130,6 +130,13 @@ from ..const import (
     CONF_SOC_LIMIT_ENTITY_IDS,
     CONF_SOC_LIMIT_NORMAL_ENTITY_ID,
     CONF_SOC_LIMIT_SEMANTICS,
+    CONF_GRID_CHARGE_ENTITY_IDS,
+    CONF_GRID_CHARGE_BELOW_SOC,
+    CONF_GRID_CHARGE_ON_OPTION,
+    CONF_GRID_CHARGE_OFF_OPTION,
+    DEFAULT_GRID_CHARGE_BELOW_SOC,
+    DEFAULT_GRID_CHARGE_ON_OPTION,
+    DEFAULT_GRID_CHARGE_OFF_OPTION,
     DEFAULT_SOC_LIMIT_SEMANTICS,
     SOC_LIMIT_SEMANTICS_CEILING,
     SOC_LIMIT_SEMANTICS_FLOOR,
@@ -913,6 +920,42 @@ def _build_inverter_control_schema(hass, defaults: dict | None = None) -> list[t
                     }
                 }
             ),
+        ),
+        (
+            # The grid charging permit (const/inverter.py): suggested_value for
+            # the same clearing reason as the SOC slots above.
+            vol.Optional(
+                CONF_GRID_CHARGE_ENTITY_IDS,
+                description={
+                    "suggested_value": defaults.get(CONF_GRID_CHARGE_ENTITY_IDS) or []
+                },
+            ),
+            selector(
+                {
+                    "entity": {
+                        "multiple": True,
+                        "domain": ["select", "input_select", "switch", "input_boolean"],
+                    }
+                }
+            ),
+        ),
+        _num(
+            CONF_GRID_CHARGE_BELOW_SOC, defaults, DEFAULT_GRID_CHARGE_BELOW_SOC,
+            0, 100, 1, "%",
+        ),
+        (
+            vol.Optional(
+                CONF_GRID_CHARGE_ON_OPTION,
+                default=defaults.get(CONF_GRID_CHARGE_ON_OPTION, DEFAULT_GRID_CHARGE_ON_OPTION),
+            ),
+            selector({"text": {}}),
+        ),
+        (
+            vol.Optional(
+                CONF_GRID_CHARGE_OFF_OPTION,
+                default=defaults.get(CONF_GRID_CHARGE_OFF_OPTION, DEFAULT_GRID_CHARGE_OFF_OPTION),
+            ),
+            selector({"text": {}}),
         ),
     ]
 

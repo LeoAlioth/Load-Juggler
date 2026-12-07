@@ -382,6 +382,21 @@
                             "inverter_soc_limit_normal_entity_id": "Where the everyday ceiling comes from: the slots track this entity, and the forecast may only push them below it, never above, so your own automations keep owning it. Without it, the everyday ceiling is 100%. If it is set but unavailable, nothing is written that cycle rather than a ceiling being guessed.",
                             "inverter_soc_limit_semantics": "What writing to the SOC entities above means. **Charge ceiling** - “stop charging at”; the entities continuously track the lower of the source value and the recommendation. **Discharge floor** - the value says how low the pack may go before the inverter defends it from the grid (Deye TOU). Writes then happen only in the safe direction: lowered to the recommendation the night before a forecast clip, so the house drains the battery to the reserve, and raised back to the source value once the reservation ends - a manually raised value is never lowered and nothing is ever raised above the source. Reading is unchanged: the charge destination comes from the Battery charge target when that is set, else from the source when it is set."
                         }
+                    },
+                    "grid_charge": {
+                        "name": "Grid charging",
+                        "data": {
+                            "inverter_grid_charge_entity_ids": "Grid charging permit entities (optional)",
+                            "inverter_grid_charge_below_soc": "Grid charge below SOC",
+                            "inverter_grid_charge_on_option": "Select option meaning on",
+                            "inverter_grid_charge_off_option": "Select option meaning off"
+                        },
+                        "data_description": {
+                            "inverter_grid_charge_entity_ids": "The switch or select that lets the grid charge the battery - on a Deye the battery's Grid Charging switch, or each time-of-use slot's Charging select. Set, Load Juggler keeps it off and turns it on only while the battery SOC is under the limit below (off again 5 points above it), or for the periodic full charge and a planned outage. A slot SOC is then only a discharge floor: it never draws the grid to fill the battery. Needs the Battery SOC Control switch on. Leave empty to leave grid charging alone.",
+                            "inverter_grid_charge_below_soc": "Under this battery SOC the grid may charge it, to protect the pack; it stops 5 points above.",
+                            "inverter_grid_charge_on_option": "For a select: the option that allows grid charging (Deye: Grid). A switch is simply turned on.",
+                            "inverter_grid_charge_off_option": "For a select: the option that stops grid charging (Deye: Disabled). A switch is simply turned off."
+                        }
                     }
                 }
             },
@@ -1491,6 +1506,21 @@
                             "inverter_soc_limit_entity_ids": "The entities holding this battery's 'charge up to %' ceiling. On a Deye that is not one register but one entity per time-of-use slot, so select every slot the battery may charge in - the recommended max SOC is written to all of them together. Leave empty to keep the recommendation advisory. Selecting slots adds a Battery SOC Control switch, which must be turned on before anything is written.",
                             "inverter_soc_limit_normal_entity_id": "Where the everyday ceiling comes from: the slots track this entity, and the forecast may only push them below it, never above, so your own automations keep owning it. Without it, the everyday ceiling is 100%. If it is set but unavailable, nothing is written that cycle rather than a ceiling being guessed.",
                             "inverter_soc_limit_semantics": "What writing to the SOC entities above means. **Charge ceiling** - “stop charging at”; the entities continuously track the lower of the source value and the recommendation. **Discharge floor** - the value says how low the pack may go before the inverter defends it from the grid (Deye TOU). Writes then happen only in the safe direction: lowered to the recommendation the night before a forecast clip, so the house drains the battery to the reserve, and raised back to the source value once the reservation ends - a manually raised value is never lowered and nothing is ever raised above the source. Reading is unchanged: the charge destination comes from the Battery charge target when that is set, else from the source when it is set."
+                        }
+                    },
+                    "grid_charge": {
+                        "name": "Grid charging",
+                        "data": {
+                            "inverter_grid_charge_entity_ids": "Grid charging permit entities (optional)",
+                            "inverter_grid_charge_below_soc": "Grid charge below SOC",
+                            "inverter_grid_charge_on_option": "Select option meaning on",
+                            "inverter_grid_charge_off_option": "Select option meaning off"
+                        },
+                        "data_description": {
+                            "inverter_grid_charge_entity_ids": "The switch or select that lets the grid charge the battery - on a Deye the battery's Grid Charging switch, or each time-of-use slot's Charging select. Set, Load Juggler keeps it off and turns it on only while the battery SOC is under the limit below (off again 5 points above it), or for the periodic full charge and a planned outage. A slot SOC is then only a discharge floor: it never draws the grid to fill the battery. Needs the Battery SOC Control switch on. Leave empty to leave grid charging alone.",
+                            "inverter_grid_charge_below_soc": "Under this battery SOC the grid may charge it, to protect the pack; it stops 5 points above.",
+                            "inverter_grid_charge_on_option": "For a select: the option that allows grid charging (Deye: Grid). A switch is simply turned on.",
+                            "inverter_grid_charge_off_option": "For a select: the option that stops grid charging (Deye: Disabled). A switch is simply turned off."
                         }
                     }
                 }

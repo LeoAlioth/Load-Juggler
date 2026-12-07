@@ -49,6 +49,7 @@ from ..const import (
     CONF_PLUG_POWER_MONITOR_ENTITY_ID,
     CONF_PLUG_SWITCH_ENTITY_ID,
     CONF_SOC_LIMIT_ENTITY_IDS,
+    CONF_GRID_CHARGE_ENTITY_IDS,
     CONF_SOC_LIMIT_NORMAL_ENTITY_ID,
     CONF_SOLAR_FORECAST_DEVICE_IDS,
     CONF_SOLAR_PRODUCTION_ENTITY_ID,
@@ -932,6 +933,7 @@ class LoadJugglerConfigFlow(SectionedFlowMixin, config_entries.ConfigFlow, domai
                 ],
             )
             _normalize_list(user_input, CONF_SOC_LIMIT_ENTITY_IDS)
+            _normalize_list(user_input, CONF_GRID_CHARGE_ENTITY_IDS)
             _validate_entity_units(
                 self.hass, user_input, _write_control_unit_map(user_input), errors
             )

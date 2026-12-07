@@ -155,6 +155,14 @@ from ..const import (
     SOC_LIMIT_DEADBAND,
     SOC_SOURCE_DEADBAND,
     SOC_LIMIT_SEMANTICS_FLOOR,
+    CONF_GRID_CHARGE_ENTITY_IDS,
+    CONF_GRID_CHARGE_BELOW_SOC,
+    CONF_GRID_CHARGE_ON_OPTION,
+    CONF_GRID_CHARGE_OFF_OPTION,
+    DEFAULT_GRID_CHARGE_BELOW_SOC,
+    DEFAULT_GRID_CHARGE_ON_OPTION,
+    DEFAULT_GRID_CHARGE_OFF_OPTION,
+    GRID_CHARGE_HYSTERESIS,
     INVERTER_RT_APPLIED,
     INVERTER_RT_CONTROL_ENABLED,
     INVERTER_RT_ENFORCED_CHARGE_W,
@@ -218,6 +226,10 @@ INVERTER_RT_SOC_LIFTED = "soc_control_lifted"
 # either way on a floor register; one changed since by hand is left as it is.
 INVERTER_RT_SOC_WRITTEN = "soc_control_written"
 SOC_NORMAL_WARN_INTERVAL = 300.0  # s between repeats of that warning
+# The grid charging permit: on / off as last decided, and why (for the sensor).
+INVERTER_RT_GRID_CHARGE = "grid_charge_permit"
+INVERTER_RT_GRID_CHARGE_REASON = "grid_charge_reason"
+INVERTER_RT_GRID_CHARGE_LAST_WRITE = "grid_charge_last_write"
 
 
 def _entity_max(hass, entity_id):
@@ -1087,3 +1099,66 @@ async def _write(hass, entry, entity_id, value, unit) -> None:
             unit,
             err,
         )
+
+
+def grid_charge_wanted(soc, below, was_on, lift):
+    """``(on, reason)``: whether the grid may charge the battery this cycle.
+
+    On for a deliberate lift (full charge, planned outage), or while the SOC is
+    under ``below`` - held on until it is GRID_CHARGE_HYSTERESIS points above, so
+    a battery sitting at the limit does not flap. An unreadable SOC keeps the
+    last verdict."""
+    if lift:
+        return True, "lift"
+    if soc is None:
+        return bool(was_on), "soc unknown" if was_on else None
+    if soc < below or (was_on and soc < below + GRID_CHARGE_HYSTERESIS):
+        return True, "below limit"
+    return False, None
+
+
+async def send_grid_charge_permit(hass, entry, soc, now_mono, lift=False) -> None:
+    """Keep the grid-charging entities off unless there is a reason (see
+    CONF_GRID_CHARGE_ENTITY_IDS). Writes only an entity whose state differs, and
+    the same verdict again no sooner than the control interval (a slow Modbus
+    read-back must not draw a write every cycle). Nothing while the SOC control
+    switch is off."""
+    targets = list(get_entry_value(entry, CONF_GRID_CHARGE_ENTITY_IDS, None) or [])
+    if not targets:
+        return
+    inverter_rt = hass.data.get(DOMAIN, {}).get("inverters", {}).setdefault(entry.entry_id, {})
+    if not inverter_rt.get(INVERTER_RT_SOC_CONTROL_ENABLED, False):
+        return
+    below = float(get_entry_value(entry, CONF_GRID_CHARGE_BELOW_SOC, DEFAULT_GRID_CHARGE_BELOW_SOC))
+    was_on = inverter_rt.get(INVERTER_RT_GRID_CHARGE)
+    on, reason = grid_charge_wanted(soc, below, was_on, lift)
+    inverter_rt[INVERTER_RT_GRID_CHARGE] = on
+    inverter_rt[INVERTER_RT_GRID_CHARGE_REASON] = reason
+    interval = get_entry_value(entry, CONF_CHARGE_CONTROL_INTERVAL, None) or DEFAULT_CHARGE_CONTROL_INTERVAL
+    last = inverter_rt.get(INVERTER_RT_GRID_CHARGE_LAST_WRITE)
+    if on == was_on and last is not None and now_mono - last < interval:
+        return
+    on_opt = get_entry_value(entry, CONF_GRID_CHARGE_ON_OPTION, None) or DEFAULT_GRID_CHARGE_ON_OPTION
+    off_opt = get_entry_value(entry, CONF_GRID_CHARGE_OFF_OPTION, None) or DEFAULT_GRID_CHARGE_OFF_OPTION
+    wrote = []
+    for entity_id in targets:
+        state = hass.states.get(entity_id)
+        if state is None or units.is_unavailable(state):
+            continue
+        domain = entity_id.split(".", 1)[0]
+        if domain in ("select", "input_select"):
+            want = on_opt if on else off_opt
+            if state.state == want:
+                continue
+            await hass.services.async_call(domain, "select_option",
+                                           {"entity_id": entity_id, "option": want}, blocking=True)
+        else:
+            if state.state == ("on" if on else "off"):
+                continue
+            await hass.services.async_call(domain, "turn_on" if on else "turn_off",
+                                           {"entity_id": entity_id}, blocking=True)
+        wrote.append(entity_id)
+    if wrote:
+        inverter_rt[INVERTER_RT_GRID_CHARGE_LAST_WRITE] = now_mono
+        _LOGGER.info("%s: grid charging %s (%s, SOC %s) - %s", entry.title, "on" if on else "off",
+                     reason or "no reason", soc, ", ".join(wrote))

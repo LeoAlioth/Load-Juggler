@@ -115,6 +115,8 @@ _CONTROL = [
     ("voltage", ("battery_voltage_entity_id", "battery_nominal_voltage"), False),
     ("ceiling", ("inverter_soc_limit_entity_ids", "inverter_soc_limit_normal_entity_id",
                  "inverter_soc_limit_semantics"), False),
+    ("grid_charge", ("inverter_grid_charge_entity_ids", "inverter_grid_charge_below_soc",
+                     "inverter_grid_charge_on_option", "inverter_grid_charge_off_option"), False),
 ]
 
 CONFIG = {

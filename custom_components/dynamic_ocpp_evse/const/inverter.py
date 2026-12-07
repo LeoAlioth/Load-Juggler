@@ -173,6 +173,24 @@ SOC_LIMIT_DEADBAND = 1.0
 # A lift, a restore and the forecast's own limiting keep the 1-point deadband.
 SOC_SOURCE_DEADBAND = 3.0
 
+# Grid charging permit (the owner, 2026-12-07): the entities that let the grid
+# charge the battery - on a Deye each slot's "Charging" select (Disabled / Grid),
+# or a switch. Configured, Load Juggler keeps them OFF and turns them ON only
+# for a reason: the battery SOC under CONF_GRID_CHARGE_BELOW_SOC (off again
+# GRID_CHARGE_HYSTERESIS points above it), or a deliberate lift (the periodic
+# full charge, a planned outage). A slot SOC is then only a discharge floor:
+# raising it holds energy, it never imports to fill it. Unconfigured: the
+# entities are not touched (every earlier version).
+CONF_GRID_CHARGE_ENTITY_IDS = "inverter_grid_charge_entity_ids"
+CONF_GRID_CHARGE_BELOW_SOC = "inverter_grid_charge_below_soc"
+DEFAULT_GRID_CHARGE_BELOW_SOC = 15.0  # %
+GRID_CHARGE_HYSTERESIS = 5.0  # SOC points above the limit before it goes off again
+# The select options that mean on / off; a switch or input_boolean is turned on / off.
+CONF_GRID_CHARGE_ON_OPTION = "inverter_grid_charge_on_option"
+CONF_GRID_CHARGE_OFF_OPTION = "inverter_grid_charge_off_option"
+DEFAULT_GRID_CHARGE_ON_OPTION = "Grid"
+DEFAULT_GRID_CHARGE_OFF_OPTION = "Disabled"
+
 # Runtime keys under hass.data[DOMAIN]["inverters"][entry_id].
 INVERTER_RT_CONTROL_ENABLED = "charge_control_enabled"
 INVERTER_RT_APPLIED = "charge_control_applied"  # last value written (target units)

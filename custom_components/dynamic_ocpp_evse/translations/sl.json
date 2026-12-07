@@ -382,6 +382,21 @@
                             "inverter_soc_limit_normal_entity_id": "Od kod prihaja običajna meja: rezine sledijo tej entiteti, napoved pa jih sme potisniti le pod njo, nikoli nad, zato ostane v rokah vaših avtomatizacij. Brez nje je običajna meja 100 %. Če je nastavljena, a nedosegljiva, se v tem ciklu ne zapiše nič, namesto da bi meje ugibali.",
                             "inverter_soc_limit_semantics": "Kaj pomeni pisanje v zgornje entitete SOC. **Zgornja meja polnjenja** - „prenehaj polniti pri“; entitete ves čas sledijo nižji od vrednosti vira in priporočila. **Spodnja meja praznjenja** - vrednost pove, kako nizko sme pasti napolnjenost, preden jo razsmernik brani z omrežjem (Deye TOU). Takrat se piše le v varni smeri: znižanje na priporočilo večer pred napovedanim odrezom, da hiša izprazni baterijo do rezerve, po koncu rezervacije pa dvig nazaj na vrednost vira - ročno zvišana vrednost se nikoli ne zniža in nič se ne dvigne nad vir. Branja izbira ne spremeni: ciljna napolnjenost prihaja iz entitete ciljne napolnjenosti baterije, kadar je nastavljena, sicer iz vira, kadar je nastavljen."
                         }
+                    },
+                    "grid_charge": {
+                        "name": "Polnjenje iz omrežja",
+                        "data": {
+                            "inverter_grid_charge_entity_ids": "Dovoljenje za polnjenje iz omrežja (neobvezno)",
+                            "inverter_grid_charge_below_soc": "Polnjenje iz omrežja pod SOC",
+                            "inverter_grid_charge_on_option": "Možnost izbire za vklop",
+                            "inverter_grid_charge_off_option": "Možnost izbire za izklop"
+                        },
+                        "data_description": {
+                            "inverter_grid_charge_entity_ids": "Stikalo ali izbira, ki omrežju dovoli polniti baterijo - na Deye stikalo Grid Charging baterije ali izbira Charging vsakega časovnega okna. Nastavljeno: Load Juggler ga drži izklopljenega in ga vklopi le, ko je SOC baterije pod spodnjo mejo (izklopi 5 točk nad njo), ali za občasno polno polnjenje in načrtovan izpad. SOC okna je potem le spodnja meja praznjenja: baterije nikoli ne polni iz omrežja. Potrebno je vklopljeno stikalo Battery SOC Control. Prazno: polnjenja iz omrežja ne spreminja.",
+                            "inverter_grid_charge_below_soc": "Pod tem SOC jo sme polniti omrežje, da zaščiti baterijo; ustavi se 5 točk višje.",
+                            "inverter_grid_charge_on_option": "Za izbiro: možnost, ki dovoli polnjenje iz omrežja (Deye: Grid). Stikalo se preprosto vklopi.",
+                            "inverter_grid_charge_off_option": "Za izbiro: možnost, ki ustavi polnjenje iz omrežja (Deye: Disabled). Stikalo se preprosto izklopi."
+                        }
                     }
                 }
             },
@@ -1491,6 +1506,21 @@
                             "inverter_soc_limit_entity_ids": "Entitete, ki hranijo mejo 'napolni do %' te baterije. Pri Deye to ni en sam register, ampak po ena entiteta za vsako časovno rezino (TOU), zato izberite vse rezine, v katerih se baterija sme polniti - priporočena najvišja napolnjenost se zapiše v vse hkrati. Pustite prazno, da priporočilo ostane zgolj svetovalno. Če izberete rezine, se doda stikalo Nadzor napolnjenosti baterije, ki mora biti vklopljeno, preden se karkoli zapiše.",
                             "inverter_soc_limit_normal_entity_id": "Od kod prihaja običajna meja: rezine sledijo tej entiteti, napoved pa jih sme potisniti le pod njo, nikoli nad, zato ostane v rokah vaših avtomatizacij. Brez nje je običajna meja 100 %. Če je nastavljena, a nedosegljiva, se v tem ciklu ne zapiše nič, namesto da bi meje ugibali.",
                             "inverter_soc_limit_semantics": "Kaj pomeni pisanje v zgornje entitete SOC. **Zgornja meja polnjenja** - „prenehaj polniti pri“; entitete ves čas sledijo nižji od vrednosti vira in priporočila. **Spodnja meja praznjenja** - vrednost pove, kako nizko sme pasti napolnjenost, preden jo razsmernik brani z omrežjem (Deye TOU). Takrat se piše le v varni smeri: znižanje na priporočilo večer pred napovedanim odrezom, da hiša izprazni baterijo do rezerve, po koncu rezervacije pa dvig nazaj na vrednost vira - ročno zvišana vrednost se nikoli ne zniža in nič se ne dvigne nad vir. Branja izbira ne spremeni: ciljna napolnjenost prihaja iz entitete ciljne napolnjenosti baterije, kadar je nastavljena, sicer iz vira, kadar je nastavljen."
+                        }
+                    },
+                    "grid_charge": {
+                        "name": "Polnjenje iz omrežja",
+                        "data": {
+                            "inverter_grid_charge_entity_ids": "Dovoljenje za polnjenje iz omrežja (neobvezno)",
+                            "inverter_grid_charge_below_soc": "Polnjenje iz omrežja pod SOC",
+                            "inverter_grid_charge_on_option": "Možnost izbire za vklop",
+                            "inverter_grid_charge_off_option": "Možnost izbire za izklop"
+                        },
+                        "data_description": {
+                            "inverter_grid_charge_entity_ids": "Stikalo ali izbira, ki omrežju dovoli polniti baterijo - na Deye stikalo Grid Charging baterije ali izbira Charging vsakega časovnega okna. Nastavljeno: Load Juggler ga drži izklopljenega in ga vklopi le, ko je SOC baterije pod spodnjo mejo (izklopi 5 točk nad njo), ali za občasno polno polnjenje in načrtovan izpad. SOC okna je potem le spodnja meja praznjenja: baterije nikoli ne polni iz omrežja. Potrebno je vklopljeno stikalo Battery SOC Control. Prazno: polnjenja iz omrežja ne spreminja.",
+                            "inverter_grid_charge_below_soc": "Pod tem SOC jo sme polniti omrežje, da zaščiti baterijo; ustavi se 5 točk višje.",
+                            "inverter_grid_charge_on_option": "Za izbiro: možnost, ki dovoli polnjenje iz omrežja (Deye: Grid). Stikalo se preprosto vklopi.",
+                            "inverter_grid_charge_off_option": "Za izbiro: možnost, ki ustavi polnjenje iz omrežja (Deye: Disabled). Stikalo se preprosto izklopi."
                         }
                     }
                 }
