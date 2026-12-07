@@ -184,9 +184,12 @@ CONF_FULL_CHARGE_EVERY_DAYS = "full_charge_every_days"
 CONF_FULL_CHARGE_START_HOUR = "full_charge_start_hour"
 # Minutes the SOC must stay at full before the charge counts as done.
 CONF_FULL_CHARGE_HOLD_MINUTES = "full_charge_hold_minutes"
+# Charge power (W) the battery must be under to count as full; 0 = SOC alone.
+CONF_FULL_CHARGE_FINISH_POWER = "full_charge_finish_power"
 DEFAULT_FULL_CHARGE_EVERY_DAYS = 14
 DEFAULT_FULL_CHARGE_START_HOUR = 22
 DEFAULT_FULL_CHARGE_HOLD_MINUTES = 60
+DEFAULT_FULL_CHARGE_FINISH_POWER = 100
 # Grid present sensor (JUG-53): a binary_sensor / sensor reading off or false
 # while the grid is gone; the site then counts as off-grid for that cycle.
 # Unavailable / unknown / unset: the grid is present.

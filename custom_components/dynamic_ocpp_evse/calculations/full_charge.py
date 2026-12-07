@@ -5,8 +5,9 @@ at Sean's site warned of low capacity at a bank SOC of 15 % and cut out on
 battery during an outage. Every ``every_days`` days the battery is taken to the
 hub's Full SOC.
 
-* Last full: the moment the battery SOC was last at or above Full SOC after
-  staying there ``hold`` (default 60 min) without a break, so the BMS gets time
+* Last full: the moment the battery was last full - SOC at or above Full SOC
+  and charge power under ``finish_power`` (default 100 W) - after staying so
+  ``hold`` (default 60 min) without a break, so the BMS gets time
   to balance at the top (the engine stamps it every cycle that holds, and a hub
   sensor restores it across restarts). Until the hold is met the charge stays
   due and lifting, which keeps the slots at full.
@@ -26,10 +27,18 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 
 
-def full_since_after(full_since: datetime | None, soc, full, now: datetime):
-    """When the SOC reached ``full`` in the current unbroken stretch: kept while
-    it stays at or above, ``now`` when it gets there, None below it."""
+def full_since_after(full_since: datetime | None, soc, full, now: datetime,
+                     battery_power=None, finish_power=0):
+    """When the battery became full in the current unbroken stretch: kept while
+    it stays full, ``now`` when it gets there, None otherwise.
+
+    Full is the SOC at or above ``full`` AND the charge power (``battery_power``,
+    + discharging / - charging) under ``finish_power`` W: a pack still taking
+    300 W at 100 % is absorbing and top balancing, not done. ``finish_power`` 0
+    or no power reading: the SOC alone."""
     if soc is None or full is None or soc < full:
+        return None
+    if finish_power and battery_power is not None and -battery_power >= finish_power:
         return None
     return full_since or now
 

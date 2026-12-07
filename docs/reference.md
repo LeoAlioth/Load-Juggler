@@ -130,7 +130,8 @@ The charge *rate* is the register every hybrid exposes, and slowing the fill lea
 | Hold after the window | Hours after the window ends before the ceiling and the loads return to normal (h) | 1 |
 | Full charge every | Days between full charges (JUG-52; 0 = off). Grid-tied sites with a battery: once this many days have passed since the battery was last at the hub's Full SOC (*Last Full Charge* sensor, restored across restarts; a hub with no stamp yet counts from the first cycle), the allocation runs on Full SOC as the target, exactly as before a planned outage - Solar Only / Solar Priority loads wait, Standard loads as ever. Hub status *Full charge due (last full N days ago)* | 14 |
 | Full charge grid start | Hour (0-23, local) from which a full charge still due lifts the SOC ceiling slots to full through the outage pre-charge path (charge-rate cap released, early starts and catch-up stand down) - only while the grid is present. It holds past midnight until the SOC has stayed at Full SOC for *Hold at full*, which restamps *Last Full Charge*; the slots then return by the ordinary rule. Hub status *Full charge running* | 22 |
-| Hold at full | Minutes the SOC must stay at Full SOC without a break before the full charge counts as done (*Last Full Charge* restamped); the slots stay at full until then, so the BMS can balance at the top. 0: done on reaching full | 60 |
+| Hold at full | Minutes the battery must stay full without a break before the full charge counts as done (*Last Full Charge* restamped); the slots stay at full until then, so the BMS can balance at the top. 0: done on reaching full | 60 |
+| Finish under charge power | Full means the SOC at Full SOC AND the battery charge power under this (W): one still taking a few hundred watts at 100 % is absorbing / top balancing. 0, or no battery power sensor: the SOC alone | 100 |
 
 ### Inverter Settings
 

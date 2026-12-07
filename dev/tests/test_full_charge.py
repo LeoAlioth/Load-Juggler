@@ -44,6 +44,17 @@ def test_full_since_tracks_the_unbroken_stretch():
     assert full_since_after(NOW - H, None, 97, NOW) is None
 
 
+def test_full_needs_the_charge_power_under_the_finish_power():
+    # charging 300 W at 100 %: absorbing, not full
+    assert full_since_after(NOW - H, 100, 97, NOW, -300, 100) is None
+    # tailed off under 100 W, or discharging: full
+    assert full_since_after(None, 100, 97, NOW, -60, 100) == NOW
+    assert full_since_after(NOW - H, 100, 97, NOW, 200, 100) == NOW - H
+    # off (0) or no power reading: the SOC alone
+    assert full_since_after(None, 100, 97, NOW, -300, 0) == NOW
+    assert full_since_after(None, 100, 97, NOW, None, 100) == NOW
+
+
 def test_the_stamp_waits_for_the_hold():
     old = NOW - 3 * D
     assert stamp_last_full(old, NOW, NOW) == NOW  # hold 0: at once
@@ -154,16 +165,27 @@ async def test_from_the_start_hour_the_slots_lift_until_full(hass):
     assert result["outage_precharge"] is True
     assert result["hub_status"] == "Full charge running"
 
-    # the battery reaches Full SOC: the slots stay at full for the hold (60 min)
+    # the battery reaches Full SOC still taking 500 W: absorbing, not full yet
     states(soc=97)
     result = run(_local(7, 3))
     assert result["outage_precharge"] is True
     assert result["hub_status"] == "Full charge running"
-
-    # an hour at full: restamped, back to normal
     result = run(_local(7, 4))
+    assert result["outage_precharge"] is True  # an hour at 97 % but absorbing
+
+    # the charge tails off under 100 W: the slots stay at full for the hold (60 min)
+    hass.states.async_set(
+        "sensor.dst_battery_power", "-50",
+        {"device_class": "power", "unit_of_measurement": "W"},
+    )
+    for _ in range(10):  # the power reading is smoothed: let it settle
+        result = run(_local(7, 4))
+    assert result["outage_precharge"] is True
+
+    # an hour full: restamped, back to normal
+    result = run(_local(7, 5))
     assert result["outage_precharge"] is False
-    assert result["last_full_charge"] == dt_util.parse_datetime(_local(7, 4))
+    assert result["last_full_charge"] == dt_util.parse_datetime(_local(7, 5))
     assert result["hub_status"] == "OK"
     assert runtime[LAST_FULL_SEEDED_KEY] is False
 

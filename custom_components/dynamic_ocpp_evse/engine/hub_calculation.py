@@ -68,6 +68,7 @@ from ..const import (
     CONF_FULL_CHARGE_EVERY_DAYS,
     CONF_FULL_CHARGE_START_HOUR,
     CONF_FULL_CHARGE_HOLD_MINUTES,
+    CONF_FULL_CHARGE_FINISH_POWER,
     CONF_GENERATOR_RATING,
     CONF_GRID_PRESENT_ENTITY_ID,
     CONF_GRID_EXPORT_LIMIT,
@@ -108,6 +109,7 @@ from ..const import (
     DEFAULT_FULL_CHARGE_EVERY_DAYS,
     DEFAULT_FULL_CHARGE_START_HOUR,
     DEFAULT_FULL_CHARGE_HOLD_MINUTES,
+    DEFAULT_FULL_CHARGE_FINISH_POWER,
     DEFAULT_GENERATOR_RATING,
     DEFAULT_GRID_EXPORT_LIMIT,
     DEFAULT_MAIN_BREAKER_RATING,
@@ -626,7 +628,8 @@ _FULL_CHARGE_LIFTING_KEY = "_full_charge_lifting"
 _FULL_SINCE_KEY = "_full_charge_full_since"
 
 
-def _apply_full_charge(hub_entry, hub_runtime, grid_tied, members, battery_soc):
+def _apply_full_charge(hub_entry, hub_runtime, grid_tied, members, battery_soc,
+                       battery_power=None):
     """Stamp the last full charge and decide the periodic full charge (JUG-52).
 
     Returns ``(due, lifting, last_full)``. The stamp runs on any site with a
@@ -642,7 +645,12 @@ def _apply_full_charge(hub_entry, hub_runtime, grid_tied, members, battery_soc):
     now = dt_util.now()
     previous = hub_runtime.get(LAST_FULL_CHARGE_KEY)
     full = hub_runtime.get("battery_soc_full") or DEFAULT_BATTERY_SOC_FULL
-    full_since = full_since_after(hub_runtime.get(_FULL_SINCE_KEY), battery_soc, full, now)
+    full_since = full_since_after(
+        hub_runtime.get(_FULL_SINCE_KEY), battery_soc, full, now, battery_power,
+        float(get_entry_value(
+            hub_entry, CONF_FULL_CHARGE_FINISH_POWER, DEFAULT_FULL_CHARGE_FINISH_POWER
+        ) or 0),
+    )
     hub_runtime[_FULL_SINCE_KEY] = full_since
     hold = timedelta(minutes=float(get_entry_value(
         hub_entry, CONF_FULL_CHARGE_HOLD_MINUTES, DEFAULT_FULL_CHARGE_HOLD_MINUTES
@@ -2191,7 +2199,7 @@ def run_hub_calculation(hass, hub_entry, load_entries=None):
         hass, hub_entry, hub_runtime, grid_tied, members
     )
     full_due, full_lifting, last_full = _apply_full_charge(
-        hub_entry, hub_runtime, grid_tied, members, battery_soc
+        hub_entry, hub_runtime, grid_tied, members, battery_soc, battery_power
     )
     # The one "battery wants full with its slots lifted" flag every consumer
     # reads: the clipping advice's charge cap and ceiling, the early starts and
