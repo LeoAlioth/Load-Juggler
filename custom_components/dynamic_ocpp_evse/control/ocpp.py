@@ -73,10 +73,39 @@ def remote_start_due(status_state, now: datetime | None = None, mode: str = REMO
     return (now - changed).total_seconds() >= REMOTE_START_SETTLE_S
 
 
+# A remote start the car turns down - its own charge timer: the charger opens a
+# transaction and ends it half a second later, reason Other - is retried after a
+# growing wait, not every command: Sean's Huawei got one every 15-20 s, up to
+# ~400 an hour, until the car's timer opened (2026-12-08). The n-th start in a
+# row that no session followed waits the n-th entry before the next; the last
+# entry repeats. A charge the car's timer allows starts at most 10 min late.
+REMOTE_START_BACKOFF_S = (60.0, 120.0, 300.0, 600.0)
+
+
+def note_remote_start(load_rt: dict, now_mono: float) -> None:
+    """Record a remote start sent now, for the back-off."""
+    load_rt["_remote_start_count"] = load_rt.get("_remote_start_count", 0) + 1
+    load_rt["_remote_start_at"] = now_mono
+
+
+def remote_start_wait_over(load_rt: dict, now_mono: float) -> bool:
+    """Whether the next remote start may go out: at once when none was sent since
+    the last session or plug-in, else after REMOTE_START_BACKOFF_S."""
+    count = load_rt.get("_remote_start_count", 0)
+    if not count:
+        return True
+    wait = REMOTE_START_BACKOFF_S[min(count, len(REMOTE_START_BACKOFF_S)) - 1]
+    return now_mono - load_rt.get("_remote_start_at", 0.0) >= wait
+
+
 def learn_remote_start(load_rt: dict, plugged_in: bool, session_on: bool) -> None:
     """Auto's learning, every command: a session running with a car in that no
     start of ours began is the charger's own ("self"); our start after the wait
-    marks it "needs" (see send_ocpp_command). Each plug-in starts afresh."""
+    marks it "needs" (see send_ocpp_command). Each plug-in starts afresh. A
+    plug-in or a session seen running also ends the remote start back-off."""
+    if not plugged_in or session_on:
+        load_rt.pop("_remote_start_count", None)
+        load_rt.pop("_remote_start_at", None)
     if not plugged_in:
         load_rt.pop("_remote_start_sent", None)
     elif session_on and not load_rt.get("_remote_start_sent"):
@@ -110,6 +139,20 @@ def told_phases(load_rt, entry) -> int | None:
     ):
         return None
     return int(load_rt.get(EVSE_RT_PHASES, 3))
+
+
+def profile_phases(told: int | None, entry) -> int:
+    """The phase count a charger divides a W limit by: the ``numberPhases`` the
+    profile carries, else the charger's wired legs. Never the car's: Sean's
+    Huawei SCharger-22KT divides by three whatever the car draws on - sent
+    13.8 kW, a one-phase MG ZS EV was offered 20-22 A (2026-11-29) - so watts
+    from the car's one phase (20 A -> 4600 W) gave it a third, and 8 A ->
+    1840 W fell under the charger's 4140 W floor and was refused (2026-12-08;
+    reverses 2f117bd, Feb 2026, which assumed the charger took watts as the
+    car's total)."""
+    if told is not None:
+        return told
+    return len(stored_legs(entry)) or 1
 
 
 def baseline_profile(stack_level: int, limit: float, rate_unit: str, phases: int | None = None) -> dict:
@@ -327,10 +370,13 @@ async def send_ocpp_command(
             get_entry_value(hub_entry, CONF_PHASE_VOLTAGE, DEFAULT_PHASE_VOLTAGE)
             or DEFAULT_PHASE_VOLTAGE
         )
-        phases_for_profile = (
-            1 if told == 1 else sensor._car_active_phases or sensor._phases or 1
-        )
+        phases_for_profile = profile_phases(told, sensor.config_entry)
         limit_for_charger = round(limit * voltage * phases_for_profile, 0)
+        _LOGGER.debug(
+            "%s: %.1f A -> %.0f W (%d phase(s) in the profile; car seen on %s)",
+            load_label(sensor), limit, limit_for_charger, phases_for_profile,
+            sensor._car_active_phases,
+        )
         rate_unit = "W"
         sensor._last_set_power = limit_for_charger
         sensor._last_set_current = None
@@ -419,8 +465,10 @@ async def send_ocpp_command(
         and remote_start_due(
             connector_status_state, mode=start_mode, learned=load_rt.get(EVSE_RT_REMOTE_START_LEARNED)
         )
+        and remote_start_wait_over(load_rt, now_mono)
     ):
         load_rt["_remote_start_sent"] = True
+        note_remote_start(load_rt, now_mono)
         if start_mode == REMOTE_START_AUTO:
             load_rt[EVSE_RT_REMOTE_START_LEARNED] = "needs"
         _LOGGER.info(
@@ -442,7 +490,7 @@ async def send_ocpp_command(
             sensor.config_entry, CONF_EVSE_MINIMUM_CHARGE_CURRENT, DEFAULT_MIN_CHARGE_CURRENT
         ))
         if rate_unit == "W":
-            floor = round(floor * voltage * (1 if told == 1 else sensor._phases or 1), 1)
+            floor = round(floor * voltage * profile_phases(told, sensor.config_entry), 1)
         try:
             await sensor.hass.services.async_call(
                 "ocpp", "set_charge_rate",

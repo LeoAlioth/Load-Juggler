@@ -7,7 +7,14 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 from custom_components.dynamic_ocpp_evse.const import EVSE_RT_REMOTE_START_LEARNED, REMOTE_START_ALWAYS, REMOTE_START_NEVER
-from custom_components.dynamic_ocpp_evse.control.ocpp import REMOTE_START_SETTLE_S, learn_remote_start, remote_start_due
+from custom_components.dynamic_ocpp_evse.control.ocpp import (
+    REMOTE_START_BACKOFF_S,
+    REMOTE_START_SETTLE_S,
+    learn_remote_start,
+    note_remote_start,
+    remote_start_due,
+    remote_start_wait_over,
+)
 from custom_components.dynamic_ocpp_evse.control.status import determine_charging_status
 
 NOW = datetime(2026, 11, 29, 10, 51, 34, tzinfo=timezone.utc)
@@ -77,6 +84,30 @@ def test_auto_starts_at_once_once_a_charger_was_seen_waiting():
     assert "_remote_start_sent" not in rt and rt[EVSE_RT_REMOTE_START_LEARNED] == "needs"
 
 
+def test_a_turned_down_remote_start_backs_off():
+    """Sean's Huawei, 2026-12-08: the car's own charge timer turns every start down
+    (the charger opens a transaction and ends it half a second later, reason Other),
+    and a start went out every 15-20 s - up to ~400 an hour. Each start the car
+    turns down waits longer for the next: 1, 2, 5, then every 10 minutes."""
+    rt = {}
+    assert remote_start_wait_over(rt, 0.0)
+    for sent_at, wait in ((0.0, 60.0), (60.0, 120.0), (180.0, 300.0), (480.0, 600.0), (1080.0, 600.0)):
+        note_remote_start(rt, sent_at)
+        learn_remote_start(rt, plugged_in=True, session_on=False)   # switch off again: turned down
+        assert not remote_start_wait_over(rt, sent_at + wait - 1)
+        assert remote_start_wait_over(rt, sent_at + wait)
+    assert REMOTE_START_BACKOFF_S == (60.0, 120.0, 300.0, 600.0)
+
+
+def test_a_session_or_an_unplug_ends_the_back_off():
+    for plugged_in, session_on in ((True, True), (False, False)):
+        rt = {}
+        note_remote_start(rt, 0.0)
+        note_remote_start(rt, 60.0)
+        learn_remote_start(rt, plugged_in=plugged_in, session_on=session_on)
+        assert remote_start_wait_over(rt, 61.0)
+
+
 async def test_a_charger_capped_by_its_own_setting_gets_no_resets_and_a_repair(hass):
     """JUG-46, the third site 19-20 Nov: Nova's own current setting was 6 A; it
     accepted every profile and offered 6 A, and compliance ran three resets and a
@@ -101,3 +132,21 @@ async def test_a_charger_capped_by_its_own_setting_gets_no_resets_and_a_repair(h
     c.clear_charger_limit(sensor)
     assert c.EVSE_RT_CHARGER_LIMIT not in rt and "_station_max" not in rt
     assert ir.async_get(hass).async_get_issue("dynamic_ocpp_evse", "charger_limited_nova") is None
+
+
+def test_watts_follow_the_chargers_legs_not_the_car():
+    """Sean's Huawei divides a W limit by three whatever the car draws on
+    (2026-12-08): the profile's phase count is the numberPhases sent, else
+    the charger's wired legs."""
+    from custom_components.dynamic_ocpp_evse.const import (
+        CONF_CHARGER_L1_PHASE, CONF_CHARGER_L2_PHASE, CONF_CHARGER_L3_PHASE,
+    )
+    from custom_components.dynamic_ocpp_evse.control.ocpp import profile_phases
+
+    def entry(legs):
+        return SimpleNamespace(data={}, options=dict(zip(
+            (CONF_CHARGER_L1_PHASE, CONF_CHARGER_L2_PHASE, CONF_CHARGER_L3_PHASE), legs)))
+
+    assert profile_phases(None, entry(("B", "A", "C"))) == 3
+    assert profile_phases(None, entry(("A", None, None))) == 1
+    assert profile_phases(1, entry(("B", "A", "C"))) == 1

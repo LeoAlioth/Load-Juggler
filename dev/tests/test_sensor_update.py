@@ -2958,8 +2958,8 @@ def _watts_power_offered_charger(hub_entry):
 
 @pytest.mark.parametrize(
     ("offered_w", "mismatches"),
-    [(3680, 0), (1840, 1)],
-    ids=["uses_car_active_phases", "detects_real_mismatch"],
+    [(11040, 0), (3680, 1)],
+    ids=["uses_wired_legs", "detects_real_mismatch"],
 )
 async def test_compliance_watts_decode(
     hass,
@@ -2968,20 +2968,12 @@ async def test_compliance_watts_decode(
     offered_w,
     mismatches,
 ):
-    """Regression for ISSUES.md #9: a 1-phase car on a 3-phase EVSE must not
-    trip a false compliance mismatch.
-
-    The command side (control/ocpp.py) encodes the W limit as
-    A x V x _car_active_phases, so 16 A on a 1-phase car => 3680 W. The
-    compliance decode must invert with the SAME factor. Decoding with the
-    hardware _phases (3) instead yields 3680 / (230 x 3) = 5.3 A, a permanent
-    ~10.7 A mismatch that drives the auto-reset loop.
-
-    1840 W - 8 A on one phase, half the commanded 16 A - is the positive
-    control: the W decode path is actually exercised and a genuine shortfall
-    still increments the mismatch counter, so the compliant case is not
-    passing only because an early return (connector idle / cooldown) zeroed
-    the counter.
+    """A 1-phase car on a 3-phase power-only EVSE: the W limit is A x V x the
+    charger's wired legs (control/ocpp.profile_phases), whatever the car draws
+    on - Sean's Huawei divides a W limit by three (2026-12-08). 16 A is 11040 W
+    and the decode must invert with the same factor; 3680 W (16 A on one phase,
+    the old encoding) is a third of it and must read as a mismatch - the
+    positive control that the W decode path runs at all.
     """
     from custom_components.dynamic_ocpp_evse.control.compliance import (
         check_profile_compliance,
@@ -3010,7 +3002,7 @@ async def test_compliance_watts_decode(
         f"16A commanded on a 1-phase car, {offered_w}W offered: expected "
         f"{'a' if mismatches else 'no'} mismatch, got "
         f"mismatch_count={sensor._mismatch_count} (the decode should use "
-        "_car_active_phases, not the hardware phase count)"
+        "the charger's wired legs, not the car's phases)"
     )
 
 

@@ -205,17 +205,19 @@ async def check_profile_compliance(
                     state.attributes.get("unit_of_measurement"),
                 )
                 # Must mirror the command-side encoding in control/ocpp.py: the
-                # W limit is sent as A × V × _car_active_phases. Decoding with the
-                # hardware _phases instead would understate the offered current for
-                # a 1-phase car on a multi-phase EVSE (e.g. 3680W/3φ = 5.3A vs the
-                # 16A commanded), producing a perpetual compliance mismatch.
+                # W limit is A x V x profile_phases (the numberPhases sent, else
+                # the charger's wired legs - never the car's).
                 #
                 # Field-unvalidated firmware assumption: power_offered echoes the
                 # commanded TOTAL power. If a watts-mode charger reports per-phase
                 # or measured power instead, this comparison misfires (symptom:
                 # false mismatches → escalating resets on a compliant charger) -
                 # adjust only this decode to what that firmware actually echoes.
-                phases = sensor._car_active_phases or sensor._phases or 1
+                from .ocpp import profile_phases, told_phases
+
+                phases = profile_phases(
+                    told_phases(sensor._runtime(), sensor.config_entry), sensor.config_entry
+                )
                 # Options-first (get_entry_value), exactly like the command side
                 # in control/ocpp.py: the hub reconfigure flow writes the edited
                 # voltage to entry.options, and decoding with a stale data-side
