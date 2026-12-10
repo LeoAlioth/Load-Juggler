@@ -36,6 +36,7 @@ from .const import (
     CONF_EXCESS_EXPORT_THRESHOLD,
     CONF_EXCESS_TRIGGER_MARGIN,
     CONF_GRID_EXPORT_LIMIT,
+    CONF_GRID_EXPORT_LIMIT_PER_PHASE,
     CONF_HUB_ENTRY_ID,
     CONF_INVERTER_MAX_POWER,
     CONF_INVERTER_MAX_POWER_PER_PHASE,
@@ -434,6 +435,24 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             entry, data=data, options=options, minor_version=10
         )
         _LOGGER.info("Updated minor version to 10")
+
+    # 2.11: an export limit of 0 now means ZERO export and an empty one no
+    # limit (owner, 2026-12-10). A stored 0 was written meaning "no limit", so
+    # it becomes empty; the per-phase limit likewise. Idempotent: a second run
+    # finds no 0 left.
+    if entry.version == 2 and getattr(entry, "minor_version", 0) < 11:
+        data = dict(entry.data)
+        options = dict(entry.options)
+        if data.get(ENTRY_TYPE, ENTRY_TYPE_HUB) == ENTRY_TYPE_HUB:
+            for store in (data, options):
+                for key in (CONF_GRID_EXPORT_LIMIT, CONF_GRID_EXPORT_LIMIT_PER_PHASE):
+                    if key in store and store[key] is not None and float(store[key]) == 0:
+                        store[key] = None
+                        _LOGGER.info("%s: stored %s 0 (meant no limit) cleared", entry.title, key)
+        hass.config_entries.async_update_entry(
+            entry, data=data, options=options, minor_version=11
+        )
+        _LOGGER.info("Updated minor version to 11")
 
     return True
 

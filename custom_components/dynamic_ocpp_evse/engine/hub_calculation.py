@@ -19,7 +19,7 @@ from ..calculations import (
     grid_overdraw,
 )
 from ..calculations import sg_ready
-from ..calculations.target_calculator import grid_headroom_w, grid_headrooms_w, grid_supply_w
+from ..calculations.target_calculator import grid_headroom_w, grid_headrooms_w, grid_supply_w, sun_power
 from ..calculations.catch_up import catch_up_verdict, max_power_w
 from ..calculations.forecast_excess import (
     EARLY_START_MARGIN,
@@ -99,6 +99,8 @@ from ..const import (
     DEFAULT_CHARGE_PAUSE_DURATION,
     DEFAULT_BATTERY_SOC_MIN,
     DEFAULT_BATTERY_SOC_FULL,
+    SUN_PRODUCING_W,
+    SUN_RECENT_SECONDS,
     DEFAULT_BATTERY_SOC_TARGET,
     DEFAULT_DISTRIBUTION_MODE,
     DEFAULT_EXCESS_HYSTERESIS,
@@ -450,12 +452,12 @@ def _read_hub_config(hub_entry):
     # Excess trigger, derived from the physical export limit: engage once
     # export is within the trigger margin of the limit (an inverter curtails
     # slightly under the limit, so a trigger exactly AT it would never fire).
-    # No limit configured (0) means the grid can absorb everything - the
+    # No limit configured (empty) means the grid can absorb everything - the
     # allowance is infinite, grid-side Excess never triggers, and only the
-    # battery side of excess_margin() remains.
-    grid_export_limit = (
-        get_entry_value(hub_entry, CONF_GRID_EXPORT_LIMIT, DEFAULT_GRID_EXPORT_LIMIT)
-        or 0
+    # battery side of excess_margin() remains. 0 is zero export: the allowance
+    # is 0, so Excess reads the battery alone, as off-grid.
+    grid_export_limit = get_entry_value(
+        hub_entry, CONF_GRID_EXPORT_LIMIT, DEFAULT_GRID_EXPORT_LIMIT
     )
     excess_trigger_margin = get_entry_value(
         hub_entry, CONF_EXCESS_TRIGGER_MARGIN, DEFAULT_EXCESS_TRIGGER_MARGIN
@@ -465,11 +467,27 @@ def _read_hub_config(hub_entry):
         get_entry_value(hub_entry, CONF_EXCESS_HYSTERESIS, DEFAULT_EXCESS_HYSTERESIS)
         or 0
     )
-    if grid_export_limit > 0:
-        excess_threshold = max(0.0, grid_export_limit - excess_trigger_margin)
+    if grid_export_limit is not None:
+        excess_threshold = max(0.0, grid_export_limit - (excess_trigger_margin or 0))
     else:
         excess_threshold = float("inf")
     return voltage, main_breaker_rating, excess_hysteresis, excess_threshold, float(excess_trigger_margin or 0)
+
+
+_SUN_SEEN_KEY = "_sun_last_producing"
+
+
+def _sun_recent(hub_runtime, sun_w, now):
+    """Has the sun produced at least SUN_PRODUCING_W within SUN_RECENT_SECONDS?
+
+    Stamps hub_runtime whenever it does; a cloud shorter than the window keeps
+    the battery-full Excess permit, sunset ends it once the window runs out.
+    Memory only: after a restart the first sunny cycle counts again.
+    """
+    if sun_w >= SUN_PRODUCING_W:
+        hub_runtime[_SUN_SEEN_KEY] = now
+    seen = hub_runtime.get(_SUN_SEEN_KEY)
+    return seen is not None and now - seen <= SUN_RECENT_SECONDS
 
 
 def _read_site_phases(hass, hub_entry, voltage):
@@ -1659,7 +1677,7 @@ def _apply_sg_ready(hass, hub_runtime, site, excess_on, now):
     hit_breaker = sg_ready.overloaded_devices(shortage_of(0), candidates)
     hit_import = sg_ready.overloaded_devices(shortage_of(1), candidates)
     shortage_b, shortage_i = shortage_of(0), shortage_of(1)
-    full = site.battery_soc is not None and site.battery_soc_full is not None and site.battery_soc >= site.battery_soc_full
+    full = site.battery_full_in_sun
     above_target = (
         site.battery_soc is not None
         and site.battery_soc_target is not None
@@ -2346,6 +2364,8 @@ def run_hub_calculation(hass, hub_entry, load_entries=None):
         generator_rating=generator_rating,
         generator_current=generator_current,
     )
+
+    site.sun_recent = _sun_recent(hub_runtime, sun_power(site), time.monotonic())
 
     # --- Add loads ---
     hub_entry_id = hub_entry.entry_id

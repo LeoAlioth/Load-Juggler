@@ -358,6 +358,11 @@ class SiteContext:
     # set by engine/hub_calculation._apply_sun_probe, added to the unused sun
     # (target_calculator._off_grid_unused_sun). 0 everywhere else.
     sun_probe: float = 0.0
+    # Has the sun produced within the last few minutes (engine/hub_calculation.
+    # _sun_recent)? The battery-full Excess permit needs it, so a full pack
+    # in the evening is not run down by the loads that were meant to soak up
+    # curtailed sun. True by default: unknown never withholds the permit.
+    sun_recent: bool = True
 
     # Settings
     allow_grid_charging: bool = True
@@ -434,6 +439,17 @@ class SiteContext:
     @property
     def total_export_power(self) -> float:
         return self.export_current.total * self.voltage
+
+    @property
+    def battery_full_in_sun(self) -> bool:
+        """The battery is at its Full SOC while the sun still produces: the
+        sign that PV is being curtailed, which permits on/off Excess loads."""
+        return (
+            self.sun_recent
+            and self.battery_soc is not None
+            and self.battery_soc_full is not None
+            and self.battery_soc >= self.battery_soc_full
+        )
 
 
 @dataclass

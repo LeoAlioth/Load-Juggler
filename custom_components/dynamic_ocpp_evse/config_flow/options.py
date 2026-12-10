@@ -19,6 +19,8 @@ from .groups import OPTIONS as OPTIONS_GROUPS
 from .sections import SectionedFlowMixin
 from ..const import (
     DEVICE_TYPE_ROOM_THERMOSTAT,
+    CONF_GRID_EXPORT_LIMIT,
+    CONF_GRID_EXPORT_LIMIT_PER_PHASE,
     CONF_BATTERY_POWER_ENTITY_ID,
     CONF_BATTERY_SOC_ENTITY_ID,
     CONF_BATTERY_CAPACITY_ENTITY_ID,
@@ -504,6 +506,9 @@ class LoadJugglerOptionsFlow(SectionedFlowMixin, config_entries.OptionsFlow):
             schema=lambda defaults: _hub_section_schema(
                 self.hass, defaults, HUB_EXPORT_KEYS
             ),
+            # Not entities, but optional the same way: a cleared limit is None
+            # (no limit), never the stored value kept.
+            entity_keys=[CONF_GRID_EXPORT_LIMIT, CONF_GRID_EXPORT_LIMIT_PER_PHASE],
         )
 
     async def async_step_hub_policy(

@@ -198,8 +198,6 @@ from ..const import (
     DEFAULT_EXCESS_TRIGGER_MARGIN,
     DEFAULT_FORECAST_SOC_FLOOR,
     DEFAULT_GENERATOR_RATING,
-    DEFAULT_GRID_EXPORT_LIMIT,
-    DEFAULT_GRID_EXPORT_LIMIT_PER_PHASE,
     DEFAULT_HEATING_ELEMENT_POWER,
     DEFAULT_MAIN_BREAKER_RATING,
     DEFAULT_MAX_CHARGE_CURRENT,
@@ -395,6 +393,21 @@ def _num(key, defaults, default, lo, hi, step, unit, mode="box", required=False)
     return marker(key, default=defaults.get(key, default)), selector({"number": number})
 
 
+def _opt_num(key, defaults, lo, hi, step, unit):
+    """An optional number field that can be left empty: the stored value is
+    only a suggestion, so clearing the field stores None (the page lists the
+    key in its ``entity_keys``), never a default filled back in."""
+    stored = defaults.get(key)
+    marker = (
+        vol.Optional(key, description={"suggested_value": stored})
+        if stored is not None
+        else vol.Optional(key)
+    )
+    return marker, selector(
+        {"number": {"min": lo, "max": hi, "step": step, "mode": "box", "unit_of_measurement": unit}}
+    )
+
+
 def _override_duration(defaults, default):
     """The manual override timeout as hours and minutes (Home Assistant's
     duration input), stored as minutes (helpers._normalize_optional_inputs).
@@ -480,13 +493,13 @@ def _build_hub_grid_schema(hass, defaults: dict | None = None) -> list[tuple]:
         ),
         # The ONE export number: the site's physical/contract ceiling.
         # The Excess trigger derives from it (limit − trigger margin)
-        # and the PV clipping forecast integrates above it. 0 = no
-        # limit: grid-side Excess never triggers, forecast off.
-        _num(CONF_GRID_EXPORT_LIMIT, defaults, DEFAULT_GRID_EXPORT_LIMIT, 0, 50000, 100, "W"),
-        # Optional second ceiling, per phase: only the curtailment test reads it.
-        _num(
-            CONF_GRID_EXPORT_LIMIT_PER_PHASE, defaults, DEFAULT_GRID_EXPORT_LIMIT_PER_PHASE, 0, 20000, 100, "W",
-        ),
+        # and the PV clipping forecast integrates above it. Empty = no
+        # limit (grid-side Excess never triggers, forecast off); 0 = zero
+        # export, as off-grid.
+        _opt_num(CONF_GRID_EXPORT_LIMIT, defaults, 0, 50000, 100, "W"),
+        # Optional second ceiling, per phase: only the curtailment test reads
+        # it. A zero-export site sets the total to 0, so the minimum is 100.
+        _opt_num(CONF_GRID_EXPORT_LIMIT_PER_PHASE, defaults, 100, 20000, 100, "W"),
         # GitHub issue 23: a meter that sums the phases lets a single-phase load
         # take the surplus of all three.
         (

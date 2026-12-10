@@ -50,7 +50,7 @@ Continuous, and bar the grace window noted below) ever use the grid:
 | **Continuous** | minimum, then grid | Always on | Always on |
 | **Solar Priority** | minimum | On while battery SOC is **above the minimum** | On when live solar surplus covers the plug |
 | **Solar Only** | target | On while battery SOC is **above the target** | On when live solar surplus covers the plug |
-| **Excess** | near-full | On while battery SOC is **at/above the "full" SOC** (default 97%), or the site has run out of absorption capacity | On when grid export reaches the export allowance |
+| **Excess** | near-full | On while battery SOC is **at/above the "full" SOC** (default 97%) and the sun produced at least 100 W in the last 15 minutes, or the site has run out of absorption capacity | On when grid export reaches the export allowance |
 
 **Why the battery changes things:** with a battery, the battery *is* the
 surplus buffer - it stores solar. Each mode decides how deep into that buffer
@@ -544,7 +544,9 @@ charge more slowly - it can never drain it. Beyond the full-battery rule, SOC
 plays no part in the Excess decision on any site.
 
 A **smart plug** in Excess mode has one extra trigger: it also turns on at/above
-the Battery Full SOC even with no export at all.
+the Battery Full SOC even with no export at all - while the sun has produced at
+least 100 W in the last 15 minutes, so a full battery after sunset is not run
+down by it.
 
 **Example Scenarios** (13000 W export allowance, 5000 W charge allowance):
 

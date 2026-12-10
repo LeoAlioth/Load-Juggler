@@ -662,11 +662,11 @@ def _hub_overview_lines(hass, entry) -> list[str]:
         else:
             lines.append(f"- Net grid power: {_fmt(grid_w, 'W', 0)}")
         loads_off = hub_data.get("total_export_power_raw")
-        export_limit = get_entry_value(entry, CONF_GRID_EXPORT_LIMIT, 0) or 0
+        export_limit = get_entry_value(entry, CONF_GRID_EXPORT_LIMIT, None)
         over = (
             " ❗"
             if isinstance(loads_off, (int, float))
-            and export_limit > 0
+            and export_limit is not None
             and loads_off > export_limit
             else ""
         )
@@ -1040,7 +1040,9 @@ def _summary_text(hass, hub_entry_id: str) -> str:
     ):
         lines.append("- ✓ Import power is capped by the max-import limit")
     export_limit = get_entry_value(entry, CONF_GRID_EXPORT_LIMIT, None)
-    if export_limit:
+    if export_limit == 0:
+        lines.append("- ✓ Zero export - nothing may leave the site")
+    elif export_limit is not None:
         lines.append(f"- ✓ Export limited to {_fmt(export_limit, 'W', 0)}")
 
     # 2 - inverter fleet and batteries

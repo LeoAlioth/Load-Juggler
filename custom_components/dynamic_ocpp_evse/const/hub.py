@@ -91,6 +91,11 @@ DEFAULT_BATTERY_MAX_POWER = 5000
 DEFAULT_BATTERY_SOC_MIN = 20  # Default minimum SOC (20%)
 DEFAULT_BATTERY_SOC_TARGET = 80  # Default SOC target (80%)
 DEFAULT_BATTERY_SOC_FULL = 97  # Default "full" SOC - plug Excess mode trigger (%)
+# The battery-full Excess permit holds only while the sun produced at least
+# SUN_PRODUCING_W within the last SUN_RECENT_SECONDS (owner, 2026-12-10): a
+# full pack after sunset is stored energy, not curtailed sun.
+SUN_PRODUCING_W = 100
+SUN_RECENT_SECONDS = 900
 DEFAULT_BATTERY_SOC_HYSTERESIS = 3  # Default hysteresis (3%)
 DEFAULT_BATTERY_SOC_FREEZE_FLOOR = 5  # %
 
@@ -99,7 +104,7 @@ DEFAULT_BATTERY_SOC_FREEZE_FLOOR = 5  # %
 # the forecast midday peak instead of filling up on morning production that
 # could have been exported. The hub publishes advisory sensors only - a
 # future battery-inverter device type will optionally write them to a device.
-CONF_GRID_EXPORT_LIMIT_PER_PHASE = "grid_export_limit_per_phase"  # W per phase, 0 = none.
+CONF_GRID_EXPORT_LIMIT_PER_PHASE = "grid_export_limit_per_phase"  # W per phase, empty = none.
 # An optional second export ceiling beside the total (JUG-14): an ASYMMETRIC inverter can sit
 # well under the total while one leg exceeds a per-phase cap. Read ONLY by the curtailment
 # test (calculations/calibration.py export_is_clamped); it does not enable the forecast, move
@@ -108,8 +113,10 @@ CONF_GRID_EXPORT_LIMIT = "grid_export_limit"  # W - the site's physical/contract
 # export ceiling, and the ONE export number the user enters. Everything else
 # derives from it: the Excess trigger engages at (limit − trigger margin), and
 # the clipping forecast integrates production above (limit + base consumption).
-# 0 = no export limit: the grid absorbs everything, so grid-side Excess never
-# triggers (allowance is infinite) and the forecast is off.
+# Empty (None) = no export limit: the grid absorbs everything, so grid-side
+# Excess never triggers (allowance is infinite) and the forecast is off.
+# 0 = zero export: nothing may leave, as off-grid (owner, 2026-12-10; stored 0s,
+# which used to mean "no limit", were cleared by the minor-11 migration).
 CONF_EXCESS_TRIGGER_MARGIN = "excess_trigger_margin"  # W - how far below the
 # export limit the Excess trigger sits. An inverter curtails slightly under
 # the limit, so a trigger exactly AT the limit would never fire.
@@ -205,8 +212,8 @@ LAST_FULL_SEEDED_KEY = "_last_full_charge_seeded"
 DEFAULT_FORECAST_EXCESS_ENABLED = False
 DEFAULT_FORECAST_EXCESS_SOC_SOURCE = FORECAST_EXCESS_SOURCE_TARGET
 DEFAULT_FORECAST_EXCESS_SOC = 80
-DEFAULT_GRID_EXPORT_LIMIT = 0
-DEFAULT_GRID_EXPORT_LIMIT_PER_PHASE = 0  # 0 = no per-phase export limit
+DEFAULT_GRID_EXPORT_LIMIT = None  # no export limit
+DEFAULT_GRID_EXPORT_LIMIT_PER_PHASE = None  # no per-phase export limit
 DEFAULT_EXCESS_TRIGGER_MARGIN = 500
 DEFAULT_BASE_CONSUMPTION = 300
 DEFAULT_BATTERY_CAPACITY_KWH = 0

@@ -223,26 +223,27 @@ def _compute_forecast_advice(
     stale to carry back in.
     """
     battery_soc = site.battery_soc
-    export_limit = (
-        get_entry_value(hub_entry, CONF_GRID_EXPORT_LIMIT, DEFAULT_GRID_EXPORT_LIMIT)
-        or 0
+    export_limit = get_entry_value(
+        hub_entry, CONF_GRID_EXPORT_LIMIT, DEFAULT_GRID_EXPORT_LIMIT
     )
     capacity_kwh = fleet.capacity_total(members)
     # Forecast sources are per inverter (each PV array belongs to one), but
     # clipping is a site question - every array competes for the same export
     # headroom - so the fleet's devices merge into one site forecast.
     device_ids = fleet.forecast_device_ids(members)
-    # ``export_limit`` of 0 means two OPPOSITE things, and reading it as one
-    # silently switched this whole feature off on the site that needs it most.
-    # Grid-tied it means "no limit configured": the grid absorbs everything,
-    # nothing can ever clip, so the forecast has nothing to say. OFF-GRID it
-    # means nothing can leave at all - every watt above the house must be
-    # stored or curtailed - which is precisely the question the integral
-    # answers. ``clip_threshold`` below is then base consumption alone, with no
-    # further arithmetic needed. (2026-09-07.)
+    # No export limit (None) grid-tied: the grid absorbs everything, nothing
+    # can ever clip, so the forecast has nothing to say. A limit of 0, and
+    # OFF-GRID whatever is set, means nothing can leave at all - every watt
+    # above the house must be stored or curtailed - which is precisely the
+    # question the integral answers. ``clip_threshold`` below is then base
+    # consumption alone. (2026-09-07; 0 = zero export since 2026-12-10.)
     off_grid = bool(getattr(site, "is_off_grid", False))
+    # Nothing can leave: off-grid, or a zero-export limit. The meter of a
+    # zero-export site sits near 0 W whether or not the inverter is
+    # curtailing, so curtailment is judged on the battery, as off-grid.
+    exports_nothing = off_grid or export_limit == 0
     if (
-        (export_limit <= 0 and not off_grid)
+        (export_limit is None and not off_grid)
         or capacity_kwh <= 0
         or not device_ids
     ):
@@ -284,8 +285,8 @@ def _compute_forecast_advice(
         )
         or 0
     )
-    clip_threshold = export_limit + base_consumption
-    export_setpoint = max(0.0, export_limit - excess_trigger_margin)
+    clip_threshold = (export_limit or 0) + base_consumption
+    export_setpoint = max(0.0, (export_limit or 0) - excess_trigger_margin)
 
     # UNGATED fleet charge rate (see docstring) and total inverter capacity.
     fleet_charge_cap = sum(m.charge_cap or 0 for m in members) or None
@@ -399,7 +400,8 @@ def _compute_forecast_advice(
     # otherwise act on them. The clippable / storable / deficit figures stay -
     # they say how much surplus the day will waste, which is what load
     # scheduling wants.
-    if off_grid:
+    # The same holds wherever nothing can be exported (a zero-export limit).
+    if exports_nothing:
         for key in _FORECAST_LATCHES:
             hub_runtime.pop(key, None)
 
@@ -451,7 +453,7 @@ def _compute_forecast_advice(
     # ceiling below full, no charge-rate cap - the site wants every watt it can
     # put into the battery before the grid goes.
     precharge = bool(hub_runtime.get(BATTERY_WANTS_FULL_KEY))
-    if fleet_charge_cap and not off_grid and not precharge:
+    if fleet_charge_cap and not exports_nothing and not precharge:
         # Above the destination the battery is the absorber of LAST RESORT: the
         # Excess loads that exist to soak up surplus get it first, and the
         # battery takes what they cannot. Below it the battery comes first, as
@@ -508,7 +510,7 @@ def _compute_forecast_advice(
     per_inverter = {}
     hub_id = getattr(hub_entry, "entry_id", None)
     # Off-grid publishes no ceiling either - see the suppression above.
-    published_soc = None if off_grid or precharge else proposed
+    published_soc = None if exports_nothing or precharge else proposed
     charge_shares = fleet.split_charge_limit(members, charge_limit, proposed)
     for m in members:
         if m.entry_id == hub_id or not m.has_battery or not (m.capacity_kwh or 0) > 0:
@@ -566,7 +568,7 @@ def _compute_forecast_advice(
             battery_soc,
             site.battery_soc_full,
         )
-        if off_grid
+        if exports_nothing
         else export_is_clamped(
             site.total_export_power,
             export_limit,

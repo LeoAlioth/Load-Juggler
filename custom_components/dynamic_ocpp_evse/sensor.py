@@ -217,7 +217,7 @@ async def async_setup_entry(
         # creates no sensors rather than five permanently-unknown ones.
         has_forecast = (
             fleet_has_forecast_sources(hass, config_entry)
-            and (get_entry_value(config_entry, CONF_GRID_EXPORT_LIMIT, 0) or 0) > 0
+            and get_entry_value(config_entry, CONF_GRID_EXPORT_LIMIT, None) is not None
             and fleet_has_battery_capacity(hass, config_entry)
         )
 
@@ -278,7 +278,7 @@ async def async_setup_entry(
             inv_has_battery
             and has_battery_capacity(config_entry)
             and hub_entry is not None
-            and (get_entry_value(hub_entry, CONF_GRID_EXPORT_LIMIT, 0) or 0) > 0
+            and get_entry_value(hub_entry, CONF_GRID_EXPORT_LIMIT, None) is not None
             # Any array on the fleet feeds the site forecast - the advice for
             # THIS battery does not require THIS inverter to own a forecast
             # device (an AC-coupled array's clipping is absorbed here too).
@@ -293,7 +293,7 @@ async def async_setup_entry(
         inv_observes_forecast = (
             bool(get_entry_value(config_entry, CONF_SOLAR_FORECAST_DEVICE_IDS, None))
             and hub_entry is not None
-            and (get_entry_value(hub_entry, CONF_GRID_EXPORT_LIMIT, 0) or 0) > 0
+            and get_entry_value(hub_entry, CONF_GRID_EXPORT_LIMIT, None) is not None
             and fleet_has_battery_capacity(hass, hub_entry)
         )
         entities = []

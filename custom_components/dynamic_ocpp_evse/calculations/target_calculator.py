@@ -2150,12 +2150,9 @@ def _mode_source_limit(
     # can still be exporting, and a load that displaces export costs the
     # inverter no extra output.
     if behavior == BEHAVIOR_BINARY_EXCESS:
-        if (
-            site.battery_soc is not None
-            and site.battery_soc_full is not None
-            and site.battery_soc >= site.battery_soc_full
-            and _inverter_covers_load(load, site)
-        ):
+        # Near-full only counts while the sun still produces (site.sun_recent):
+        # a full pack after sunset is stored energy, not curtailed sun.
+        if site.battery_full_in_sun and _inverter_covers_load(load, site):
             return load.max_current
         # A fixed-power load of the early-start group (``early_start_ok`` is
         # True here only while the group is due) was judged on the ENERGY it

@@ -1620,7 +1620,7 @@ async def test_migration_seeds_grid_export_limit_in_one_pass(hass: HomeAssistant
 
     assert await async_migrate_entry(hass, entry)
 
-    assert entry.minor_version == 10
+    assert entry.minor_version == 11
     assert entry.options[CONF_GRID_EXPORT_LIMIT] == 13000 + DEFAULT_EXCESS_TRIGGER_MARGIN
     assert entry.options[CONF_EXCESS_TRIGGER_MARGIN] == DEFAULT_EXCESS_TRIGGER_MARGIN
     # ...and the legacy key it was derived FROM is pruned in the same pass.
@@ -1653,7 +1653,7 @@ async def test_migration_leaves_offgrid_hub_unlimited(hass: HomeAssistant):
 
     assert await async_migrate_entry(hass, entry)
 
-    assert entry.minor_version == 10
+    assert entry.minor_version == 11
     assert not entry.options.get(CONF_GRID_EXPORT_LIMIT)
 
 
@@ -1691,7 +1691,7 @@ async def test_migration_renames_stored_charger_strings(hass: HomeAssistant):
 
     assert await async_migrate_entry(hass, entry)
 
-    assert entry.minor_version == 10
+    assert entry.minor_version == 11
     assert entry.data[ENTRY_TYPE] == ENTRY_TYPE_LOAD == "load"
     # Both stores are renamed, and the legacy spelling is gone from each.
     assert entry.data[CONF_LOAD_PRIORITY] == 2
@@ -1725,7 +1725,7 @@ async def test_migration_of_stored_charger_strings_is_idempotent(
     assert await async_migrate_entry(hass, entry)
     assert dict(entry.data) == migrated_data
     assert dict(entry.options) == migrated_options
-    assert entry.minor_version == 10
+    assert entry.minor_version == 11
 
 
 async def test_migration_leaves_non_load_entries_alone(hass: HomeAssistant):
@@ -1749,9 +1749,74 @@ async def test_migration_leaves_non_load_entries_alone(hass: HomeAssistant):
 
     assert await async_migrate_entry(hass, entry)
 
-    assert entry.minor_version == 10
+    assert entry.minor_version == 11
     assert dict(entry.data) == data_before
     assert dict(entry.options) == options_before
+
+
+async def test_migration_clears_stored_zero_export_limit(hass: HomeAssistant):
+    """2.11: a stored export limit of 0 meant "no limit"; 0 now means zero
+    export, so the migration clears it (data and options, total and per phase)
+    and leaves a real limit alone. A second run changes nothing."""
+    from custom_components.dynamic_ocpp_evse import async_migrate_entry
+
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        version=2,
+        minor_version=10,
+        title="Hub",
+        data={
+            CONF_NAME: "Hub",
+            CONF_ENTITY_ID: "hub",
+            ENTRY_TYPE: ENTRY_TYPE_HUB,
+            CONF_GRID_EXPORT_LIMIT: 0,
+        },
+        options={"grid_export_limit_per_phase": 0, CONF_PHASE_A_CURRENT_ENTITY_ID: "sensor.grid_a"},
+    )
+    entry.add_to_hass(hass)
+    kept = MockConfigEntry(
+        domain=DOMAIN, version=2, minor_version=10, title="Hub 2",
+        data={CONF_NAME: "Hub 2", CONF_ENTITY_ID: "hub2", ENTRY_TYPE: ENTRY_TYPE_HUB},
+        options={CONF_GRID_EXPORT_LIMIT: 5000},
+    )
+    kept.add_to_hass(hass)
+
+    assert await async_migrate_entry(hass, entry)
+    assert await async_migrate_entry(hass, kept)
+
+    assert entry.minor_version == 11
+    assert entry.data[CONF_GRID_EXPORT_LIMIT] is None
+    assert entry.options["grid_export_limit_per_phase"] is None
+    assert entry.options[CONF_PHASE_A_CURRENT_ENTITY_ID] == "sensor.grid_a"
+    assert kept.options[CONF_GRID_EXPORT_LIMIT] == 5000
+
+    data_before, options_before = dict(entry.data), dict(entry.options)
+    assert await async_migrate_entry(hass, entry)
+    assert dict(entry.data) == data_before
+    assert dict(entry.options) == options_before
+
+
+async def test_export_limit_zero_kept_and_empty_cleared(hass: HomeAssistant, mock_hub_entry):
+    """The export page stores 0 as zero export, and a cleared field as None
+    (no limit) - never the previous value kept or a default filled back in."""
+    mock_hub_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(mock_hub_entry.entry_id)
+    await hass.async_block_till_done()
+
+    result = await _open_options(hass, mock_hub_entry.entry_id, step="hub_export")
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], user_input={CONF_GRID_EXPORT_LIMIT: 0}
+    )
+    assert result["type"] == FlowResultType.CREATE_ENTRY
+    assert mock_hub_entry.options.get(CONF_GRID_EXPORT_LIMIT) == 0
+
+    result = await _open_options(hass, mock_hub_entry.entry_id, step="hub_export")
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], user_input={}
+    )
+    assert result["type"] == FlowResultType.CREATE_ENTRY
+    assert mock_hub_entry.options.get(CONF_GRID_EXPORT_LIMIT) is None
+    assert mock_hub_entry.options.get("grid_export_limit_per_phase") is None
 
 
 async def test_migrated_load_entry_sets_up(hass: HomeAssistant, mock_hub_entry):
@@ -1773,7 +1838,7 @@ async def test_migrated_load_entry_sets_up(hass: HomeAssistant, mock_hub_entry):
     await hass.async_block_till_done()
 
     assert entry.state is ConfigEntryState.LOADED
-    assert entry.minor_version == 10
+    assert entry.minor_version == 11
     assert entry.data[ENTRY_TYPE] == ENTRY_TYPE_LOAD
     assert entry.entry_id in hass.data[DOMAIN]["loads"]
     assert entry.entry_id in hass.data[DOMAIN]["load_allocations"]
@@ -2368,7 +2433,7 @@ async def test_migration_infers_features_and_drops_the_phantom_battery(
     for entry in (hub, pv_only, hybrid):
         entry.add_to_hass(hass)
         assert await async_migrate_entry(hass, entry)
-        assert entry.minor_version == 10
+        assert entry.minor_version == 11
 
     assert CONF_INVERTER_FEATURES not in hub.options
     assert pv_only.options[CONF_INVERTER_FEATURES] == ["solar"]
@@ -2858,7 +2923,7 @@ async def test_migration_turns_series_into_the_grid_tick(hass: HomeAssistant):
 
     assert await async_migrate_entry(hass, hybrid)
 
-    assert hybrid.minor_version == 10
+    assert hybrid.minor_version == 11
     assert hybrid.options[CONF_INVERTER_INPUT_IS_GRID] is True
     assert "wiring_topology" not in hybrid.options
     assert "wiring_topology" not in hybrid.data
@@ -2877,7 +2942,7 @@ async def test_migration_gives_parallel_no_input(hass: HomeAssistant, topology):
 
     assert await async_migrate_entry(hass, pv)
 
-    assert pv.minor_version == 10
+    assert pv.minor_version == 11
     assert "wiring_topology" not in pv.options
     assert not pv.options.get(CONF_INVERTER_INPUT_IS_GRID)
     assert CONF_INVERTER_INPUT_PHASE_A_ENTITY_ID not in pv.options
@@ -2903,7 +2968,7 @@ async def test_migration_gives_the_tick_to_the_lowest_series_entry(
     assert not entries["inv_b"].options.get(CONF_INVERTER_INPUT_IS_GRID)
     for entry in entries.values():
         assert "wiring_topology" not in entry.options
-        assert entry.minor_version == 10
+        assert entry.minor_version == 11
 
     before = {k: dict(e.options) for k, e in entries.items()}
     for entry in entries.values():
@@ -2951,7 +3016,7 @@ async def test_migration_leaves_a_hubs_legacy_topology_for_the_import(
 
     assert await async_migrate_entry(hass, hub)
 
-    assert hub.minor_version == 10
+    assert hub.minor_version == 11
     assert hub.options["wiring_topology"] == "series"
     assert CONF_INVERTER_INPUT_IS_GRID not in hub.options
 
