@@ -125,6 +125,31 @@ def merge_forecast_series(series_list):
     return merged
 
 
+def net_of_house(series, house, fallback_w, power_cap_w=None):
+    """Forecast production less the house's forecast draw, block by block.
+
+    ``house`` maps hour starts to the house's mean watts that hour (Load
+    Insights' consumption forecast); an hour it does not cover takes
+    ``fallback_w`` (the base consumption). Production is capped at
+    ``power_cap_w`` FIRST, then the house comes off - what the house takes of
+    what the inverters can deliver. Negative where the house outdraws the sun;
+    ``_blocks`` floors that at 0. Used in place of a flat base consumption in
+    the clip threshold, so the threshold is then the export limit alone.
+
+    Pure function - unit-testable.
+    """
+    # Keyed by the UTC hour, never by aware datetimes: those with the same
+    # tzinfo compare by wall clock, and the DST-end hour pair would collide.
+    by_hour = {int(t.timestamp() // 3600): w for t, w in house.items()}
+    out = {}
+    for ts, watts in series.items():
+        power = max(0.0, float(watts))
+        if power_cap_w is not None:
+            power = min(power, power_cap_w)
+        out[ts] = power - float(by_hour.get(int(ts.timestamp() // 3600), fallback_w))
+    return out
+
+
 def _blocks(series, cap=None, last_width=_DEFAULT_BLOCK_HOURS):
     """``(start, width_h, watts)`` for each forecast block, in time order.
 

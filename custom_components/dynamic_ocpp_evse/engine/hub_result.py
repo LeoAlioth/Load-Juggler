@@ -42,6 +42,7 @@ from ..calculations import (
     yields_to_excess,
 )
 from ..const import (
+    CONF_BASE_CONSUMPTION_ENTITY_ID,
     CONF_EXCESS_TRIGGER_MARGIN,
     CONF_FORECAST_SOC_FLOOR,
     CONF_GRID_EXPORT_LIMIT,
@@ -55,7 +56,7 @@ from ..const import (
     FORECAST_SOC_HYSTERESIS,
     LEG_DRAWING_CURRENT,
 )
-from ..calculations.forecast import clip_window_span, unavoidable_clip_kwh
+from ..calculations.forecast import clip_window_span, net_of_house, unavoidable_clip_kwh
 from ..calculations.target_calculator import _sort_loads
 from ..calculations.utils import managed_phase_draws
 from ..helpers import get_entry_value
@@ -63,6 +64,7 @@ from . import fleet
 from .readers import _read_base_consumption
 from .forecast_reader import (
     read_forecast_series,
+    read_house_forecast,
     forecast_windows,
     configured_forecast_sensors,
 )
@@ -326,16 +328,31 @@ def _compute_forecast_advice(
         series = merge_forecast_series(
             [scale_series(s, entity_gain.get(e, 1.0)) for e, s in by_entity.items()]
         )
+    # The house: Load Insights' consumption forecast hour by hour when the base
+    # consumption sensor is one (it carries ``detailedForecast``), in place of
+    # one flat figure - production less the house that hour, against the export
+    # limit alone. A plain sensor or the typed figure keeps the flat threshold.
+    # The SOC ceiling's night shed and the observers keep the flat figure.
+    house = read_house_forecast(
+        hass, get_entry_value(hub_entry, CONF_BASE_CONSUMPTION_ENTITY_ID, None)
+    )
+    if house:
+        series = net_of_house(series, house, base_consumption, power_cap)
+        production_series = net_of_house(raw_series, house, base_consumption, power_cap)
+        integral_threshold, integral_cap = float(export_limit or 0), None
+    else:
+        production_series = raw_series
+        integral_threshold, integral_cap = clip_threshold, power_cap
     # The NEXT clipping window, not the rest of the calendar day: the remainder
     # of today while today still has clip left, tomorrow once it does not (see
     # ``select_clipping_window``). ``window`` is 0 exactly in the first case.
     windows = forecast_windows()
     window, fc = select_clipping_window(
         series,
-        clip_threshold,
+        integral_threshold,
         windows,
         charge_cap_w=fleet_charge_cap,
-        power_cap_w=power_cap,
+        power_cap_w=integral_cap,
     )
     until = windows[window][1]
     # The charge-rate advice protects headroom that is at risk NOW, so it asks
@@ -362,7 +379,11 @@ def _compute_forecast_advice(
     # the only thing carried is the latch that keeps a drop dropped. See
     # ``reservation_is_due``.
     production_at = first_production_at(
-        raw_series, base_consumption, windows[0][0], windows[-1][1], power_cap_w=power_cap
+        production_series,
+        0.0 if house else base_consumption,  # the sun covering the house
+        windows[0][0],
+        windows[-1][1],
+        power_cap_w=integral_cap,
     )
     due, due_latched = reservation_is_due(
         windows[0][0],
@@ -400,8 +421,10 @@ def _compute_forecast_advice(
     # otherwise act on them. The clippable / storable / deficit figures stay -
     # they say how much surplus the day will waste, which is what load
     # scheduling wants.
-    # The same holds wherever nothing can be exported (a zero-export limit).
-    if exports_nothing:
+    # A zero-export site keeps the ceiling (owner, 2026-12-10): on a floor-
+    # semantics inverter it is the night floor that lets the battery serve the
+    # house down to tomorrow's reserve. Only its charge cap stays off (below).
+    if off_grid:
         for key in _FORECAST_LATCHES:
             hub_runtime.pop(key, None)
 
@@ -422,7 +445,7 @@ def _compute_forecast_advice(
     # ahead of it so the surplus goes into them. One cycle behind by design -
     # the calculation reads last cycle's, a figure that moves with the forecast.
     span = clip_window_span(
-        series, clip_threshold, windows[window][0], until, power_cap_w=power_cap
+        series, integral_threshold, windows[window][0], until, power_cap_w=integral_cap
     )
     unavoidable = unavoidable_clip_kwh(
         fc.clipped_kwh, room_needed, deficit if window == 0 else 0.0
@@ -453,6 +476,8 @@ def _compute_forecast_advice(
     # ceiling below full, no charge-rate cap - the site wants every watt it can
     # put into the battery before the grid goes.
     precharge = bool(hub_runtime.get(BATTERY_WANTS_FULL_KEY))
+    # No charge cap where nothing can be exported: slowing the charge there
+    # only curtails sooner.
     if fleet_charge_cap and not exports_nothing and not precharge:
         # Above the destination the battery is the absorber of LAST RESORT: the
         # Excess loads that exist to soak up surplus get it first, and the
@@ -510,7 +535,7 @@ def _compute_forecast_advice(
     per_inverter = {}
     hub_id = getattr(hub_entry, "entry_id", None)
     # Off-grid publishes no ceiling either - see the suppression above.
-    published_soc = None if exports_nothing or precharge else proposed
+    published_soc = None if off_grid or precharge else proposed
     charge_shares = fleet.split_charge_limit(members, charge_limit, proposed)
     for m in members:
         if m.entry_id == hub_id or not m.has_battery or not (m.capacity_kwh or 0) > 0:

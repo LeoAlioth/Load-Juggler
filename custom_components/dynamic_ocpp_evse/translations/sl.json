@@ -167,7 +167,7 @@
                         },
                         "data_description": {
                             "base_consumption": "Tipična dnevna MINIMALNA poraba hiše. Napovedana proizvodnja nad omejitvijo izvoza + to vrednostjo šteje kot neuporabljiva - vnos vršne porabe funkcijo v praksi izklopi.",
-                            "base_consumption_entity_id": "Napredno - bere se v vsakem ciklu namesto zgornje vrednosti. Vati ali kilovati, iz senzorja ali vnosa števila; Load Insights objavlja takega (dnevni minimum napovedi porabe cele hiše). Ko senzor ni na voljo, se obdrži zadnji odčitek; če ga še ni bilo, velja zgornja vrednost."
+                            "base_consumption_entity_id": "Napredno - bere se v vsakem ciklu namesto zgornje vrednosti. Vati ali kilovati, iz senzorja ali vnosa števila; Load Insights objavlja takega (dnevni minimum napovedi porabe cele hiše). Ko senzor ni na voljo, se obdrži zadnji odčitek; če ga še ni bilo, velja zgornja vrednost. Napoved porabe iz Load Insights (ima urno napoved) se bere po urah: napoved rezanja PV od proizvodnje vsake ure odšteje napovedano porabo hiše v tej uri - izberite napoved nemerjene porabe, da izpustite merjena bremena, npr. polnilnico."
                         }
                     },
                     "sources": {
@@ -1248,7 +1248,7 @@
                         },
                         "data_description": {
                             "base_consumption": "Tipična dnevna MINIMALNA poraba hiše. Napovedana proizvodnja nad omejitvijo izvoza + to vrednostjo šteje kot neuporabljiva - vnos vršne porabe funkcijo v praksi izklopi.",
-                            "base_consumption_entity_id": "Napredno - bere se v vsakem ciklu namesto zgornje vrednosti. Vati ali kilovati, iz senzorja ali vnosa števila; Load Insights objavlja takega (dnevni minimum napovedi porabe cele hiše). Ko senzor ni na voljo, se obdrži zadnji odčitek; če ga še ni bilo, velja zgornja vrednost."
+                            "base_consumption_entity_id": "Napredno - bere se v vsakem ciklu namesto zgornje vrednosti. Vati ali kilovati, iz senzorja ali vnosa števila; Load Insights objavlja takega (dnevni minimum napovedi porabe cele hiše). Ko senzor ni na voljo, se obdrži zadnji odčitek; če ga še ni bilo, velja zgornja vrednost. Napoved porabe iz Load Insights (ima urno napoved) se bere po urah: napoved rezanja PV od proizvodnje vsake ure odšteje napovedano porabo hiše v tej uri - izberite napoved nemerjene porabe, da izpustite merjena bremena, npr. polnilnico."
                         }
                     },
                     "sources": {

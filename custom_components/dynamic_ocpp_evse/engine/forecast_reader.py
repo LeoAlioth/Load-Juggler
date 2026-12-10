@@ -231,3 +231,30 @@ def read_forecast_series(hass, entity_ids, hub_runtime):
         by_entity[entity_id] = series
 
     return merge_forecast_series(list(by_entity.values())), by_entity
+
+
+def read_house_forecast(hass, entity_id):
+    """Load Insights' house consumption forecast as ``{hour start: W}``.
+
+    Its ``detailedForecast`` rows (``period_start``, ``kwh`` per hour), the same
+    shape the SG Ready forecast peak reads. None when the entity is unset,
+    missing, or carries no usable row - a plain power sensor, for example,
+    which the caller then reads as a flat base consumption as before.
+    """
+    if not entity_id:
+        return None
+    state = hass.states.get(entity_id)
+    rows = state.attributes.get("detailedForecast") if state is not None else None
+    if not isinstance(rows, list):
+        return None
+    house = {}
+    for row in rows:
+        try:
+            start = dt_util.parse_datetime(str(row["period_start"]))
+            watts = float(row["kwh"]) * 1000.0
+        except (KeyError, TypeError, ValueError):
+            continue
+        if start is None or start.tzinfo is None or not math.isfinite(watts):
+            continue
+        house[start] = max(0.0, watts)
+    return house or None

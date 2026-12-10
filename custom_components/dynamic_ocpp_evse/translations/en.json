@@ -167,7 +167,7 @@
                         },
                         "data_description": {
                             "base_consumption": "Typical daytime MINIMUM house draw. Forecast production above export limit + this value counts as unplaceable - entering a peak figure disables the feature in practice.",
-                            "base_consumption_entity_id": "Advanced - read each cycle instead of the figure above. Watts or kilowatts, from a sensor or an input number; Load Insights publishes one (the daytime minimum of its whole-house forecast). While the sensor is unavailable its last reading is kept; if it has never read, the figure above is used."
+                            "base_consumption_entity_id": "Advanced - read each cycle instead of the figure above. Watts or kilowatts, from a sensor or an input number; Load Insights publishes one (the daytime minimum of its whole-house forecast). While the sensor is unavailable its last reading is kept; if it has never read, the figure above is used. A Load Insights consumption forecast (it carries an hourly forecast) is read hour by hour instead: the PV clipping forecast takes each hour's forecast house draw off that hour's production - pick the unmetered one to leave out metered loads such as a charger."
                         }
                     },
                     "sources": {
@@ -1248,7 +1248,7 @@
                         },
                         "data_description": {
                             "base_consumption": "Typical daytime MINIMUM house draw. Forecast production above export limit + this value counts as unplaceable - entering a peak figure disables the feature in practice.",
-                            "base_consumption_entity_id": "Advanced - read each cycle instead of the figure above. Watts or kilowatts, from a sensor or an input number; Load Insights publishes one (the daytime minimum of its whole-house forecast). While the sensor is unavailable its last reading is kept; if it has never read, the figure above is used."
+                            "base_consumption_entity_id": "Advanced - read each cycle instead of the figure above. Watts or kilowatts, from a sensor or an input number; Load Insights publishes one (the daytime minimum of its whole-house forecast). While the sensor is unavailable its last reading is kept; if it has never read, the figure above is used. A Load Insights consumption forecast (it carries an hourly forecast) is read hour by hour instead: the PV clipping forecast takes each hour's forecast house draw off that hour's production - pick the unmetered one to leave out metered loads such as a charger."
                         }
                     },
                     "sources": {
