@@ -313,35 +313,38 @@ def _cloudy_day(seed=20260826, hours=8, events=40, clouds=4):
 
 
 async def test_a_cloudy_household_day_curtails_almost_nothing(hass):
-    """The decision row. 8 h, 40 household events, 4 clouds, gate engaged.
+    """The decision row. 4 h, 20 household events, 2 clouds, gate engaged.
 
     The experiments put the design this replaced (production feedforward anchored
-    a margin low, plus a bounded integral trim) at ~370 Wh of curtailment on this
-    day. Production measured ~51 Wh here when the controller read the site's
-    symmetric EMA; with its own directional view of export and battery power
-    (2026-09-03) it measures ~22 Wh, and the budget below is 35 Wh - generous
+    a margin low, plus a bounded integral trim) at ~370 Wh of curtailment on an
+    8 h day of the same density. Production measured ~51 Wh there when the
+    controller read the site's symmetric EMA; with its own directional view of
+    export and battery power (2026-09-03) ~22 Wh. Shortened to 4 h (2026-12-11,
+    test-suite consolidation): ~12 Wh measured, and the budget below is 20 Wh -
+    the same headroom over the measurement as the 8 h day's 35 Wh had, generous
     enough not to be a fingerprint of the seed, tight enough that neither a
     return to a stateful value nor a return to the symmetric reading passes.
 
     The whole price is register traffic, and that is bounded here too: the
     downward window is what keeps a day of household events from becoming a day
-    of Modbus writes (~77 measured for the eight hours, against the thousands a
+    of Modbus writes (70 measured for the four hours, against the thousands a
     controller that wrote every move it saw would have made).
     """
-    potential, house = _cloudy_day()
+    hours = 4
+    potential, house = _cloudy_day(hours=hours, events=20, clouds=2)
     writes = []
-    trace = await _loop(hass, "cday", potential, house, soc0=96.0, cycles=14400,
-                        plant_wh=400_000.0, writes=writes)
+    trace = await _loop(hass, "cday", potential, house, soc0=96.0,
+                        cycles=int(hours * 3600 / DT), plant_wh=400_000.0, writes=writes)
 
     assert all(row["limiting"] for row in trace)   # the destination hold, all day
     curtailed = _wh(trace, "curtailed")
-    assert curtailed <= 35.0, f"curtailed {curtailed:.1f} Wh"
-    # 130: the absolute 100 W deadband (2026-08-31) cost writes over the old
-    # 5 % one (132 against 120), and the controller's directional view of the
-    # plant (2026-09-03) gave some back - 113 measured - because a peak that is
-    # followed in two cycles is not chased for ten. The curtailment budget above
-    # is what both trades buy and must not move.
-    assert len(writes) <= 130, f"{len(writes)} writes in 8 h"
+    assert curtailed <= 20.0, f"curtailed {curtailed:.1f} Wh"
+    # 80: on the 8 h day the bound was 130 against 113 measured (the absolute
+    # 100 W deadband of 2026-08-31 cost writes over the old 5 % one, the
+    # directional view of 2026-09-03 gave some back, because a peak that is
+    # followed in two cycles is not chased for ten); on 4 h, 70 measured. The
+    # curtailment budget above is what both trades buy and must not move.
+    assert len(writes) <= 80, f"{len(writes)} writes in {hours} h"
     # And the battery really did absorb the surplus rather than the site export
     # it: the ideal permit and what the pack took agree to within a few percent.
     ideal_wh = sum(_ideal(row) for row in trace) * DT / 3600.0

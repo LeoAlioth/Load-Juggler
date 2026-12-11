@@ -12,7 +12,7 @@ Clear architecture:
 """
 
 import logging
-from dataclasses import asdict, replace
+from dataclasses import fields as dataclass_fields, replace
 from typing import Optional
 
 from .models import (
@@ -254,8 +254,10 @@ def _pool_snapshot(
     publish (start only: the distribution deducts from the pools, never from
     a part).
 
-    ``asdict`` rather than a hand-written field list, so a new
-    ``PhaseConstraints`` field reaches the dump without a second edit. The
+    The dataclass's own field list rather than a hand-written one, so a new
+    ``PhaseConstraints`` field reaches the dump without a second edit (read
+    once into ``_POOL_FIELDS``: ``asdict`` deep-copied every pool, a tenth of
+    a cycle's time). The
     site's phase letters travel along because a single-phase snapshot would
     otherwise read as a three-phase site with two dead legs.
     """
@@ -273,7 +275,7 @@ def _pool_snapshot(
         # is a bool and must survive un-rounded.
         return {
             key: value if isinstance(value, bool) else round(float(value), 2)
-            for key, value in asdict(pool).items()
+            for key, value in ((k, getattr(pool, k)) for k in _POOL_FIELDS)
         }
 
     snapshot = {"phases": phases}
@@ -282,6 +284,9 @@ def _pool_snapshot(
     for name, part in zip(("grid", "inverter", "sun"), parts):
         snapshot[name] = {"start": fields(part)}
     return snapshot
+
+
+_POOL_FIELDS = tuple(f.name for f in dataclass_fields(PhaseConstraints))
 
 
 def _set_available_current_for_loads(
