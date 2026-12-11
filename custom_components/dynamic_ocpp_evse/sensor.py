@@ -17,7 +17,6 @@ from .const import (
     CONF_PHASE_B_CURRENT_ENTITY_ID,
     CONF_PHASE_C_CURRENT_ENTITY_ID,
     CONF_SITE_UPDATE_FREQUENCY,
-    CONF_SOLAR_FORECAST_DEVICE_IDS,
     CONF_UPDATE_FREQUENCY,
     DEFAULT_SITE_UPDATE_FREQUENCY,
     DEFAULT_UPDATE_FREQUENCY,
@@ -37,9 +36,6 @@ from .const import (
 from .const.common import behaviour_type
 from .helpers import (
     stored_legs,
-    fleet_has_battery_capacity,
-    has_battery_capacity,
-    fleet_has_forecast_sources,
     get_entry_value,
     hub_has_battery,
 )
@@ -212,15 +208,6 @@ async def async_setup_entry(
         has_phase_c = bool(
             get_entry_value(config_entry, CONF_PHASE_C_CURRENT_ENTITY_ID, None)
         )
-        # PV clipping forecast needs all three of its inputs configured -
-        # matches the gate in _compute_forecast_advice, so a disabled feature
-        # creates no sensors rather than five permanently-unknown ones.
-        has_forecast = (
-            fleet_has_forecast_sources(hass, config_entry)
-            and get_entry_value(config_entry, CONF_GRID_EXPORT_LIMIT, None) is not None
-            and fleet_has_battery_capacity(hass, config_entry)
-        )
-
         entities = [
             LoadJugglerHubSensor(hass, config_entry, name, entity_id),
             LoadJugglerHubStatusSensor(hass, config_entry, name, entity_id),
@@ -236,8 +223,6 @@ async def async_setup_entry(
             if desc.requires_phase == "B" and not has_phase_b:
                 continue
             if desc.requires_phase == "C" and not has_phase_c:
-                continue
-            if desc.requires_forecast and not has_forecast:
                 continue
             entities.append(
                 LoadJugglerHubDataSensor(hass, config_entry, name, entity_id, desc)
@@ -268,41 +253,21 @@ async def async_setup_entry(
         inv_has_battery = bool(
             get_entry_value(config_entry, CONF_BATTERY_SOC_ENTITY_ID, None)
         )
-        # Forecast advice sensors need this battery to have a capacity AND
-        # the hub's forecast to be enabled (export limit + forecast sources) -
-        # matching the engine's per-inverter advice gate.
+        # The charge-limit advice needs this battery and an export limit on the
+        # hub (engine/hub_result._compute_charge_advice).
         hub_entry = hass.config_entries.async_get_entry(
             config_entry.data.get(CONF_HUB_ENTRY_ID)
         )
         inv_has_forecast = (
             inv_has_battery
-            and has_battery_capacity(config_entry)
             and hub_entry is not None
             and get_entry_value(hub_entry, CONF_GRID_EXPORT_LIMIT, None) is not None
-            # Any array on the fleet feeds the site forecast - the advice for
-            # THIS battery does not require THIS inverter to own a forecast
-            # device (an AC-coupled array's clipping is absorbed here too).
-            and fleet_has_forecast_sources(hass, hub_entry)
-        )
-        # The accuracy observer is the reverse shape: it needs THIS inverter to
-        # own a forecast device - actual ÷ forecast is a property of the array,
-        # battery or not (the engine's observer loop gates on
-        # forecast_device_ids alone) - plus the engine's own early-return gate,
-        # export limit and some fleet battery capacity, or the value would
-        # never publish.
-        inv_observes_forecast = (
-            bool(get_entry_value(config_entry, CONF_SOLAR_FORECAST_DEVICE_IDS, None))
-            and hub_entry is not None
-            and get_entry_value(hub_entry, CONF_GRID_EXPORT_LIMIT, None) is not None
-            and fleet_has_battery_capacity(hass, hub_entry)
         )
         entities = []
         for desc in INVERTER_SENSOR_DEFINITIONS:
             if desc.requires_battery and not inv_has_battery:
                 continue
             if desc.requires_forecast and not inv_has_forecast:
-                continue
-            if desc.requires_forecast_device and not inv_observes_forecast:
                 continue
             entities.append(
                 LoadJugglerInverterDataSensor(hass, config_entry, entity_id, desc)

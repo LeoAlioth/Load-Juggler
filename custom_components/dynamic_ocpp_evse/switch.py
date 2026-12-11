@@ -318,11 +318,11 @@ class StationStormReserveSwitch(LoadEntityMixin, _FlagSwitch):
 
 
 class BatteryChargeControlSwitch(InverterEntityMixin, _FlagSwitch):
-    """Per-inverter opt-in for writing the forecast's charge limit.
+    """Per-inverter opt-in for writing the recommended charge rate limit.
 
-    OFF (the default): the clipping forecast stays advisory - the sensors show
-    what it recommends and nothing is written to the inverter. ON: the
-    recommended charge limit is written to the configured register, and the
+    OFF (the default): the advice stays advisory - the sensor shows what it
+    recommends and nothing is written to the inverter. ON: the
+    recommended charge rate limit is written to the configured register, and the
     normal value is restored once the advice releases. Turning it off writes
     nothing from here: the control loop sees the disabled flag on its next tick
     and puts the normal value back, so the pacing and the write-once-on-release
@@ -348,12 +348,11 @@ class BatteryChargeControlSwitch(InverterEntityMixin, _FlagSwitch):
 
 
 class BatterySocControlSwitch(InverterEntityMixin, _FlagSwitch):
-    """Per-inverter opt-in for writing the forecast's battery SOC ceiling.
+    """Per-inverter opt-in for writing the battery SOC ceiling.
 
-    OFF (the default): the recommended max SOC stays advisory - the sensor shows
-    it and none of the configured time-of-use slots is touched. ON: every
-    configured slot is driven to the lower of the forecast's recommendation and
-    the normal ceiling, and rises back with the recommendation on its own.
+    OFF (the default): none of the configured time-of-use slots is touched. ON:
+    every configured slot follows the Normal SOC ceiling source (Load Insights'
+    Max SOC).
     Turning it off writes nothing, here or in the control loop: the slots keep
     whatever ceiling they currently hold. It stops writing; it does not undo
     history.

@@ -30,7 +30,6 @@ from custom_components.dynamic_ocpp_evse.const import (
     CONF_PHASE_A_CURRENT_ENTITY_ID,
     CONF_PHASE_B_CURRENT_ENTITY_ID,
     CONF_PHASE_C_CURRENT_ENTITY_ID,
-    CONF_SOLAR_FORECAST_DEVICE_IDS,
     CONF_SOLAR_PRODUCTION_ENTITY_ID,
     DOMAIN,
     ENTRY_TYPE,
@@ -40,7 +39,6 @@ from custom_components.dynamic_ocpp_evse.const import (
 from .conftest import add_inverter
 
 HELPERS = "custom_components.dynamic_ocpp_evse.config_flow.helpers"
-OPEN_METEO = "open_meteo_solar_forecast"
 POWER = {"device_class": "power", "unit_of_measurement": "W"}
 
 HOME = {
@@ -101,16 +99,6 @@ def _hub(hass, options=None):
     return hub
 
 
-def _forecast_device(hass, entry_id, domain=OPEN_METEO):
-    """A forecast config entry with the given id and its one device."""
-    source = MockConfigEntry(domain=domain, entry_id=entry_id, title=entry_id)
-    source.add_to_hass(hass)
-    device = dr.async_get(hass).async_get_or_create(
-        config_entry_id=entry_id, identifiers={(domain, entry_id)}, name=entry_id
-    )
-    return device.id
-
-
 def _states(hass, *entity_ids, attrs=POWER):
     for entity_id in entity_ids:
         hass.states.async_set(entity_id, "1", attrs)
@@ -163,13 +151,11 @@ async def _to_battery(hass, result, **config):
 # ── The first inverter ──────────────────────────────────────────────────
 
 
-async def test_kozolec_inverter_offers_features_forecasts_and_the_one_battery(
+async def test_kozolec_inverter_offers_features_and_the_one_battery(
     hass: HomeAssistant, energy
 ):
     energy["prefs"] = KOZOLEC
     _hub(hass)
-    first = _forecast_device(hass, "KOZFORECASTONE00000000000000")
-    second = _forecast_device(hass, "KOZFORECASTTWO00000000000000")
     _states(hass, "sensor.mppt_150_70_pv_yield_power", "sensor.mppt_150_85_pv_yield_power",
             "sensor.gx_device_dc_battery_power_inverted")
     _states(hass, "sensor.jk_bms_id_512_charge", attrs={"device_class": "battery", "unit_of_measurement": "%"})
@@ -180,7 +166,6 @@ async def test_kozolec_inverter_offers_features_forecasts_and_the_one_battery(
     result = await _to_config(hass, result, ["solar", "battery"])
     # two arrays: LJ takes one total sensor, so none is offered
     assert _suggested(result, CONF_SOLAR_PRODUCTION_ENTITY_ID) is None
-    assert sorted(_suggested(result, CONF_SOLAR_FORECAST_DEVICE_IDS)) == sorted([first, second])
 
     result = await _to_battery(hass, result)
     # the dashboard's own signed sensor: no inversion needed
@@ -194,28 +179,23 @@ async def test_kozolec_inverter_offers_features_forecasts_and_the_one_battery(
 async def test_home_inverter_offers_the_one_array_and_no_battery(hass: HomeAssistant, energy):
     energy["prefs"] = HOME
     _hub(hass)
-    device = _forecast_device(hass, "HOMEFORECAST0000000000000000")
-    _forecast_device(hass, "OTHERPROVIDER000000000000000", domain="forecast_solar")
     _states(hass, "sensor.solaredge_se17k_i1_ac_power")
 
     result = await _inverter_features(hass)
     assert _suggested(result, CONF_INVERTER_FEATURES) == ["solar"]
     result = await _to_config(hass, result, ["solar"])
     assert _suggested(result, CONF_SOLAR_PRODUCTION_ENTITY_ID) == "sensor.solaredge_se17k_i1_ac_power"
-    assert _suggested(result, CONF_SOLAR_FORECAST_DEVICE_IDS) == [device]
 
 
 async def test_only_the_first_inverter_of_a_hub_is_offered_anything(hass: HomeAssistant, energy):
     energy["prefs"] = KOZOLEC
     hub = _hub(hass)
     add_inverter(hass, hub, {}, slug="first")
-    _forecast_device(hass, "KOZFORECASTONE00000000000000")
     _states(hass, "sensor.gx_device_dc_battery_power_inverted")
 
     result = await _inverter_features(hass)
     assert not _suggested(result, CONF_INVERTER_FEATURES)
     result = await _to_config(hass, result, ["solar", "battery"])
-    assert not _suggested(result, CONF_SOLAR_FORECAST_DEVICE_IDS)
     result = await _to_battery(hass, result)
     assert _suggested(result, CONF_BATTERY_POWER_ENTITY_ID) is None
     assert _suggested(result, CONF_BATTERY_SOC_ENTITY_ID) is None
@@ -362,7 +342,6 @@ async def test_configure_pages_never_prefill(hass: HomeAssistant, energy, mock_s
 
     solar = await page(inverter, "inverter_solar")
     assert _suggested(solar, CONF_SOLAR_PRODUCTION_ENTITY_ID) is None
-    assert not _suggested(solar, CONF_SOLAR_FORECAST_DEVICE_IDS)
     battery = await page(inverter, "inverter_battery")
     assert _suggested(battery, CONF_BATTERY_POWER_ENTITY_ID) is None
     assert _suggested(battery, CONF_BATTERY_SOC_ENTITY_ID) is None

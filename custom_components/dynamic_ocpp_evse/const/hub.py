@@ -99,22 +99,12 @@ SUN_RECENT_SECONDS = 900
 DEFAULT_BATTERY_SOC_HYSTERESIS = 3  # Default hysteresis (3%)
 DEFAULT_BATTERY_SOC_FREEZE_FLOOR = 5  # %
 
-# PV clipping forecast (hub-level). Sites with more PV than they may export
-# (e.g. 15 kWp behind a 5 kW export limit) should keep battery headroom for
-# the forecast midday peak instead of filling up on morning production that
-# could have been exported. The hub publishes advisory sensors only - a
-# future battery-inverter device type will optionally write them to a device.
-CONF_GRID_EXPORT_LIMIT_PER_PHASE = "grid_export_limit_per_phase"  # W per phase, empty = none.
-# An optional second export ceiling beside the total (JUG-14): an ASYMMETRIC inverter can sit
-# well under the total while one leg exceeds a per-phase cap. Read ONLY by the curtailment
-# test (calculations/calibration.py export_is_clamped); it does not enable the forecast, move
-# the Excess trigger or change the clipping threshold - those stay on the total.
 CONF_GRID_EXPORT_LIMIT = "grid_export_limit"  # W - the site's physical/contract
 # export ceiling, and the ONE export number the user enters. Everything else
 # derives from it: the Excess trigger engages at (limit − trigger margin), and
-# the clipping forecast integrates production above (limit + base consumption).
+# the battery charge advice holds export one margin under it.
 # Empty (None) = no export limit: the grid absorbs everything, so grid-side
-# Excess never triggers (allowance is infinite) and the forecast is off.
+# Excess never triggers (allowance is infinite) and the charge advice is off.
 # 0 = zero export: nothing may leave, as off-grid (owner, 2026-12-10; stored 0s,
 # which used to mean "no limit", were cleared by the minor-11 migration).
 CONF_EXCESS_TRIGGER_MARGIN = "excess_trigger_margin"  # W - how far below the
@@ -124,27 +114,25 @@ CONF_EXCESS_HYSTERESIS = "excess_hysteresis"  # W - release band once Excess is
 # engaged: an engaged load stays on until the surplus the site cannot place
 # falls this far below the trigger, so a load doesn't chatter at the trigger
 # point. Distinct from the trigger margin, which sets WHERE Excess engages.
-CONF_SOLAR_FORECAST_DEVICE_IDS = "solar_forecast_device_ids"  # list - one forecast
-# DEVICE per PV array (the Open-Meteo Solar Forecast integration creates one
-# config entry/device per array; several of its sensors carry the same `watts`
-# series, so selecting sensors risks double-counting one array - the reader
-# resolves exactly one watts-bearing sensor per device).
-CONF_SOLAR_FORECAST_ENTITY_IDS = "solar_forecast_entity_ids"  # LEGACY - direct
-# sensor list from the first dev iteration; read nowhere, only stripped from a
-# hub by the one-time import.
-CONF_BASE_CONSUMPTION = "base_consumption"  # W - typical daytime minimum house draw
-# Optional sensor (W/kW or input_number) read each cycle in place of the typed figure above - Load
-# Insights publishes the daytime minimum of its whole-house forecast.
-CONF_BASE_CONSUMPTION_ENTITY_ID = "base_consumption_entity_id"
+# LEGACY keys (the PV clipping forecast, removed in 2.1.8 - Load Insights' Max SOC
+# replaces it): read nowhere, named only by the migrations that move or strip them.
+CONF_SOLAR_FORECAST_DEVICE_IDS = "solar_forecast_device_ids"
+CONF_SOLAR_FORECAST_ENTITY_IDS = "solar_forecast_entity_ids"
+CONF_GRID_EXPORT_LIMIT_PER_PHASE = "grid_export_limit_per_phase"
+LEGACY_FORECAST_HUB_KEYS = (
+    "base_consumption",
+    "base_consumption_entity_id",
+    "forecast_soc_floor",
+    "forecast_clip_early_enabled",
+    CONF_GRID_EXPORT_LIMIT_PER_PHASE,
+)
+LEGACY_FORECAST_INVERTER_KEYS = (
+    CONF_SOLAR_FORECAST_DEVICE_IDS,
+    "battery_charge_target_entity_id",
+)
+# The battery's size: weights the fleet SOC across several inverters.
 CONF_BATTERY_CAPACITY_KWH = "battery_capacity_kwh"  # kWh the SOC percentage spans; 0 = off
 CONF_BATTERY_CAPACITY_ENTITY_ID = "battery_capacity_entity_id"  # Wh/kWh sensor; overrides the number while it reads
-# Optional per-inverter entity (%; sensor, number or input_number) holding where this battery is
-# meant to END the day - the DESTINATION the clipping reserve is carved below. Unset, the
-# destination is read from CONF_SOC_LIMIT_NORMAL_ENTITY_ID as before. Set, the ceiling source
-# keeps only its write-side job (the fan-out's restore value), so a cheap-tariff night can drop
-# the slots without dragging the destination down with them.
-CONF_BATTERY_CHARGE_TARGET_ENTITY_ID = "battery_charge_target_entity_id"
-CONF_FORECAST_SOC_FLOOR = "forecast_soc_floor"  # % - never recommend a ceiling below this
 # Pacing (per-load option CONF_PACE_OVER_HORIZON): the excess energy
 # (kWh sensor) and sunset (timestamp sensor: when that energy has to be used by). With
 # either unset, or unreadable, no load is paced.
@@ -169,12 +157,6 @@ FORECAST_EXCESS_SOC_SOURCES = [
     FORECAST_EXCESS_SOURCE_TARGET,
     FORECAST_EXCESS_SOURCE_FIXED,
 ]
-# Early start on forecast CLIPPING (JUG-18): Excess loads start ahead of the PV
-# clipping window when the clip the battery cannot take would otherwise be
-# curtailed. Needs the clipping advice (export limit or off-grid, battery
-# capacity, solar forecast); shares the early-start SOC gate above. Off by default.
-CONF_FORECAST_CLIP_EARLY_ENABLED = "forecast_clip_early_enabled"
-DEFAULT_FORECAST_CLIP_EARLY_ENABLED = False
 # Expected grid loss window (JUG-23, DSO-agnostic): a calendar or binary_sensor
 # naming when the grid is about to be lost (a planned outage). While a window is
 # within the lead time, running, or inside the hold after it, a grid-tied site's
@@ -213,29 +195,12 @@ DEFAULT_FORECAST_EXCESS_ENABLED = False
 DEFAULT_FORECAST_EXCESS_SOC_SOURCE = FORECAST_EXCESS_SOURCE_TARGET
 DEFAULT_FORECAST_EXCESS_SOC = 80
 DEFAULT_GRID_EXPORT_LIMIT = None  # no export limit
-DEFAULT_GRID_EXPORT_LIMIT_PER_PHASE = None  # no per-phase export limit
 DEFAULT_EXCESS_TRIGGER_MARGIN = 500
-DEFAULT_BASE_CONSUMPTION = 300
 DEFAULT_BATTERY_CAPACITY_KWH = 0
-DEFAULT_FORECAST_SOC_FLOOR = 30
-# How long a forecast source that stops delivering (unavailable, or no usable
-# data) keeps contributing the series it last read - an internet outage takes
-# the forecast integration down with it, and the last forecast it fetched still
-# describes the day (2026-10-07: "the last available forecast for up to
-# 24 hours"). Past it the source counts as missing, as before.
-FORECAST_HOLD_S = 24 * 3600
-FORECAST_SOC_HYSTERESIS = 2  # % - serves every forecast latch, so one
-# setting sizes the whole feature's stickiness:
-#  1. the published ceiling rises freely but falls only by more than this band,
-#     so forecast refreshes don't chatter the advice;
-#  2. the charge cap's SOC gate is a band this wide - it engages this far below
-#     the ceiling and releases only twice this far below it, so an integer SOC
-#     tick at either threshold cannot flap the cap (and its register writes);
-#  3. the yield-to-Excess latch at the battery's DESTINATION is the same shape:
-#     it engages exactly at the destination (below it the battery is served
-#     first, never a percent early) and releases only this far below, because
-#     the crossing moves the advice by whole kilowatts and an integer SOC
-#     register would otherwise sit on the boundary and flip it.
+FORECAST_SOC_HYSTERESIS = 2  # % - the charge advice's destination latch: it
+# engages exactly at the destination and releases only this far below, because
+# the crossing moves the advice by whole kilowatts and an integer SOC register
+# would otherwise sit on the boundary and flip it.
 
 # Distribution mode configuration (hub-level)
 CONF_DISTRIBUTION_MODE = "distribution_mode"

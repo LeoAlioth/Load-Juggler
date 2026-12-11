@@ -21,7 +21,6 @@ from .const import (
     CONF_SOLAR_FORECAST_DEVICE_IDS,
     CONF_BATTERY_CAPACITY_KWH,
     CONF_BATTERY_CAPACITY_ENTITY_ID,
-    CONF_BATTERY_CHARGE_TARGET_ENTITY_ID,
     CONF_BATTERY_MAX_CHARGE_POWER,
     CONF_BATTERY_MAX_DISCHARGE_POWER,
     CONF_BATTERY_NOMINAL_VOLTAGE,
@@ -108,37 +107,6 @@ def hub_has_battery(hass, hub_entry: ConfigEntry) -> bool:
     return any(
         get_entry_value(entry, CONF_BATTERY_SOC_ENTITY_ID, None)
         or get_entry_value(entry, CONF_BATTERY_POWER_ENTITY_ID, None)
-        for entry in get_inverters_for_hub(hass, hub_entry.entry_id)
-    )
-
-
-def has_battery_capacity(entry: ConfigEntry) -> bool:
-    """True when the entry names its battery's size - a capacity sensor or a
-    kWh figure."""
-    return bool(
-        get_entry_value(entry, CONF_BATTERY_CAPACITY_ENTITY_ID, None)
-        or (get_entry_value(entry, CONF_BATTERY_CAPACITY_KWH, 0) or 0) > 0
-    )
-
-
-def fleet_has_battery_capacity(hass, hub_entry: ConfigEntry) -> bool:
-    """Whether any battery on this hub's inverter entries has a size: the
-    engine's forecast gate."""
-    return any(
-        has_battery_capacity(entry)
-        for entry in get_inverters_for_hub(hass, hub_entry.entry_id)
-    )
-
-
-def fleet_has_forecast_sources(hass, hub_entry: ConfigEntry) -> bool:
-    """True when any PV forecast source is configured on this hub's fleet.
-
-    Forecast devices belong to the inverter whose array they model, but
-    clipping is a site-level question, so the hub's forecast sensors light up
-    as soon as ANY member has one.
-    """
-    return any(
-        get_entry_value(entry, CONF_SOLAR_FORECAST_DEVICE_IDS, None)
         for entry in get_inverters_for_hub(hass, hub_entry.entry_id)
     )
 
@@ -360,10 +328,7 @@ def validate_offgrid_battery_requirement(
 # a declared feature, and clears these keys when the feature is not declared;
 # the migration infers the list for entries from before it existed.
 INVERTER_FEATURE_KEYS = {
-    INVERTER_FEATURE_SOLAR: (
-        CONF_SOLAR_PRODUCTION_ENTITY_ID,
-        CONF_SOLAR_FORECAST_DEVICE_IDS,
-    ),
+    INVERTER_FEATURE_SOLAR: (CONF_SOLAR_PRODUCTION_ENTITY_ID,),
     INVERTER_FEATURE_BATTERY: (
         CONF_BATTERY_SOC_ENTITY_ID,
         CONF_BATTERY_POWER_ENTITY_ID,
@@ -372,7 +337,6 @@ INVERTER_FEATURE_KEYS = {
         CONF_BATTERY_SOC_FULL,
         CONF_BATTERY_CAPACITY_KWH,
         CONF_BATTERY_CAPACITY_ENTITY_ID,
-        CONF_BATTERY_CHARGE_TARGET_ENTITY_ID,
     ),
     INVERTER_FEATURE_BATTERY_CONTROL: (
         CONF_CHARGE_LIMIT_ENTITY_ID,
@@ -391,7 +355,7 @@ INVERTER_FEATURE_KEYS = {
 
 # Keys that hold a list: cleared to an empty list, never None, because their
 # readers iterate them.
-_INVERTER_LIST_KEYS = frozenset({CONF_SOLAR_FORECAST_DEVICE_IDS, CONF_SOC_LIMIT_ENTITY_IDS})
+_INVERTER_LIST_KEYS = frozenset({CONF_SOC_LIMIT_ENTITY_IDS})
 
 
 def infer_inverter_features(options: dict) -> list:

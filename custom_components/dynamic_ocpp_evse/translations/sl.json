@@ -10,20 +10,14 @@
             "battery_power": {
                 "name": "Moč baterije"
             },
-            "forecast_battery_max_soc": {
-                "name": "Priporočena najvišja napolnjenost baterije"
-            },
             "forecast_charge_limit": {
-                "name": "Priporočena omejitev polnjenja baterije"
+                "name": "Priporočena omejitev hitrosti polnjenja baterije"
             },
             "charge_control": {
                 "name": "Nastavljena omejitev hitrosti polnjenja"
             },
             "soc_control": {
                 "name": "Nastavljena omejitev napolnjenosti"
-            },
-            "forecast_accuracy": {
-                "name": "Natančnost napovedi"
             }
         },
         "switch": {
@@ -115,12 +109,10 @@
                         "name": "Omejitev izvoza",
                         "data": {
                             "grid_export_limit": "Omejitev izvoza v omrežje",
-                            "grid_export_limit_per_phase": "Omejitev po posamezni fazi (neobvezno)",
                             "phase_billing": "Obračun faz"
                         },
                         "data_description": {
-                            "grid_export_limit": "Strojna ali pogodbena omejitev izvoza v omrežje. Način Excess se sproži, ko se izvoz približa tej meji na manj kot odmik sprožilca; skupaj s kapaciteto baterije in sončno napovedjo (na strani baterije) omogoči napoved rezanja PV proizvodnje. Prazno = brez omejitve: Excess se na izvoz nikoli ne sproži, napoved je izklopljena. 0 = brez izvoza (nič ne sme iz objekta, npr. razsmernik z ničelnim izvozom): Excess tedaj upošteva le baterijo, kot brez omrežja.",
-                            "grid_export_limit_per_phase": "Neobvezno. Omejitev izvoza za posamezno fazo, poleg skupne omejitve zgoraj - za asimetrični razsmernik, ki lahko ostane znotraj skupne omejitve, čeprav ena faza preseže svojo. Vati na fazo; prazno = brez. Napovedi le sporoči, da razsmernik omejuje proizvodnjo (skupni izvoz na meji ali katera koli faza na tej); ne vklopi napovedi in ne premakne sprožilca Excess.",
+                            "grid_export_limit": "Strojna ali pogodbena omejitev izvoza v omrežje. Način Excess se sproži, ko se izvoz približa tej meji na manj kot odmik sprožilca, baterija na svojem cilju pa se polni le s tistim, kar bi mejo preseglo. Prazno = brez omejitve: Excess se na izvoz nikoli ne sproži. 0 = brez izvoza (nič ne sme iz objekta, npr. razsmernik z ničelnim izvozom): Excess tedaj upošteva le baterijo, kot brez omrežja.",
                             "phase_billing": "Kako števec obračuna tri faze. Vsaka posebej: oddaja na eni fazi ne pokrije prevzema na drugi, zato enofazno breme lahko uporabi le presežek svoje faze. Vsota vseh faz: števec faze sešteje, zato oddaja na eni fazi v istem trenutku pokrije prevzem na drugi, bremena v načinih Solar in Excess pa lahko uporabijo presežek vseh faz skupaj (enofazna polnilnica dobi sonce vseh treh faz). Varovalke, omejitev uvoza in omejitev izvoza v obeh primerih veljajo po fazah."
                         }
                     },
@@ -159,27 +151,14 @@
                             "battery_soc_freeze_floor": "Samo brez omrežja. Pod najnižjo napolnjenostjo vsak bojler in grelec pade na temperaturo odsotnosti in sme za to še vedno črpati baterijo, do te napolnjenosti; vsa druga bremena pod najnižjo napolnjenostjo ostanejo izklopljena. Pod to mejo tudi bojlerji in grelci dobijo samo, kar da sonce."
                         }
                     },
-                    "base": {
-                        "name": "Osnovna poraba",
-                        "data": {
-                            "base_consumption": "Osnovna poraba hiše",
-                            "base_consumption_entity_id": "Senzor osnovne porabe hiše (neobvezno)"
-                        },
-                        "data_description": {
-                            "base_consumption": "Tipična dnevna MINIMALNA poraba hiše. Napovedana proizvodnja nad omejitvijo izvoza + to vrednostjo šteje kot neuporabljiva - vnos vršne porabe funkcijo v praksi izklopi.",
-                            "base_consumption_entity_id": "Napredno - bere se v vsakem ciklu namesto zgornje vrednosti. Vati ali kilovati, iz senzorja ali vnosa števila; Load Insights objavlja takega (dnevni minimum napovedi porabe cele hiše). Ko senzor ni na voljo, se obdrži zadnji odčitek; če ga še ni bilo, velja zgornja vrednost. Napoved porabe iz Load Insights (ima urno napoved) se bere po urah: napoved rezanja PV od proizvodnje vsake ure odšteje napovedano porabo hiše v tej uri - izberite napoved nemerjene porabe, da izpustite merjena bremena, npr. polnilnico."
-                        }
-                    },
                     "sources": {
                         "name": "Viri napovedi",
                         "data": {
-                            "forecast_soc_floor": "Spodnja meja priporočene napolnjenosti",
                             "pacing_energy_entity_id": "Višek energije (neobvezno)",
                             "pacing_horizon_entity_id": "Sončni zahod (neobvezno)",
                             "forecast_excess_full_entity_id": "Baterija polna ob (neobvezno)"
                         },
                         "data_description": {
-                            "forecast_soc_floor": "Priporočena največja napolnjenost baterije nikoli ne pade pod to vrednost, ne glede na napovedani presežek.",
                             "pacing_energy_entity_id": "kWh, ki jih smejo razporejeni porabniki še porabiti do sončnega zahoda - npr. načrtovalni senzor Load Insights. Wh ali kWh; negativna vrednost šteje kot 0. Uporabijo jo le porabniki z vklopljenim razporejanjem porabe, in to le skupaj s senzorjem sončnega zahoda spodaj.",
                             "pacing_horizon_entity_id": "Senzor časovnega žiga, do kdaj je treba ta višek energije porabiti - npr. konec dnevne sončne proizvodnje. Manj kot 1 ura do konca šteje kot 1 ura.",
                             "forecast_excess_full_entity_id": "Senzor časovnega žiga, kdaj bo baterija po napovedi spet polna - npr. Load Insights Naslednja polna baterija. Z njim se vsaka naprava zgodaj zažene šele, ko ji preostali čas omogoča, da z minimalno močjo porabi višek energije do takrat (višek energije, deljen z minimalno močjo naprave, je število potrebnih ur). Ni nastavljeno: uporabi se senzor sončnega zahoda zgoraj."
@@ -189,13 +168,11 @@
                         "name": "Zgodnji začetek",
                         "data": {
                             "forecast_excess_enabled": "Vnaprejšnja poraba viška",
-                            "forecast_clip_early_enabled": "Vnaprejšnja poraba ob rezanju PV",
                             "forecast_excess_soc_source": "Najmanjši SOC za vnaprejšnjo porabo viška",
                             "forecast_excess_soc": "Fiksni SOC za vnaprejšnjo porabo viška"
                         },
                         "data_description": {
                             "forecast_excess_enabled": "Zažene Excess, preden je baterija polna, dokler je višek energije (zgoraj) nad 0 in je napolnjenost baterije na najmanjšem SOC za vnaprejšnjo porabo viška (spodaj) ali nad njim - sonce bo baterijo tako ali tako prepolnilo. Vnaprej se začne vse, kar sledi presoji Excess (dvig temperature bojlerja, porabniki in vtičnice v načinu Excess), porabniki v načinu Excess pa dobijo sonce, ki ga baterija sprejema, največ toliko, kot je višek energije, deljen s preostalimi urami do sončnega zahoda. Potrebna sta oba senzorja zgoraj; porabniki Solar Priority in Solar Only se ne spremenijo. Izklopljeno: Excess se začne le s polno baterijo ali ob izvozu.",
-                            "forecast_clip_early_enabled": "Zažene porabnike Excess (dvig temperature bojlerja, porabniki in vtičnice v načinu Excess), preden se začne napovedano rezanje PV proizvodnje, kadar baterija ne more sprejeti vse odrezane energije - višek gre tako v porabnike, namesto da bi bil odrezan. Potrebna je napoved rezanja PV (omejitev izvoza ali brez omrežja, kapaciteta baterije in sončna napoved). Vsak porabnik se začne toliko ur pred rezanjem, kot jih po svoji najmanjši moči potrebuje za to energijo - kot vnaprejšnja poraba viška zgoraj, z enakimi preverjanji, enakim najmanjšim SOC za vnaprejšnjo porabo viška in »Prostorom za porabo danes« porabnika, če je nastavljen (sicer njegova moč krat trajanje rezanja). Neodvisno od vnaprejšnje porabe viška zgoraj in njegovih senzorjev. Izklopljeno: brez sprememb.",
                             "forecast_excess_soc_source": "Napolnjenost, od katere se Excess sme začeti vnaprej: najnižja, ciljna ali fiksna vrednost spodaj.",
                             "forecast_excess_soc": "Velja, ko je zgoraj izbrana fiksna vrednost."
                         }
@@ -292,12 +269,10 @@
                     "solar": {
                         "name": "Sončna elektrarna (PV)",
                         "data": {
-                            "solar_production_entity_id": "Senzor proizvodnje solarne energije",
-                            "solar_forecast_device_ids": "Sončna napoved (po ena naprava za vsako PV polje)"
+                            "solar_production_entity_id": "Senzor proizvodnje solarne energije"
                         },
                         "data_description": {
-                            "solar_production_entity_id": "Neobvezno - če pustite prazno, se proizvodnja izračuna iz izvoza omrežja + porabe gospodinjstva. Nastavite le, če vaš razsmernik zagotavlja neposredno branje solarne moči.",
-                            "solar_forecast_device_ids": "Naprave iz integracije Open-Meteo Solar Forecast - ta ustvari po eno napravo za vsako PV polje, zato izberite napravo vsakega polja. Skupaj z omejitvijo izvoza in kapaciteto baterije omogoči svetovalne senzorje, ki priporočajo, kako polna sme biti baterija pred opoldanskim vrhom proizvodnje."
+                            "solar_production_entity_id": "Neobvezno - če pustite prazno, se proizvodnja izračuna iz izvoza omrežja + porabe gospodinjstva. Nastavite le, če vaš razsmernik zagotavlja neposredno branje solarne moči."
                         }
                     }
                 }
@@ -311,14 +286,12 @@
                         "data": {
                             "battery_soc_entity_id": "Senzor napolnjenosti baterije (SOC)",
                             "battery_power_entity_id": "Senzor moči baterije",
-                            "battery_capacity_entity_id": "Senzor kapacitete baterije",
-                            "battery_charge_target_entity_id": "Ciljna napolnjenost baterije (neobvezno)"
+                            "battery_capacity_entity_id": "Senzor kapacitete baterije"
                         },
                         "data_description": {
                             "battery_soc_entity_id": "Odstotek napolnjenosti baterije. Na tej vrednosti temeljijo načini delovanja, vezani na SOC: kako globoko posamezen način sme izprazniti shranjeno sončno energijo in kdaj velja baterija za polno.",
                             "battery_power_entity_id": "Mora kazati POZITIVNO vrednost, ko se baterija prazni (oddaja moč), in negativno med polnjenjem. Če je senzor obrnjen, uporabite predlogo (template sensor), da obrnete predznak.",
-                            "battery_capacity_entity_id": "Neobvezno. Senzor (Wh ali kWh) z uporabno kapaciteto - na primer vgrajeni Ah x zdravje baterije x nazivna napetost iz BMS, da velikost sledi staranju baterije. Dokler daje vrednost, nadomesti Kapaciteto baterije; ko ni na voljo, velja njegova zadnja vrednost.",
-                            "battery_charge_target_entity_id": "Neobvezno. Kje naj se baterija konča dan, v odstotkih (senzor, število ali vnos števila) - pod to ravnjo se izreže rezerva za odrez. Dokler se bere, je to cilj, vir normalne zgornje meje SOC pa ohrani le pisanje (vrednost, na katero se vrnejo vzorci), zato znižanje vzorcev za poceni nočno tarifo cilja ne potegne navzdol. Ni nastavljeno: cilj je vir normalne zgornje meje SOC, kot doslej. Ko ni na voljo, se obdrži zadnji odčitek."
+                            "battery_capacity_entity_id": "Neobvezno. Senzor (Wh ali kWh) z uporabno kapaciteto - na primer vgrajeni Ah x zdravje baterije x nazivna napetost iz BMS, da velikost sledi staranju baterije. Dokler daje vrednost, nadomesti Kapaciteto baterije; ko ni na voljo, velja njegova zadnja vrednost."
                         }
                     },
                     "capacity": {
@@ -331,14 +304,14 @@
                         "data_description": {
                             "battery_max_charge_power": "Najvišja moč, s katero se ta baterija sme polniti. Uporablja se kot ponor pri sprožilcu načina Presežek - dokler baterija lahko sprejme toliko moči, ima merilno mesto kam shraniti proizvodnjo in porabniki v načinu Presežek ostanejo izklopljeni.",
                             "battery_max_discharge_power": "Najvišja moč, s katero se ta baterija sme prazniti. Omejuje, na koliko shranjene energije računa sistem pri presoji, kaj razsmernik zmore dostaviti porabniku.",
-                            "battery_capacity_kwh": "kWh, ki jih pokriva odstotek napolnjenosti te baterije (uporabna kapaciteta). Uporabljeno za uteženo napolnjenost flote in napoved rezanja PV."
+                            "battery_capacity_kwh": "kWh, ki jih pokriva odstotek napolnjenosti te baterije (uporabna kapaciteta). Uteži napolnjenost flote, kadar ima baterijo več razsmernikov."
                         }
                     }
                 }
             },
             "inverter_control": {
                 "title": "Upravljanje polnjenja baterije",
-                "description": "Neobvezno, in gre za dva neodvisna nadzora. Oba pustita prostor za opoldanski vrh ob dnevih, ko bi ga napoved rezanja PV sicer odrezala na meji izvoza - prvi tako, da upočasni polnjenje te baterije, drugi tako, da njeno napolnjenost zadrži pod zgornjo mejo. Nastavite enega, oba ali nobenega: vsak doda svoje stikalo, v razsmernik pa se nič ne zapiše, dokler tega stikala ne vklopite.",
+                "description": "Neobvezno, dva neodvisna nadzora: upočasnitev polnjenja te baterije, ko doseže svoj cilj, in držanje njenih rezin SOC na viru zgornje meje. Nastavite enega, oba ali nobenega: vsak doda svoje stikalo in v razsmernik se nič ne zapiše, dokler tega stikala ne vklopite.",
                 "sections": {
                     "limit": {
                         "name": "Omejitev polnjenja",
@@ -351,10 +324,10 @@
                             "inverter_charge_control_deadband_w": "Mrtvo območje zapisa"
                         },
                         "data_description": {
-                            "inverter_charge_limit_entity_id": "Entiteta 'number' razsmernika za največji tok/moč polnjenja baterije (Deye: 'Battery Max Charge Current'). Pustite prazno, da razsmernik ostane zgolj svetovalen - napoved še vedno objavi priporočilo kot senzor, nič se ne zapiše. Če jo nastavite, se doda stikalo Nadzor polnjenja baterije, ki mora biti vklopljeno, preden se karkoli zapiše.",
+                            "inverter_charge_limit_entity_id": "Entiteta 'number' razsmernika za največji tok/moč polnjenja baterije (Deye: 'Battery Max Charge Current'). Pustite prazno, da razsmernik ostane zgolj svetovalen - priporočilo se še vedno objavi kot senzor, nič se ne zapiše. Če jo nastavite, se doda stikalo Nadzor polnjenja baterije, ki mora biti vklopljeno, preden se karkoli zapiše.",
                             "inverter_charge_limit_unit": "Deye in večina hibridov pričakuje enosmerne ampere pri napetosti baterije, nekateri razsmerniki vate. Priporočilo se izračuna v vatih in pretvori.",
-                            "inverter_charge_limit_normal": "Zapiše se, ko napoved sprosti omejitev, v isti enoti kot ciljna entiteta. 0 povrne največjo vrednost entitete same.",
-                            "inverter_charge_limit_minimum": "Najnižja vrednost, ki se zapiše, dokler napoved omejuje polnjenje, v isti enoti kot ciljna entiteta. Majhna spodnja meja (nekaj amperov) omogoči, da baterija sledi porabi gospodinjstva in ostane pri zadržani napolnjenosti, namesto da bi počasi nihala pod njo. 0 uporabi priporočilo takšno, kot je.",
+                            "inverter_charge_limit_normal": "Zapiše se, ko se omejitev sprosti (baterija pod svojim ciljem), v isti enoti kot ciljna entiteta. 0 povrne največjo vrednost entitete same.",
+                            "inverter_charge_limit_minimum": "Najnižja vrednost, ki se zapiše, dokler je polnjenje omejeno, v isti enoti kot ciljna entiteta. Majhna spodnja meja (nekaj amperov) omogoči, da baterija na svojem cilju sledi porabi gospodinjstva, namesto da bi počasi nihala pod njim. 0 uporabi priporočilo takšno, kot je.",
                             "inverter_charge_control_interval": "NIŽJA omejitev polnjenja se zapiše le, kadar se z njo strinja vsak vzorec v tem oknu, zato kuhalnik vode, mimoideči oblak ali priklop avtomobila ne povzročijo zapisa; VIŠJA omejitev se zapiše takoj, ko je na vrsti, vklop omejevanja pa se zapiše nemudoma. Hkrati je to najkrajši čas med zapisi med sprostitvijo omejitve in za zgornjo mejo SOC. 300 s ustreza vsaki napravi - ti registri gredo prek Modbusa in nekatere strojne programske opreme jih zapišejo v EEPROM.",
                             "inverter_charge_control_deadband_w": "V vatih. Novo priporočilo, ki je vrednosti v registru bližje od tega, se ne zapiše - ti registri gredo prek Modbusa, nekatere različice strojne programske opreme pa jih shranjujejo v EEPROM. V vatih namesto v enoti registra, da nastavitev pomeni isto, ne glede na to, ali register šteje enosmerne ampere ali vate. Pri ZNIŽANJU velja ta vrednost; pri ZVIŠANJU tretjina ene meje sprožitve presežka ali ta vrednost, kar je manjše - zvišanje namreč dovoli shranjevanje in se samo konča, ko izvoz doseže svojo ciljno vrednost."
                         }
@@ -378,9 +351,9 @@
                             "inverter_soc_limit_semantics": "Pomen omejitve SOC"
                         },
                         "data_description": {
-                            "inverter_soc_limit_entity_ids": "Entitete, ki hranijo mejo 'napolni do %' te baterije. Pri Deye to ni en sam register, ampak po ena entiteta za vsako časovno rezino (TOU), zato izberite vse rezine, v katerih se baterija sme polniti - priporočena najvišja napolnjenost se zapiše v vse hkrati. Pustite prazno, da priporočilo ostane zgolj svetovalno. Če izberete rezine, se doda stikalo Nadzor napolnjenosti baterije, ki mora biti vklopljeno, preden se karkoli zapiše.",
-                            "inverter_soc_limit_normal_entity_id": "Od kod prihaja običajna meja: rezine sledijo tej entiteti, napoved pa jih sme potisniti le pod njo, nikoli nad, zato ostane v rokah vaših avtomatizacij. Brez nje je običajna meja 100 %. Če je nastavljena, a nedosegljiva, se v tem ciklu ne zapiše nič, namesto da bi meje ugibali.",
-                            "inverter_soc_limit_semantics": "Kaj pomeni pisanje v zgornje entitete SOC. **Zgornja meja polnjenja** - „prenehaj polniti pri“; entitete ves čas sledijo nižji od vrednosti vira in priporočila. **Spodnja meja praznjenja** - vrednost pove, kako nizko sme pasti napolnjenost, preden jo razsmernik brani z omrežjem (Deye TOU). Takrat se piše le v varni smeri: znižanje na priporočilo večer pred napovedanim odrezom, da hiša izprazni baterijo do rezerve, po koncu rezervacije pa dvig nazaj na vrednost vira - ročno zvišana vrednost se nikoli ne zniža in nič se ne dvigne nad vir. Branja izbira ne spremeni: ciljna napolnjenost prihaja iz entitete ciljne napolnjenosti baterije, kadar je nastavljena, sicer iz vira, kadar je nastavljen."
+                            "inverter_soc_limit_entity_ids": "Entitete, ki hranijo mejo 'napolni do %' te baterije. Pri Deye to ni en sam register, ampak po ena entiteta za vsako časovno rezino (TOU), zato izberite vse rezine, v katerih se baterija sme polniti - vrednost vira spodaj se zapiše v vse hkrati. Če izberete rezine, se doda stikalo Nadzor napolnjenosti baterije, ki mora biti vklopljeno, preden se karkoli zapiše.",
+                            "inverter_soc_limit_normal_entity_id": "Od kod prihaja meja - največji SOC iz Load Insights, kjer ta teče. Rezine sledijo tej entiteti, omejitev polnjenja pa baterijo drži tu in jo nad njo polni le s presežkom, ki ga ni mogoče izvoziti. Brez nje je meja 100 %. Če je nastavljena, a nedosegljiva, se v tem ciklu ne zapiše nič, namesto da bi mejo ugibali.",
+                            "inverter_soc_limit_semantics": "Kaj pomeni pisanje v zgornje entitete SOC. **Zgornja meja polnjenja** - „prenehaj polniti pri“; entitete sledijo vrednosti vira. **Spodnja meja praznjenja** - vrednost pove, kako nizko sme pasti napolnjenost, preden jo razsmernik brani z omrežjem (Deye TOU). Rezine, ki ste jo ročno dvignili nad vir, potem nikoli ne zniža, in nič ne zapiše, dokler je vir ena od rezin."
                         }
                     },
                     "grid_charge": {
@@ -1053,7 +1026,6 @@
         },
         "error": {
             "station_max_below_min": "Minimalna moč polnjenja ne more presegati maksimalne.",
-            "forecast_device_no_watts": "{entity} ne ponuja podatkov napovedi 'watts' - izberite naprave posameznih polj, ki jih ustvari integracija Open-Meteo Solar Forecast.",
             "no_hub_configured": "Merilno mesto ni nastavljeno. Najprej ga nastavite.",
             "no_ocpp_chargers_found": "Polnilne postaje OCPP niso najdene. Prepričajte se, da imate nameščeno in konfigurirano integracijo OCPP z vsaj eno polnilno postajo.",
             "charger_not_found": "Izbrana polnilna postaja ni več na voljo. Morda je bila odstranjena iz integracije OCPP. Poskusite znova.",
@@ -1082,7 +1054,6 @@
     "options": {
         "error": {
             "station_max_below_min": "Minimalna moč polnjenja ne more presegati maksimalne.",
-            "forecast_device_no_watts": "{entity} ne ponuja podatkov napovedi 'watts' - izberite naprave posameznih polj, ki jih ustvari integracija Open-Meteo Solar Forecast.",
             "no_members_selected": "Izberite vsaj enega porabnika za to deljeno varovalko.",
             "invalid_current": "Vrednosti toka polnjenja morajo biti večje od nič.",
             "min_exceeds_max": "Minimalni tok polnjenja ne sme presegati maksimalnega toka.",
@@ -1203,12 +1174,10 @@
                         "name": "Omejitev izvoza",
                         "data": {
                             "grid_export_limit": "Omejitev izvoza v omrežje",
-                            "grid_export_limit_per_phase": "Omejitev po posamezni fazi (neobvezno)",
                             "phase_billing": "Obračun faz"
                         },
                         "data_description": {
-                            "grid_export_limit": "Strojna ali pogodbena omejitev izvoza v omrežje. Način Excess se sproži, ko se izvoz približa tej meji na manj kot odmik sprožilca; skupaj s kapaciteto baterije in sončno napovedjo (na strani baterije) omogoči napoved rezanja PV proizvodnje. Prazno = brez omejitve: Excess se na izvoz nikoli ne sproži, napoved je izklopljena. 0 = brez izvoza (nič ne sme iz objekta, npr. razsmernik z ničelnim izvozom): Excess tedaj upošteva le baterijo, kot brez omrežja.",
-                            "grid_export_limit_per_phase": "Neobvezno. Omejitev izvoza za posamezno fazo, poleg skupne omejitve zgoraj - za asimetrični razsmernik, ki lahko ostane znotraj skupne omejitve, čeprav ena faza preseže svojo. Vati na fazo; prazno = brez. Napovedi le sporoči, da razsmernik omejuje proizvodnjo (skupni izvoz na meji ali katera koli faza na tej); ne vklopi napovedi in ne premakne sprožilca Excess.",
+                            "grid_export_limit": "Strojna ali pogodbena omejitev izvoza v omrežje. Način Excess se sproži, ko se izvoz približa tej meji na manj kot odmik sprožilca, baterija na svojem cilju pa se polni le s tistim, kar bi mejo preseglo. Prazno = brez omejitve: Excess se na izvoz nikoli ne sproži. 0 = brez izvoza (nič ne sme iz objekta, npr. razsmernik z ničelnim izvozom): Excess tedaj upošteva le baterijo, kot brez omrežja.",
                             "phase_billing": "Kako števec obračuna tri faze. Vsaka posebej: oddaja na eni fazi ne pokrije prevzema na drugi, zato enofazno breme lahko uporabi le presežek svoje faze. Vsota vseh faz: števec faze sešteje, zato oddaja na eni fazi v istem trenutku pokrije prevzem na drugi, bremena v načinih Solar in Excess pa lahko uporabijo presežek vseh faz skupaj (enofazna polnilnica dobi sonce vseh treh faz). Varovalke, omejitev uvoza in omejitev izvoza v obeh primerih veljajo po fazah."
                         }
                     },
@@ -1240,27 +1209,14 @@
                             "battery_soc_freeze_floor": "Samo brez omrežja. Pod najnižjo napolnjenostjo vsak bojler in grelec pade na temperaturo odsotnosti in sme za to še vedno črpati baterijo, do te napolnjenosti; vsa druga bremena pod najnižjo napolnjenostjo ostanejo izklopljena. Pod to mejo tudi bojlerji in grelci dobijo samo, kar da sonce."
                         }
                     },
-                    "base": {
-                        "name": "Osnovna poraba",
-                        "data": {
-                            "base_consumption": "Osnovna poraba hiše",
-                            "base_consumption_entity_id": "Senzor osnovne porabe hiše (neobvezno)"
-                        },
-                        "data_description": {
-                            "base_consumption": "Tipična dnevna MINIMALNA poraba hiše. Napovedana proizvodnja nad omejitvijo izvoza + to vrednostjo šteje kot neuporabljiva - vnos vršne porabe funkcijo v praksi izklopi.",
-                            "base_consumption_entity_id": "Napredno - bere se v vsakem ciklu namesto zgornje vrednosti. Vati ali kilovati, iz senzorja ali vnosa števila; Load Insights objavlja takega (dnevni minimum napovedi porabe cele hiše). Ko senzor ni na voljo, se obdrži zadnji odčitek; če ga še ni bilo, velja zgornja vrednost. Napoved porabe iz Load Insights (ima urno napoved) se bere po urah: napoved rezanja PV od proizvodnje vsake ure odšteje napovedano porabo hiše v tej uri - izberite napoved nemerjene porabe, da izpustite merjena bremena, npr. polnilnico."
-                        }
-                    },
                     "sources": {
                         "name": "Viri napovedi",
                         "data": {
-                            "forecast_soc_floor": "Spodnja meja priporočene napolnjenosti",
                             "pacing_energy_entity_id": "Višek energije (neobvezno)",
                             "pacing_horizon_entity_id": "Sončni zahod (neobvezno)",
                             "forecast_excess_full_entity_id": "Baterija polna ob (neobvezno)"
                         },
                         "data_description": {
-                            "forecast_soc_floor": "Priporočena največja napolnjenost baterije nikoli ne pade pod to vrednost, ne glede na napovedani presežek.",
                             "pacing_energy_entity_id": "kWh, ki jih smejo razporejeni porabniki še porabiti do sončnega zahoda - npr. načrtovalni senzor Load Insights. Wh ali kWh; negativna vrednost šteje kot 0. Uporabijo jo le porabniki z vklopljenim razporejanjem porabe, in to le skupaj s senzorjem sončnega zahoda spodaj.",
                             "pacing_horizon_entity_id": "Senzor časovnega žiga, do kdaj je treba ta višek energije porabiti - npr. konec dnevne sončne proizvodnje. Manj kot 1 ura do konca šteje kot 1 ura.",
                             "forecast_excess_full_entity_id": "Senzor časovnega žiga, kdaj bo baterija po napovedi spet polna - npr. Load Insights Naslednja polna baterija. Z njim se vsaka naprava zgodaj zažene šele, ko ji preostali čas omogoča, da z minimalno močjo porabi višek energije do takrat (višek energije, deljen z minimalno močjo naprave, je število potrebnih ur). Ni nastavljeno: uporabi se senzor sončnega zahoda zgoraj."
@@ -1270,13 +1226,11 @@
                         "name": "Zgodnji začetek",
                         "data": {
                             "forecast_excess_enabled": "Vnaprejšnja poraba viška",
-                            "forecast_clip_early_enabled": "Vnaprejšnja poraba ob rezanju PV",
                             "forecast_excess_soc_source": "Najmanjši SOC za vnaprejšnjo porabo viška",
                             "forecast_excess_soc": "Fiksni SOC za vnaprejšnjo porabo viška"
                         },
                         "data_description": {
                             "forecast_excess_enabled": "Zažene Excess, preden je baterija polna, dokler je višek energije (zgoraj) nad 0 in je napolnjenost baterije na najmanjšem SOC za vnaprejšnjo porabo viška (spodaj) ali nad njim - sonce bo baterijo tako ali tako prepolnilo. Vnaprej se začne vse, kar sledi presoji Excess (dvig temperature bojlerja, porabniki in vtičnice v načinu Excess), porabniki v načinu Excess pa dobijo sonce, ki ga baterija sprejema, največ toliko, kot je višek energije, deljen s preostalimi urami do sončnega zahoda. Potrebna sta oba senzorja zgoraj; porabniki Solar Priority in Solar Only se ne spremenijo. Izklopljeno: Excess se začne le s polno baterijo ali ob izvozu.",
-                            "forecast_clip_early_enabled": "Zažene porabnike Excess (dvig temperature bojlerja, porabniki in vtičnice v načinu Excess), preden se začne napovedano rezanje PV proizvodnje, kadar baterija ne more sprejeti vse odrezane energije - višek gre tako v porabnike, namesto da bi bil odrezan. Potrebna je napoved rezanja PV (omejitev izvoza ali brez omrežja, kapaciteta baterije in sončna napoved). Vsak porabnik se začne toliko ur pred rezanjem, kot jih po svoji najmanjši moči potrebuje za to energijo - kot vnaprejšnja poraba viška zgoraj, z enakimi preverjanji, enakim najmanjšim SOC za vnaprejšnjo porabo viška in »Prostorom za porabo danes« porabnika, če je nastavljen (sicer njegova moč krat trajanje rezanja). Neodvisno od vnaprejšnje porabe viška zgoraj in njegovih senzorjev. Izklopljeno: brez sprememb.",
                             "forecast_excess_soc_source": "Napolnjenost, od katere se Excess sme začeti vnaprej: najnižja, ciljna ali fiksna vrednost spodaj.",
                             "forecast_excess_soc": "Velja, ko je zgoraj izbrana fiksna vrednost."
                         }
@@ -1419,12 +1373,10 @@
                 "title": "PV",
                 "description": "Sončna elektrarna (PV) za tem razsmernikom.",
                 "data": {
-                    "solar_production_entity_id": "Senzor proizvodnje solarne energije",
-                    "solar_forecast_device_ids": "Sončna napoved (po ena naprava za vsako PV polje)"
+                    "solar_production_entity_id": "Senzor proizvodnje solarne energije"
                 },
                 "data_description": {
-                    "solar_production_entity_id": "Neobvezno - če pustite prazno, se proizvodnja izračuna iz izvoza omrežja + porabe gospodinjstva. Nastavite le, če vaš razsmernik zagotavlja neposredno branje solarne moči.",
-                    "solar_forecast_device_ids": "Naprave iz integracije Open-Meteo Solar Forecast - ta ustvari po eno napravo za vsako PV polje, zato izberite napravo vsakega polja. Skupaj z omejitvijo izvoza in kapaciteto baterije omogoči svetovalne senzorje, ki priporočajo, kako polna sme biti baterija pred opoldanskim vrhom proizvodnje."
+                    "solar_production_entity_id": "Neobvezno - če pustite prazno, se proizvodnja izračuna iz izvoza omrežja + porabe gospodinjstva. Nastavite le, če vaš razsmernik zagotavlja neposredno branje solarne moči."
                 }
             },
             "inverter_battery": {
@@ -1436,14 +1388,12 @@
                         "data": {
                             "battery_soc_entity_id": "Senzor napolnjenosti baterije (SOC)",
                             "battery_power_entity_id": "Senzor moči baterije",
-                            "battery_capacity_entity_id": "Senzor kapacitete baterije",
-                            "battery_charge_target_entity_id": "Ciljna napolnjenost baterije (neobvezno)"
+                            "battery_capacity_entity_id": "Senzor kapacitete baterije"
                         },
                         "data_description": {
                             "battery_soc_entity_id": "Odstotek napolnjenosti baterije. Na tej vrednosti temeljijo načini delovanja, vezani na SOC: kako globoko posamezen način sme izprazniti shranjeno sončno energijo in kdaj velja baterija za polno.",
                             "battery_power_entity_id": "Pozitivno med praznjenjem, negativno med polnjenjem.",
-                            "battery_capacity_entity_id": "Neobvezno. Senzor (Wh ali kWh) z uporabno kapaciteto - na primer vgrajeni Ah x zdravje baterije x nazivna napetost iz BMS, da velikost sledi staranju baterije. Dokler daje vrednost, nadomesti Kapaciteto baterije; ko ni na voljo, velja njegova zadnja vrednost.",
-                            "battery_charge_target_entity_id": "Neobvezno. Kje naj se baterija konča dan, v odstotkih (senzor, število ali vnos števila) - pod to ravnjo se izreže rezerva za odrez. Dokler se bere, je to cilj, vir normalne zgornje meje SOC pa ohrani le pisanje (vrednost, na katero se vrnejo vzorci), zato znižanje vzorcev za poceni nočno tarifo cilja ne potegne navzdol. Ni nastavljeno: cilj je vir normalne zgornje meje SOC, kot doslej. Ko ni na voljo, se obdrži zadnji odčitek."
+                            "battery_capacity_entity_id": "Neobvezno. Senzor (Wh ali kWh) z uporabno kapaciteto - na primer vgrajeni Ah x zdravje baterije x nazivna napetost iz BMS, da velikost sledi staranju baterije. Dokler daje vrednost, nadomesti Kapaciteto baterije; ko ni na voljo, velja njegova zadnja vrednost."
                         }
                     },
                     "capacity": {
@@ -1456,7 +1406,7 @@
                         "data_description": {
                             "battery_max_charge_power": "Najvišja moč, s katero se ta baterija sme polniti. Uporablja se kot ponor pri sprožilcu načina Presežek - dokler baterija lahko sprejme toliko moči, ima merilno mesto kam shraniti proizvodnjo in porabniki v načinu Presežek ostanejo izklopljeni.",
                             "battery_max_discharge_power": "Najvišja moč, s katero se ta baterija sme prazniti. Omejuje, na koliko shranjene energije računa sistem pri presoji, kaj razsmernik zmore dostaviti porabniku.",
-                            "battery_capacity_kwh": "kWh, ki jih pokriva odstotek napolnjenosti te baterije."
+                            "battery_capacity_kwh": "kWh, ki jih pokriva odstotek napolnjenosti te baterije (uporabna kapaciteta). Uteži napolnjenost flote, kadar ima baterijo več razsmernikov."
                         }
                     }
                 }
@@ -1476,10 +1426,10 @@
                             "inverter_charge_control_deadband_w": "Mrtvo območje zapisa"
                         },
                         "data_description": {
-                            "inverter_charge_limit_entity_id": "Entiteta 'number' razsmernika za največji tok/moč polnjenja baterije (Deye: 'Battery Max Charge Current'). Pustite prazno, da razsmernik ostane zgolj svetovalen - napoved še vedno objavi priporočilo kot senzor, nič se ne zapiše. Če jo nastavite, se doda stikalo Nadzor polnjenja baterije, ki mora biti vklopljeno, preden se karkoli zapiše.",
+                            "inverter_charge_limit_entity_id": "Entiteta 'number' razsmernika za največji tok/moč polnjenja baterije (Deye: 'Battery Max Charge Current'). Pustite prazno, da razsmernik ostane zgolj svetovalen - priporočilo se še vedno objavi kot senzor, nič se ne zapiše. Če jo nastavite, se doda stikalo Nadzor polnjenja baterije, ki mora biti vklopljeno, preden se karkoli zapiše.",
                             "inverter_charge_limit_unit": "Deye in večina hibridov pričakuje enosmerne ampere pri napetosti baterije, nekateri razsmerniki vate. Priporočilo se izračuna v vatih in pretvori.",
-                            "inverter_charge_limit_normal": "Zapiše se, ko napoved sprosti omejitev, v isti enoti kot ciljna entiteta. 0 povrne največjo vrednost entitete same.",
-                            "inverter_charge_limit_minimum": "Najnižja vrednost, ki se zapiše, dokler napoved omejuje polnjenje, v isti enoti kot ciljna entiteta. Majhna spodnja meja (nekaj amperov) omogoči, da baterija sledi porabi gospodinjstva in ostane pri zadržani napolnjenosti, namesto da bi počasi nihala pod njo. 0 uporabi priporočilo takšno, kot je.",
+                            "inverter_charge_limit_normal": "Zapiše se, ko se omejitev sprosti (baterija pod svojim ciljem), v isti enoti kot ciljna entiteta. 0 povrne največjo vrednost entitete same.",
+                            "inverter_charge_limit_minimum": "Najnižja vrednost, ki se zapiše, dokler je polnjenje omejeno, v isti enoti kot ciljna entiteta. Majhna spodnja meja (nekaj amperov) omogoči, da baterija na svojem cilju sledi porabi gospodinjstva, namesto da bi počasi nihala pod njim. 0 uporabi priporočilo takšno, kot je.",
                             "inverter_charge_control_interval": "NIŽJA omejitev polnjenja se zapiše le, kadar se z njo strinja vsak vzorec v tem oknu, zato kuhalnik vode, mimoideči oblak ali priklop avtomobila ne povzročijo zapisa; VIŠJA omejitev se zapiše takoj, ko je na vrsti, vklop omejevanja pa se zapiše nemudoma. Hkrati je to najkrajši čas med zapisi med sprostitvijo omejitve in za zgornjo mejo SOC. 300 s ustreza vsaki napravi - ti registri gredo prek Modbusa in nekatere strojne programske opreme jih zapišejo v EEPROM.",
                             "inverter_charge_control_deadband_w": "V vatih. Novo priporočilo, ki je vrednosti v registru bližje od tega, se ne zapiše - ti registri gredo prek Modbusa, nekatere različice strojne programske opreme pa jih shranjujejo v EEPROM. V vatih namesto v enoti registra, da nastavitev pomeni isto, ne glede na to, ali register šteje enosmerne ampere ali vate. Pri ZNIŽANJU velja ta vrednost; pri ZVIŠANJU tretjina ene meje sprožitve presežka ali ta vrednost, kar je manjše - zvišanje namreč dovoli shranjevanje in se samo konča, ko izvoz doseže svojo ciljno vrednost."
                         }
@@ -1503,9 +1453,9 @@
                             "inverter_soc_limit_semantics": "Pomen omejitve SOC"
                         },
                         "data_description": {
-                            "inverter_soc_limit_entity_ids": "Entitete, ki hranijo mejo 'napolni do %' te baterije. Pri Deye to ni en sam register, ampak po ena entiteta za vsako časovno rezino (TOU), zato izberite vse rezine, v katerih se baterija sme polniti - priporočena najvišja napolnjenost se zapiše v vse hkrati. Pustite prazno, da priporočilo ostane zgolj svetovalno. Če izberete rezine, se doda stikalo Nadzor napolnjenosti baterije, ki mora biti vklopljeno, preden se karkoli zapiše.",
-                            "inverter_soc_limit_normal_entity_id": "Od kod prihaja običajna meja: rezine sledijo tej entiteti, napoved pa jih sme potisniti le pod njo, nikoli nad, zato ostane v rokah vaših avtomatizacij. Brez nje je običajna meja 100 %. Če je nastavljena, a nedosegljiva, se v tem ciklu ne zapiše nič, namesto da bi meje ugibali.",
-                            "inverter_soc_limit_semantics": "Kaj pomeni pisanje v zgornje entitete SOC. **Zgornja meja polnjenja** - „prenehaj polniti pri“; entitete ves čas sledijo nižji od vrednosti vira in priporočila. **Spodnja meja praznjenja** - vrednost pove, kako nizko sme pasti napolnjenost, preden jo razsmernik brani z omrežjem (Deye TOU). Takrat se piše le v varni smeri: znižanje na priporočilo večer pred napovedanim odrezom, da hiša izprazni baterijo do rezerve, po koncu rezervacije pa dvig nazaj na vrednost vira - ročno zvišana vrednost se nikoli ne zniža in nič se ne dvigne nad vir. Branja izbira ne spremeni: ciljna napolnjenost prihaja iz entitete ciljne napolnjenosti baterije, kadar je nastavljena, sicer iz vira, kadar je nastavljen."
+                            "inverter_soc_limit_entity_ids": "Entitete, ki hranijo mejo 'napolni do %' te baterije. Pri Deye to ni en sam register, ampak po ena entiteta za vsako časovno rezino (TOU), zato izberite vse rezine, v katerih se baterija sme polniti - vrednost vira spodaj se zapiše v vse hkrati. Če izberete rezine, se doda stikalo Nadzor napolnjenosti baterije, ki mora biti vklopljeno, preden se karkoli zapiše.",
+                            "inverter_soc_limit_normal_entity_id": "Od kod prihaja meja - največji SOC iz Load Insights, kjer ta teče. Rezine sledijo tej entiteti, omejitev polnjenja pa baterijo drži tu in jo nad njo polni le s presežkom, ki ga ni mogoče izvoziti. Brez nje je meja 100 %. Če je nastavljena, a nedosegljiva, se v tem ciklu ne zapiše nič, namesto da bi mejo ugibali.",
+                            "inverter_soc_limit_semantics": "Kaj pomeni pisanje v zgornje entitete SOC. **Zgornja meja polnjenja** - „prenehaj polniti pri“; entitete sledijo vrednosti vira. **Spodnja meja praznjenja** - vrednost pove, kako nizko sme pasti napolnjenost, preden jo razsmernik brani z omrežjem (Deye TOU). Rezine, ki ste jo ročno dvignili nad vir, potem nikoli ne zniža, in nič ne zapiše, dokler je vir ena od rezin."
                         }
                     },
                     "grid_charge": {
@@ -2243,6 +2193,10 @@
         "charger_limited": {
             "title": "{name}: lastna nastavitev toka polnilne postaje je {limit} A",
             "description": "{name} ponuja le {limit} A, čeprav Load Juggler dovoli {allowed} A: omejuje jo lastna nastavitev toka polnilne postaje (Station-MaxCurrent, pri go-eChargerju tok v aplikaciji). Zvišajte jo v aplikaciji polnilne postaje; Load Juggler zaradi tega ne pošilja ponastavitev, opozorilo pa izgine, ko postaja spet sledi dovoljenemu toku."
+        },
+        "soc_source_missing": {
+            "title": "{name}: vir običajne zgornje meje SOC {entity} ne obstaja",
+            "description": "Reže baterije {name} sledijo entiteti {entity}, ki je v Home Assistantu ni. Load Juggler 2.1.8 je odstranil senzor Priporočeni največji SOC baterije, Load Insights pa je svoj ciljni SOC preimenoval v največji SOC. Vir običajne zgornje meje SOC usmeri na največji SOC iz Load Insights (Nastavi > Upravljanje polnjenja baterije na razsmerniku). Do takrat reže obdržijo, kar imajo."
         }
     }
 }

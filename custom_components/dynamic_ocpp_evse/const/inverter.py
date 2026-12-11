@@ -1,11 +1,10 @@
 """Inverter entry constants - battery charge and SOC write-control.
 
-The PV clipping forecast produces two recommendations per battery: a *charge
-limit* (``forecast_charge_limit_w``) - how fast this battery may fill so the
-midday production peak still has somewhere to go instead of being clipped at
-the export limit - and a *max SOC* (``forecast_battery_max_soc``), the ceiling
-that leaves exactly that much headroom. These keys turn either recommendation
-into an actual write to the inverter.
+Two controls per battery: the *charge limit* (``forecast_charge_limit_w``) -
+full rate below the battery's destination, only the surplus the site cannot
+place at or above it - and the *SOC ceiling*, the slots following the *Normal
+SOC ceiling source* (Load Insights' Max SOC). These keys turn either into an
+actual write to the inverter.
 
 The two controls are separate because the registers behind them are shaped
 differently. The charge RATE is one register that every hybrid exposes (Deye:
@@ -54,18 +53,17 @@ CONF_BATTERY_VOLTAGE_ENTITY_ID = "battery_voltage_entity_id"
 CONF_BATTERY_NOMINAL_VOLTAGE = "battery_nominal_voltage"
 DEFAULT_BATTERY_NOMINAL_VOLTAGE = 51.2  # V - 16S LFP, the common hybrid pack
 
-# What to write back when the forecast releases the limit (below the battery's
-# destination with no clipping expected, control switched off). 0 = restore the
+# What to write back when the advice releases the limit (below the battery's
+# destination, control switched off). 0 = restore the
 # target entity's own maximum, which is what an unmanaged inverter would sit at.
 CONF_CHARGE_LIMIT_NORMAL = "inverter_charge_limit_normal"
 DEFAULT_CHARGE_LIMIT_NORMAL = 0
 
-# The lowest value ever WRITTEN while the forecast is holding this battery back,
+# The lowest value ever WRITTEN while the advice is holding this battery back,
 # in the target register's own units - the same convention as the normal above.
 #
 # A recommendation of 0 is legitimate: solar below the export threshold with the
-# battery already at the reserved ceiling - or simply parked at its destination
-# on a day that reserves nothing - means "do not add any more". Written as
+# battery parked at its destination means "do not add any more". Written as
 # a hard 0 the battery stops charging entirely, so it keeps serving the house
 # instead and the SOC sags - until the latch releases and the inverter recharges
 # at full rate, which is a sawtooth rather than a hold. A couple of amps is
@@ -73,7 +71,7 @@ DEFAULT_CHARGE_LIMIT_NORMAL = 0
 #
 # 0 (the default) is exactly the behaviour that existed before this knob: the
 # recommendation is applied as-is. It is a device-protection floor and not
-# forecast policy - the published advice sensors stay unclamped.
+# policy - the published advice sensors stay unclamped.
 CONF_CHARGE_LIMIT_MINIMUM = "inverter_charge_limit_minimum"
 DEFAULT_CHARGE_LIMIT_MINIMUM = 0
 
@@ -120,42 +118,29 @@ DEFAULT_CHARGE_CONTROL_DEADBAND_W = 100  # W
 # control a sixth of the day.
 CONF_SOC_LIMIT_ENTITY_IDS = "inverter_soc_limit_entity_ids"
 
-# Where the "normal" ceiling comes from while the forecast is not holding the
-# battery back. An entity rather than a stored number, so whatever already owns
-# the slots - a seasonal automation, a cheap-tariff schedule, the user's own
-# input_number - keeps owning them: we only ever push it DOWN (see the min() in
-# control/inverter.py), and a change to this entity propagates on the next
-# cycle. Unconfigured, or configured and unreadable, is not a guess: the
+# Where the slots' ceiling comes from - Load Insights' Max SOC on a site that runs
+# it (owner, 2026-12-11), else any entity the owner keeps. It is also the
+# battery's destination for the charge advice. A change to this entity propagates
+# on the next cycle. Unconfigured, or configured and unreadable, is not a guess: the
 # constant below stands in for the first, and the second defers all writes.
 CONF_SOC_LIMIT_NORMAL_ENTITY_ID = "inverter_soc_limit_normal_entity_id"
 DEFAULT_SOC_LIMIT_NORMAL = 100.0  # % - where an unmanaged battery ceiling sits
 
 # What a WRITE to the inverter's SOC entities MEANS - and only a write. This
 # flag never decides where the pack should go: the destination is always read
-# from CONF_BATTERY_CHARGE_TARGET_ENTITY_ID when that is set, else from
-# CONF_SOC_LIMIT_NORMAL_ENTITY_ID, whatever the hardware calls the register
-# (see engine/readers.py). A floor register whose value is
-# NOT the owner's charge target simply leaves the source unset and anchors at
-# 100 % - that knob already existed, and the flag must not duplicate it.
+# from CONF_SOC_LIMIT_NORMAL_ENTITY_ID, whatever the hardware calls the register
+# (see engine/readers.py).
 #
 # The distinction it does carry is what the SOC fan-out may put into the slots.
-# A genuine ceiling register takes "stop charging at N %", so tracking
-# min(source, recommendation) unconditionally is the whole point. A Deye slot
+# A genuine ceiling register takes "stop charging at N %", so tracking the
+# source unconditionally is the whole point. A Deye slot
 # SOC is a DISCHARGE FLOOR plus grid-charge target: the same number tells the
-# inverter "grid-charge to N % and never discharge below it" - so holding the
-# slots at the destination all night blocks self-consumption and imports toward
-# it (observed live 2026-08-25). Under floor semantics the fan-out therefore
-# writes only in each state's safe direction (a reservation may only lower a
-# slot, tracking the source may only raise one back), and refuses to write at
-# all without a configured source that is not itself a managed slot - see
-# ``send_inverter_soc_limit``.
-#
-# The common floor site (a Deye whose one slot value is both the overnight
-# floor and the owner's charge target) points the ceiling SOURCE at the slot:
-# the reserve is carved below that number, the pack parks there on ordinary
-# days, and the band above it stays the export-holding buffer that
-# ``recommended_charge_limit``'s engaged feedback fills only while export sits
-# over the setpoint.
+# inverter "grid-charge to N % and never discharge below it". Under floor
+# semantics the fan-out therefore never raises a hand-set slot that sits below
+# the source, and refuses to write at all without a configured source that is
+# not itself a managed slot - see ``send_inverter_soc_limit``. Load Insights'
+# Max SOC glides down through the night, so the slots it writes follow it down
+# and the house runs on the battery.
 CONF_SOC_LIMIT_SEMANTICS = "inverter_soc_limit_semantics"
 SOC_LIMIT_SEMANTICS_CEILING = "ceiling"   # writes mean "stop charging at"
 SOC_LIMIT_SEMANTICS_FLOOR = "floor"       # writes mean "grid-defend this level"
@@ -168,9 +153,9 @@ DEFAULT_SOC_LIMIT_SEMANTICS = SOC_LIMIT_SEMANTICS_CEILING
 # already within a point of the desired ceiling is not worth a Modbus write.
 
 SOC_LIMIT_DEADBAND = 1.0
-# Following the normal source itself (a forecast SOC target moves a point or two
+# Following the normal source itself (Load Insights' Max SOC moves a point or two
 # an hour): the slots are rewritten only once it is this far from what they hold.
-# A lift, a restore and the forecast's own limiting keep the 1-point deadband.
+# A lift and a restore keep the 1-point deadband.
 SOC_SOURCE_DEADBAND = 3.0
 
 # Grid charging permit (the owner, 2026-12-07): the entities that let the grid

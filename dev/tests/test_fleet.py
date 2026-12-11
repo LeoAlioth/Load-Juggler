@@ -15,12 +15,10 @@ from custom_components.dynamic_ocpp_evse.calculations import PhaseValues
 from custom_components.dynamic_ocpp_evse.engine.fleet import (
     FleetMember,
     battery_power_total,
-    capacity_total,
     charge_power_total,
     charging_power_total,
     discharge_power_total,
     inverter_limits,
-    forecast_device_ids,
     member_input,
     member_solar,
     member_solar_production,
@@ -473,15 +471,6 @@ def test_an_off_grid_output_nothing_splits_is_not_published():
     assert solar_is_assumed([read, pv_only]) is False
 
 
-def test_forecast_device_ids_merge_and_dedupe():
-    """Each PV array belongs to an inverter, but clipping is site-wide - the
-    fleet's devices merge into one list, with shared devices counted once."""
-    a = _member("a", forecast_device_ids=("east", "west"))
-    b = _member("b", forecast_device_ids=("west", "north"))
-    assert forecast_device_ids([a, b]) == ["east", "west", "north"]
-    assert forecast_device_ids([_member("c")]) == []
-
-
 def test_charging_power_total_for_fallback():
     members = [_battery("a", power=-2000), _battery("b", power=300)]
     assert charging_power_total(members) == 2000
@@ -579,10 +568,6 @@ def test_single_member_limits_passthrough():
     m = _member(max_power=12000.0, max_power_per_phase=4000.0,
                 supports_asymmetric=True)
     assert inverter_limits([m]) == (12000.0, 4000.0, True)
-
-
-def test_capacity_total():
-    assert capacity_total([_battery("a", capacity=10), _battery("b", capacity=5)]) == 15
 
 
 # ---------------------------------------------------------------------------

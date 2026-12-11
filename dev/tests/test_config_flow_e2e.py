@@ -46,12 +46,9 @@ from custom_components.dynamic_ocpp_evse.const import (
     CONF_GRID_EXPORT_LIMIT,
     CONF_SOLAR_FORECAST_DEVICE_IDS,
     CONF_BATTERY_CAPACITY_KWH,
-    CONF_BASE_CONSUMPTION,
-    CONF_FORECAST_CLIP_EARLY_ENABLED,
     CONF_FORECAST_EXCESS_ENABLED,
     CONF_FORECAST_EXCESS_SOC,
     CONF_FORECAST_EXCESS_SOC_SOURCE,
-    CONF_FORECAST_SOC_FLOOR,
     CONF_PACE_OVER_HORIZON,
     CONF_CATCH_UP_ENABLED,
     CONF_PACING_ENERGY_ENTITY_ID,
@@ -224,37 +221,6 @@ async def test_hub_creation_full_flow(hass: HomeAssistant):
     assert stored[CONF_FORECAST_EXCESS_SOC] == 65
 
 
-def _make_forecast_device(hass, slug, watts=True, name=None):
-    """Register a forecast-style device with one sensor, Open-Meteo shape.
-
-    Returns the device id. The sensor carries a ``watts`` mapping when
-    ``watts`` is True, mimicking the per-array device the Open-Meteo Solar
-    Forecast integration creates; otherwise a plain sensor (wrong device).
-    """
-    from homeassistant.helpers import device_registry as dr, entity_registry as er
-
-    source_entry = MockConfigEntry(domain="open_meteo_solar_forecast", title=slug)
-    source_entry.add_to_hass(hass)
-    device = dr.async_get(hass).async_get_or_create(
-        config_entry_id=source_entry.entry_id,
-        identifiers={("open_meteo_solar_forecast", slug)},
-        name=name or slug,
-    )
-    reg_entry = er.async_get(hass).async_get_or_create(
-        "sensor",
-        "open_meteo_solar_forecast",
-        f"{slug}_energy_production_today",
-        device_id=device.id,
-        config_entry=source_entry,
-        suggested_object_id=f"{slug}_energy_production_today",
-    )
-    attributes = {"unit_of_measurement": "kWh"}
-    if watts:
-        attributes["watts"] = {"2026-08-14T10:00:00+00:00": 4000.0}
-    hass.states.async_set(reg_entry.entity_id, "12.5", attributes)
-    return device.id
-
-
 def _bare_hub(hass, name="Forecast Hub", slug="forecast_hub", **options):
     """A hub with no hardware of its own - the post-slimming shape."""
     hub = MockConfigEntry(
@@ -273,77 +239,9 @@ def _bare_hub(hass, name="Forecast Hub", slug="forecast_hub", **options):
     return hub
 
 
-async def test_inverter_forecast_devices_validated(hass: HomeAssistant):
-    """The PV array belongs to the inverter, so its forecast devices are
-    selected there: a device without any ``watts`` sensor is rejected and
-    named, a valid multi-device selection is stored on the inverter entry."""
-
-    _bare_hub(hass)
-    east = _make_forecast_device(hass, "array_east")
-    west = _make_forecast_device(hass, "array_west")
-    wrong = _make_forecast_device(
-        hass, "not_a_forecast", watts=False, name="Weather Station"
-    )
-
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": "user"}
-    )
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], user_input={"setup_type": "inverter"}
-    )
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"],
-        user_input={CONF_INVERTER_FEATURES: ["solar", "battery", "battery_control"]},
-    )
-    assert result["step_id"] == "inverter_config"
-
-    # A device without any watts-bearing sensor is rejected, named in the error
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"],
-        user_input={
-            CONF_NAME: "Roof Array",
-            CONF_ENTITY_ID: "lj_roof",
-            CONF_SOLAR_FORECAST_DEVICE_IDS: [wrong],
-        },
-    )
-    assert result["type"] == FlowResultType.FORM
-    assert result["errors"] == {"solar": "forecast_device_no_watts"}  # keyed by its section
-    assert result["description_placeholders"] == {"entity": "Weather Station"}
-
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"],
-        user_input={
-            CONF_NAME: "Roof Array",
-            CONF_ENTITY_ID: "lj_roof",
-            CONF_SOLAR_FORECAST_DEVICE_IDS: [east, west],
-        },
-    )
-    assert result["step_id"] == "inverter_battery"
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], user_input={}
-    )
-    # Write-control is the optional last page - submitting it empty keeps the
-    # inverter advisory.
-    assert result["step_id"] == "inverter_control"
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], user_input={}
-    )
-    assert result["type"] == FlowResultType.CREATE_ENTRY
-    await hass.async_block_till_done()
-
-    from custom_components.dynamic_ocpp_evse.const import ENTRY_TYPE_INVERTER
-
-    inverter = next(
-        e
-        for e in hass.config_entries.async_entries(DOMAIN)
-        if e.data.get(ENTRY_TYPE) == ENTRY_TYPE_INVERTER
-    )
-    stored = {**inverter.data, **inverter.options}
-    assert stored[CONF_SOLAR_FORECAST_DEVICE_IDS] == [east, west]
-
-
-async def test_inverter_empty_forecast_selection_accepted(hass: HomeAssistant):
-    """Leaving the forecast selector empty is valid - the feature is simply off."""
+async def test_an_inverter_is_created_without_any_forecast(hass: HomeAssistant):
+    """The inverter pages ask for no forecast: the PV clipping forecast is gone
+    (2.1.8) and the ceiling comes from Load Insights' Max SOC."""
 
     _bare_hub(hass, name="Plain Hub", slug="plain_hub")
 
@@ -357,7 +255,6 @@ async def test_inverter_empty_forecast_selection_accepted(hass: HomeAssistant):
         result["flow_id"],
         user_input={CONF_INVERTER_FEATURES: ["solar", "battery", "battery_control"]},
     )
-    # The multi-device selector omits its key entirely when left empty
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
         user_input={CONF_NAME: "Plain Inverter", CONF_ENTITY_ID: "lj_plain_inv"},
@@ -383,7 +280,7 @@ async def test_inverter_empty_forecast_selection_accepted(hass: HomeAssistant):
         if e.data.get(ENTRY_TYPE) == ENTRY_TYPE_INVERTER
     )
     stored = {**inverter.data, **inverter.options}
-    assert stored.get(CONF_SOLAR_FORECAST_DEVICE_IDS) == []
+    assert CONF_SOLAR_FORECAST_DEVICE_IDS not in stored
 
 
 async def test_hub_creation_single_phase(hass: HomeAssistant):
@@ -707,7 +604,6 @@ async def test_options_flow_hub_saves_changes(
     assert _schema_has(result["data_schema"], CONF_PACING_HORIZON_ENTITY_ID)
     for key in (
         CONF_FORECAST_EXCESS_ENABLED,
-        CONF_FORECAST_CLIP_EARLY_ENABLED,
         CONF_FORECAST_EXCESS_SOC_SOURCE,
         CONF_FORECAST_EXCESS_SOC,
         "outage_entity_id",
@@ -733,19 +629,15 @@ async def test_options_flow_hub_saves_changes(
             "full_charge_hold_minutes": 90,
             "full_charge_finish_power": 150,
             CONF_BATTERY_SOC_HYSTERESIS: 5,
-            CONF_BASE_CONSUMPTION: 400,
-            CONF_FORECAST_SOC_FLOOR: 35,
             CONF_PACING_ENERGY_ENTITY_ID: "sensor.energy_to_use",
             CONF_PACING_HORIZON_ENTITY_ID: "sensor.horizon_end",
             CONF_FORECAST_EXCESS_ENABLED: True,
-            CONF_FORECAST_CLIP_EARLY_ENABLED: True,
             CONF_FORECAST_EXCESS_SOC_SOURCE: "minimum",
             CONF_FORECAST_EXCESS_SOC: 70,
         },
     )
     assert result["type"] == FlowResultType.CREATE_ENTRY
     assert mock_hub_entry.options.get(CONF_FORECAST_EXCESS_ENABLED) is True
-    assert mock_hub_entry.options.get(CONF_FORECAST_CLIP_EARLY_ENABLED) is True  # additive key, no migration
     assert mock_hub_entry.options.get(CONF_FORECAST_EXCESS_SOC_SOURCE) == "minimum"
     assert mock_hub_entry.options.get(CONF_FORECAST_EXCESS_SOC) == 70
     assert mock_hub_entry.options.get(CONF_PACING_ENERGY_ENTITY_ID) == "sensor.energy_to_use"
@@ -800,8 +692,6 @@ async def test_options_flow_hub_saves_changes(
     assert mock_hub_entry.options.get(CONF_MAIN_BREAKER_RATING) == 25
     assert mock_hub_entry.options.get(CONF_GRID_EXPORT_LIMIT) == 13500
     assert mock_hub_entry.options.get(CONF_BATTERY_SOC_HYSTERESIS) == 5
-    assert mock_hub_entry.options.get(CONF_BASE_CONSUMPTION) == 400
-    assert mock_hub_entry.options.get(CONF_FORECAST_SOC_FLOOR) == 35
 
 
 def _suggested_value(data_schema, key):
@@ -1426,8 +1316,8 @@ async def test_overview_page_reports_live_values(
     assert "drawing 4.3 A" in text
     assert "Charging" in text
     assert "Excess trigger: on" in text
-    # No forecast configured: the forecast section is absent, not dashes.
-    assert "PV forecast" not in text
+    # No charge advice published: its section is absent, not dashes.
+    assert "Battery charge advice" not in text
     # Priorities are integers, the meter line says which way it flows, and the
     # reconstructed export is named for what it is.
     assert "priority 1 " in text and "priority 1.0" not in text
@@ -1438,15 +1328,13 @@ async def test_overview_page_reports_live_values(
     assert "Exported now" not in text
 
 
-async def test_overview_page_shows_the_forecast_when_it_is_on(
+async def test_overview_page_shows_the_charge_advice_when_it_is_on(
     hass: HomeAssistant,
     mock_hub_entry: MockConfigEntry,
     mock_setup,
 ):
-    """Every published forecast figure reaches the hub Overview: the next
-    window's clippable / storable / deficit energy, the advised ceiling, the
-    fleet charge limit with its gate, the clipped-energy observer and the
-    accuracy/peakiness observers."""
+    """The fleet charge limit and whether it holds at the destination reach the
+    hub Overview."""
     from datetime import datetime, timezone
     from custom_components.dynamic_ocpp_evse.config_flow import _overview_text
 
@@ -1460,34 +1348,14 @@ async def test_overview_page_shows_the_forecast_when_it_is_on(
             "grid_power": -8300,
             "solar_power": 12000,
             "total_export_power": 8300,
-            "forecast_window_tomorrow": False,
-            "forecast_clipped_kwh": 3.25,
-            "forecast_absorbable_kwh": 2.5,
-            "forecast_room_needed_kwh": 2.5,
-            "forecast_headroom_deficit_kwh": 0.75,
-            "forecast_battery_max_soc": 84,
             "forecast_charge_limit_w": 1250,
-            "forecast_clipped_actual_kwh": 0.12,
-            "forecast_clipped_actual_yesterday_kwh": 1.4,
-            "forecast_accuracy_pct": 96.4,
-            "forecast_peakiness_pct": 101.2,
             "inverters": {"inv": {"forecast_charge_limiting": True}},
         }
     }
     text = _overview_text(hass, mock_hub_entry.entry_id)
-    assert "PV forecast - next clipping window (today)" in text
-    assert "Clippable: 3.25 kWh" in text
-    # The room the reserve was SIZED on, not the raw rate integral: on a pack
-    # smaller than the day's surplus the integral is clamped away before
-    # anything decides with it, and reading it as storage was false (kozolec
-    # showed "battery can store 18.16 kWh" on a 9.5 kWh pack, 2026-09-07).
-    assert "battery room needed: 2.50 kWh" in text
-    assert "battery can store" not in text
-    assert "nowhere to go: 0.75 kWh" in text
-    assert "Advised battery ceiling: 84 %" in text
-    assert "Fleet charge limit: 1250 W (holding)" in text
-    assert "Clipped so far today: 0.12 kWh · yesterday: 1.40 kWh" in text
-    assert "Forecast accuracy: 96 % · peakiness: 101 %" in text
+    assert "Battery charge advice" in text
+    assert "Fleet charge limit: 1250 W (holding at the destination)" in text
+    assert "PV forecast" not in text
 
 
 async def test_overview_page_for_a_load_entry(
@@ -1620,7 +1488,7 @@ async def test_migration_seeds_grid_export_limit_in_one_pass(hass: HomeAssistant
 
     assert await async_migrate_entry(hass, entry)
 
-    assert entry.minor_version == 11
+    assert entry.minor_version == 12
     assert entry.options[CONF_GRID_EXPORT_LIMIT] == 13000 + DEFAULT_EXCESS_TRIGGER_MARGIN
     assert entry.options[CONF_EXCESS_TRIGGER_MARGIN] == DEFAULT_EXCESS_TRIGGER_MARGIN
     # ...and the legacy key it was derived FROM is pruned in the same pass.
@@ -1653,7 +1521,7 @@ async def test_migration_leaves_offgrid_hub_unlimited(hass: HomeAssistant):
 
     assert await async_migrate_entry(hass, entry)
 
-    assert entry.minor_version == 11
+    assert entry.minor_version == 12
     assert not entry.options.get(CONF_GRID_EXPORT_LIMIT)
 
 
@@ -1691,7 +1559,7 @@ async def test_migration_renames_stored_charger_strings(hass: HomeAssistant):
 
     assert await async_migrate_entry(hass, entry)
 
-    assert entry.minor_version == 11
+    assert entry.minor_version == 12
     assert entry.data[ENTRY_TYPE] == ENTRY_TYPE_LOAD == "load"
     # Both stores are renamed, and the legacy spelling is gone from each.
     assert entry.data[CONF_LOAD_PRIORITY] == 2
@@ -1725,7 +1593,7 @@ async def test_migration_of_stored_charger_strings_is_idempotent(
     assert await async_migrate_entry(hass, entry)
     assert dict(entry.data) == migrated_data
     assert dict(entry.options) == migrated_options
-    assert entry.minor_version == 11
+    assert entry.minor_version == 12
 
 
 async def test_migration_leaves_non_load_entries_alone(hass: HomeAssistant):
@@ -1749,7 +1617,7 @@ async def test_migration_leaves_non_load_entries_alone(hass: HomeAssistant):
 
     assert await async_migrate_entry(hass, entry)
 
-    assert entry.minor_version == 11
+    assert entry.minor_version == 12
     assert dict(entry.data) == data_before
     assert dict(entry.options) == options_before
 
@@ -1784,9 +1652,10 @@ async def test_migration_clears_stored_zero_export_limit(hass: HomeAssistant):
     assert await async_migrate_entry(hass, entry)
     assert await async_migrate_entry(hass, kept)
 
-    assert entry.minor_version == 11
+    assert entry.minor_version == 12
     assert entry.data[CONF_GRID_EXPORT_LIMIT] is None
-    assert entry.options["grid_export_limit_per_phase"] is None
+    # The per-phase limit was cleared by step 11 and is gone since step 12.
+    assert "grid_export_limit_per_phase" not in entry.options
     assert entry.options[CONF_PHASE_A_CURRENT_ENTITY_ID] == "sensor.grid_a"
     assert kept.options[CONF_GRID_EXPORT_LIMIT] == 5000
 
@@ -1838,7 +1707,7 @@ async def test_migrated_load_entry_sets_up(hass: HomeAssistant, mock_hub_entry):
     await hass.async_block_till_done()
 
     assert entry.state is ConfigEntryState.LOADED
-    assert entry.minor_version == 11
+    assert entry.minor_version == 12
     assert entry.data[ENTRY_TYPE] == ENTRY_TYPE_LOAD
     assert entry.entry_id in hass.data[DOMAIN]["loads"]
     assert entry.entry_id in hass.data[DOMAIN]["load_allocations"]
@@ -2433,7 +2302,7 @@ async def test_migration_infers_features_and_drops_the_phantom_battery(
     for entry in (hub, pv_only, hybrid):
         entry.add_to_hass(hass)
         assert await async_migrate_entry(hass, entry)
-        assert entry.minor_version == 11
+        assert entry.minor_version == 12
 
     assert CONF_INVERTER_FEATURES not in hub.options
     assert pv_only.options[CONF_INVERTER_FEATURES] == ["solar"]
@@ -2648,17 +2517,17 @@ async def test_the_overview_survives_hub_data_without_the_pools(
     assert "offered:" not in text
 
 
-async def test_the_inverter_overview_separates_battery_from_forecast(
+async def test_the_inverter_overview_separates_battery_from_advice(
     hass: HomeAssistant,
     mock_hub_entry: MockConfigEntry,
     mock_inverter_entry: MockConfigEntry,
     mock_setup,
 ):
-    """The battery section and the array's forecast section are independent.
+    """The battery section stands with or without the charge advice.
 
-    Regression: the forecast block's ``else`` bound to the wrong ``if``, so a
-    battery inverter with no forecast data yet printed "No battery configured"
-    directly under its own SOC and power lines (live 2026-09-07).
+    Regression: a block's ``else`` bound to the wrong ``if``, so a battery
+    inverter with no forecast data yet printed "No battery configured" directly
+    under its own SOC and power lines (live 2026-09-07).
     """
     from datetime import datetime, timezone
     from custom_components.dynamic_ocpp_evse.config_flow import _overview_text
@@ -2684,17 +2553,18 @@ async def test_the_inverter_overview_separates_battery_from_forecast(
         }
         return _overview_text(hass, inverter.entry_id)
 
-    # A battery, no forecast observation yet: the battery section stands and
-    # the contradiction is gone.
+    # A battery, no charge advice: the battery section stands alone.
     text = render({"battery_soc": 68, "battery_power": -3372})
     assert "SOC: 68 %" in text
     assert "No battery configured" not in text
-    assert "This array's forecast" not in text
+    assert "Charge advice" not in text
 
-    # A battery AND an observation: both sections, still no contradiction.
-    text = render({"battery_soc": 68, "forecast_accuracy_pct": 96.4, "forecast_gain": 0.81})
+    # A battery AND advice: both sections, still no contradiction.
+    text = render({
+        "battery_soc": 68, "forecast_charge_limit_w": 1250, "forecast_charge_limiting": True,
+    })
     assert "SOC: 68 %" in text
-    assert "Accuracy today: 96 %" in text
+    assert "Recommended charge rate limit: 1250 W (holding)" in text
     assert "No battery configured" not in text
 
 
@@ -2732,10 +2602,10 @@ async def test_diagnostics_dump_covers_the_whole_site_and_serialises(
         }
     }
     # A runtime bucket carrying something HA-shaped, which must not break the
-    # dump: the gain series beside a live object.
+    # dump: a nested series beside a live object.
     hub_rt = hass.data[DOMAIN]["hubs"][mock_hub_entry.entry_id]
     hub_rt["_excess_on"] = True
-    hub_rt["_forecast_gain_observer"] = {
+    hub_rt["_series_example"] = {
         "inv": {"series": [{"t": "2026-09-04T12:00:00+02:00", "f": 1000.0, "a": 900.0}]}
     }
     hub_rt["coordinator"] = object()   # a known live object: skipped outright
@@ -2767,7 +2637,7 @@ async def test_diagnostics_dump_covers_the_whole_site_and_serialises(
     # Live result and carried state came along; the live object did not.
     assert diag["live"]["hub_data"]["grid_power"] == -8319
     assert diag["runtime"]["hub"]["_excess_on"] is True
-    assert diag["runtime"]["hub"]["_forecast_gain_observer"]["inv"]["series"][0]["f"] == 1000.0
+    assert diag["runtime"]["hub"]["_series_example"]["inv"]["series"][0]["f"] == 1000.0
     # A known live object is dropped by name; anything unexpected is kept as a
     # marker, so a dump still shows that something was there.
     assert "coordinator" not in diag["runtime"]["hub"]
@@ -2923,7 +2793,7 @@ async def test_migration_turns_series_into_the_grid_tick(hass: HomeAssistant):
 
     assert await async_migrate_entry(hass, hybrid)
 
-    assert hybrid.minor_version == 11
+    assert hybrid.minor_version == 12
     assert hybrid.options[CONF_INVERTER_INPUT_IS_GRID] is True
     assert "wiring_topology" not in hybrid.options
     assert "wiring_topology" not in hybrid.data
@@ -2942,7 +2812,7 @@ async def test_migration_gives_parallel_no_input(hass: HomeAssistant, topology):
 
     assert await async_migrate_entry(hass, pv)
 
-    assert pv.minor_version == 11
+    assert pv.minor_version == 12
     assert "wiring_topology" not in pv.options
     assert not pv.options.get(CONF_INVERTER_INPUT_IS_GRID)
     assert CONF_INVERTER_INPUT_PHASE_A_ENTITY_ID not in pv.options
@@ -2968,7 +2838,7 @@ async def test_migration_gives_the_tick_to_the_lowest_series_entry(
     assert not entries["inv_b"].options.get(CONF_INVERTER_INPUT_IS_GRID)
     for entry in entries.values():
         assert "wiring_topology" not in entry.options
-        assert entry.minor_version == 11
+        assert entry.minor_version == 12
 
     before = {k: dict(e.options) for k, e in entries.items()}
     for entry in entries.values():
@@ -3016,9 +2886,56 @@ async def test_migration_leaves_a_hubs_legacy_topology_for_the_import(
 
     assert await async_migrate_entry(hass, hub)
 
-    assert hub.minor_version == 11
+    assert hub.minor_version == 12
     assert hub.options["wiring_topology"] == "series"
     assert CONF_INVERTER_INPUT_IS_GRID not in hub.options
+
+
+async def test_migration_12_drops_the_pv_clipping_forecast_settings(
+    hass: HomeAssistant,
+):
+    """2.1.8 removed the PV clipping forecast: its stored settings leave every
+    entry, data and options alike, and nothing else moves. Idempotent."""
+    from custom_components.dynamic_ocpp_evse import async_migrate_entry
+
+    legacy_hub = {
+        "base_consumption": 400,
+        "base_consumption_entity_id": "sensor.house_forecast",
+        "forecast_soc_floor": 35,
+        "forecast_clip_early_enabled": True,
+        "grid_export_limit_per_phase": 4000,
+    }
+    hub = MockConfigEntry(
+        domain=DOMAIN, version=2, minor_version=11, title="Hub",
+        data={CONF_NAME: "Hub", CONF_ENTITY_ID: "hub", ENTRY_TYPE: ENTRY_TYPE_HUB,
+              "base_consumption": 250},
+        options={CONF_GRID_EXPORT_LIMIT: 8800, **legacy_hub},
+    )
+    inverter = MockConfigEntry(
+        domain=DOMAIN, version=2, minor_version=11, title="Deye",
+        data={CONF_NAME: "Deye", CONF_ENTITY_ID: "lj_deye",
+              ENTRY_TYPE: ENTRY_TYPE_INVERTER, CONF_HUB_ENTRY_ID: hub.entry_id},
+        options={
+            CONF_SOLAR_FORECAST_DEVICE_IDS: ["dev_east"],
+            "battery_charge_target_entity_id": "input_number.target",
+            CONF_BATTERY_CAPACITY_KWH: 20,
+            CONF_BATTERY_SOC_ENTITY_ID: "sensor.deye_soc",
+        },
+    )
+    for entry in (hub, inverter):
+        entry.add_to_hass(hass)
+        for _ in range(2):
+            assert await async_migrate_entry(hass, entry)
+            assert entry.minor_version == 12
+
+    for key in legacy_hub:
+        assert key not in hub.options and key not in hub.data
+    assert hub.options[CONF_GRID_EXPORT_LIMIT] == 8800
+    assert CONF_SOLAR_FORECAST_DEVICE_IDS not in inverter.options
+    assert "battery_charge_target_entity_id" not in inverter.options
+    # Battery capacity still weights the fleet SOC: kept.
+    assert inverter.options[CONF_BATTERY_CAPACITY_KWH] == 20
+    assert inverter.options[CONF_BATTERY_SOC_ENTITY_ID] == "sensor.deye_soc"
 
 
 # ── Inverter options: the input page ───────────────────────────────────

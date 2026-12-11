@@ -1,7 +1,8 @@
 """Inverter battery write-control - charge rate, and the SOC ceiling.
 
-The clipping forecast says how fast this battery may fill so the midday peak
-still has somewhere to go. This module turns that number into a write to the
+The charge advice says how fast this battery may fill: full rate below its
+destination (the Normal SOC ceiling source), and above it only the surplus that
+could not be exported. This module turns that number into a write to the
 inverter's own charge-limit register (Deye: maximum battery charge current).
 
 Four rules shape it, and all four exist because the target is a Modbus
@@ -10,7 +11,7 @@ register rather than a software knob:
 1. **Opt-in.** Nothing is written until the user turns the inverter's Battery
    Charge Control switch on. A mis-picked entity should be harmless.
 2. **Paced DIRECTIONALLY** (:func:`down_window_value`). The advice is now
-   memoryless direct feedback (see ``calculations.forecast``), so it moves with
+   memoryless direct feedback (see ``calculations.charge_advice``), so it moves with
    the plant every cycle and the pacing is where the volatility is absorbed -
    asymmetrically, because the two directions cost different things:
 
@@ -43,10 +44,10 @@ register rather than a software knob:
    the limit is the protection direction and lands in one write. Raising it is
    a permission to refill, and the written value may climb by at most one
    Excess trigger margin's worth of watts per write - because a battery handed
-   its full rate in a single step drinks the whole clipping reserve out of
-   exportable power in minutes, which is the reserve's own purpose reversed.
-4. **Restored, once it gets there.** When the advice releases - evening, no
-   clipping expected - the normal value is the ramp's destination rather than
+   its full rate in a single step drinks the surplus out of exportable power in
+   minutes, a step the meter then has to undo.
+4. **Restored, once it gets there.** When the advice releases - the battery a
+   band below its destination - the normal value is the ramp's destination rather than
    its first step: each write climbs by the slew step, and only when the ramp
    lands does the applied-state marker clear, so a released limit stops being
    written for the rest of the night. That unwind keeps the interval as a plain
@@ -77,7 +78,7 @@ limit is engaged, the register value is *the rate the battery is permitted to
 take*, so it is republished in watts as ``INVERTER_RT_ENFORCED_CHARGE_W`` for
 the calculation engine - which narrows the Excess verdict's battery charge
 allowance to it instead of the configured nameplate rate (see
-``engine/fleet.charge_power_total``). A clipping window is exactly when the site
+``engine/fleet.charge_power_total``). A held battery is exactly when the site
 has surplus it cannot place, so the verdict must not go on counting a charge
 rate this module is actively forbidding. None means nothing is being held back.
 
@@ -100,29 +101,17 @@ hardware:
 * **It fans out.** On a Deye the ceiling is not one register but one per
   time-of-use slot, so the target is a *list* of entities and the deadband is
   applied per entity: each slot is read back and skipped on its own.
-* **It never restores anything.** The value written is always
-  ``min(normal, recommendation)``, where ``normal`` is a live entity the user's
-  own automations keep owning. There is no applied-state marker and no release
-  write: as the advice self-heals to 100 % through the afternoon the min() hands
-  the slots straight back, and while no advice exists the control simply tracks
-  the normal entity. That is why the charge-rate control's "restored exactly
-  once" rule has no twin here - there is no state to unwind.
+* **It follows a source.** The value written is ``normal``, a live entity the
+  user's own automations keep owning (Load Insights' Max SOC) - or full while
+  a planned outage or periodic full charge lifts it. There is no release write
+  beyond following the source back.
 
-Under FLOOR semantics (``CONF_SOC_LIMIT_SEMANTICS``) the same memoryless value
-is written, but only in each state's own safe direction: a reservation
-(desired below the normal) may only LOWER a slot - on a floor register that
-write means "the house may drain to here", the just-in-time pre-clip drop -
-and tracking the normal may only RAISE one back toward the source value. The
-two cross-cases are both harm on a floor register (raising defends charge the
-owner never asked defended, and on a Deye grid-charges toward it; lowering an
-owner-raised slot drops protection they set by hand), so they are skipped.
-Because raising stops at the source and lowering at the recommendation, the
-release still needs no memory: the slots we dropped overnight climb back to
-the source in one deadband-gated write when the advice self-heals. Floor
-writes also carry two hard prerequisites - a configured normal source (the
+Under FLOOR semantics (``CONF_SOC_LIMIT_SEMANTICS``) the slots follow the source
+too, except that a slot the owner raised by hand above it (a storm hold at 100)
+is never lowered; a slot still holding what we last wrote is ours and follows
+the source down. Floor writes also carry two hard prerequisites - a configured normal source (the
 100-default written into a floor register would mean "never discharge"), and
-that source must not itself be one of the managed slots (writing the reserve
-into it would drag the destination, and the restore anchor, down with it).
+that source must not itself be one of the managed slots (every write would land in the entity the ceiling is read from).
 """
 
 import logging
@@ -211,7 +200,6 @@ INVERTER_RT_GATE = "charge_control_gate"  # the forecast's ``limiting``, last cy
 # The same, for the SOC ceiling control. Every one of these is a percentage -
 # one unit for the whole set, unlike the charge-rate keys above.
 INVERTER_RT_SOC_NORMAL = "soc_control_normal"  # the live normal ceiling, or 100
-INVERTER_RT_SOC_RECOMMENDED = "soc_control_recommended"  # the forecast's advice
 INVERTER_RT_SOC_DESIRED = "soc_control_desired"  # min() of the two - what we enforce
 INVERTER_RT_SOC_SLOTS = "soc_control_slots"  # {entity_id: read-back or None}
 # Throttle marker for the "cannot read the normal ceiling" warning: a misconfigured
@@ -462,9 +450,8 @@ def slew_limited(desired, baseline, step):
     Asymmetric on purpose, and the asymmetry is the whole feature. Downward is
     the protection direction: engaging a limit is what this control exists for
     and it lands in one write. Upward is a permission to refill, and a
-    permission granted all at once has the battery absorb the clipping reserve
-    from exportable power in a few minutes - the reserve spent on precisely the
-    energy it was being kept for.
+    permission granted all at once has the battery absorb the surplus from
+    exportable power in a few minutes, a step the meter then has to undo.
 
     No baseline (nothing written yet, unreadable register) or no step means
     there is no rate to measure a rise against, so the value stands.
@@ -651,11 +638,10 @@ async def send_inverter_charge_limit(
             )
             return
 
-        # Armed, and the forecast has let go: ramp back to full rate rather than
-        # stepping to it. "Less reserve needed, you may refill" must not mean
-        # "refill at maximum, starting now" - the advice self-heals upward as the
-        # clip burns down, and each self-heal used to hand the battery the whole
-        # normal value for one burst of exportable power.
+        # Armed, and the advice has let go: ramp back to full rate rather than
+        # stepping to it. "You may refill" must not mean "refill at maximum,
+        # starting now" - that would hand the battery the whole normal value
+        # for one burst of exportable power.
         # Against the QUANTISED normal, not the raw one. quantise rounds down,
         # so a normal value off the register's grid (84.5 on a whole-amp
         # register) is unreachable - and "landed" is what ends the ramp, so
@@ -712,8 +698,7 @@ async def send_inverter_charge_limit(
         resolve_minimum_value(entry, normal),
     )
     # The ramp applies here too, and for the same reason: an engaged limit that
-    # self-heals upward (98 → 99 → 100 % of the ceiling, as the clip burns down)
-    # is the same "you may refill" in smaller words. Rounded AFTER the slew, so a
+    # climbs is the same "you may refill" in smaller words. Rounded AFTER the slew, so a
     # rise of exactly one margin - the masked-site self-creep - is not shaved by
     # a hundredth and passes through untouched.
     target = round(quantise(slew_limited(desired, baseline, step), reg_step), 1)
@@ -849,29 +834,27 @@ def resolve_normal_soc(hass, entry):
     return units.read_number(hass, normal_entity)
 
 
-async def send_inverter_soc_limit(hass, entry, advice_soc, now_mono, lift=False) -> None:
-    """Drive every configured SOC-ceiling entity toward the desired ceiling.
+async def send_inverter_soc_limit(hass, entry, now_mono, lift=False) -> None:
+    """Drive every configured SOC-ceiling entity toward the normal ceiling - the
+    live value of the *Normal SOC ceiling source* (Load Insights' Max SOC).
 
-    ``advice_soc`` is the forecast's recommended battery max SOC in percent, or
-    None when the forecast has nothing to say - which, unlike the charge-rate
-    control, is not a release event but simply "track the normal".
-
-    ``lift`` (JUG-23, a planned outage is near or running) puts the slots at full
-    instead - the normal or 100, whichever is higher - whatever the advice says;
-    when it ends they return to the normal ceiling by the ordinary rule.
+    ``lift`` (JUG-23 / JUG-52: a planned outage, or a periodic full charge) puts
+    the slots at full instead - the normal or 100, whichever is higher; when it
+    ends they return to the normal ceiling by the ordinary rule.
 
     Read-then-write, with the reads recorded for the SOC-control sensor on every
     call - including the ones the pacing makes return early and the ones taken
     while the switch is off - so that sensor reports what the slots hold without
     ever touching them itself.
     """
+    inverter_rt = (
+        hass.data.get(DOMAIN, {}).get("inverters", {}).setdefault(entry.entry_id, {})
+    )
+    _report_missing_source(hass, entry, inverter_rt, now_mono)
     targets = soc_targets(entry)
     if not targets:
         return
 
-    inverter_rt = (
-        hass.data.get(DOMAIN, {}).get("inverters", {}).setdefault(entry.entry_id, {})
-    )
     enabled = inverter_rt.get(INVERTER_RT_SOC_CONTROL_ENABLED, False)
     normal = resolve_normal_soc(hass, entry)
 
@@ -881,7 +864,6 @@ async def send_inverter_soc_limit(hass, entry, advice_soc, now_mono, lift=False)
     slots = {entity_id: units.read_number(hass, entity_id) for entity_id in targets}
     inverter_rt[INVERTER_RT_SOC_SLOTS] = slots
     inverter_rt[INVERTER_RT_SOC_NORMAL] = normal
-    inverter_rt[INVERTER_RT_SOC_RECOMMENDED] = advice_soc
 
     if not enabled:
         inverter_rt[INVERTER_RT_SOC_STATUS] = CONTROL_STATE_OFF
@@ -922,9 +904,7 @@ async def send_inverter_soc_limit(hass, entry, advice_soc, now_mono, lift=False)
             _warn_floor_misconfig(entry, inverter_rt, now_mono, normal_entity)
             return
 
-    # The lower of the normal and the advice: we only ever hold the battery
-    # below what the slots' owner asked, and the advice climbing back releases.
-    desired = round(float(normal if advice_soc is None else min(normal, advice_soc)), 1)
+    desired = round(float(normal), 1)
     if lift:
         desired = round(float(max(normal, DEFAULT_SOC_LIMIT_NORMAL)), 1)
     restoring = bool(inverter_rt.get(INVERTER_RT_SOC_LIFTED)) and not lift
@@ -975,14 +955,8 @@ async def send_inverter_soc_limit(hass, entry, advice_soc, now_mono, lift=False)
         if abs(current - desired) < (SOC_SOURCE_DEADBAND if following else SOC_LIMIT_DEADBAND):
             continue
         if floor_semantics and not restoring and not ours and (desired < normal) != (current > desired):
-            # A floor register is only ever written in the state's own safe
-            # direction. Limiting (desired below the normal) may only LOWER a
-            # slot - "the house may drain to here", the pre-clip drop - and
-            # tracking the normal may only RAISE one back toward the source.
-            # The cross-cases are both harm on a floor: raising a slot that
-            # already sits below the reserve defends charge the owner never
-            # asked defended (and on a Deye, grid-charges toward it), and
-            # lowering an owner-raised slot (a storm hold at 100) drops
+            # A floor slot that is not ours is only ever RAISED toward the
+            # source: lowering an owner-raised slot (a storm hold at 100) drops
             # protection they set by hand. A ceiling register keeps the
             # unconditional tracking - "stop charging at" is safe to write in
             # either direction, and clamping an above-normal slot down IS the
@@ -1005,12 +979,11 @@ async def send_inverter_soc_limit(hass, entry, advice_soc, now_mono, lift=False)
     # would let the slots drift apart in time and turn one paced control into N.
     inverter_rt[INVERTER_RT_SOC_LAST_WRITE] = now_mono
     _LOGGER.info(
-        "%s: holding battery SOC ceiling at %.1f%% (normal %.1f%%, forecast %s) "
+        "%s: holding battery SOC ceiling at %.1f%% (normal %.1f%%) "
         "- wrote %d of %d slot(s): %s",
         entry.title,
         desired,
         normal,
-        f"{advice_soc:.1f}%" if advice_soc is not None else "none",
         len(due),
         len(targets),
         ", ".join(due),
@@ -1057,6 +1030,34 @@ def _warn_floor_misconfig(entry, inverter_rt, now_mono, normal_entity) -> None:
             "holding the everyday value) instead.",
             entry.title,
             normal_entity,
+        )
+
+
+# How long the Normal SOC ceiling source may be missing from Home Assistant (no
+# entity at all, not merely unavailable) before a repair says so: long enough for
+# Load Insights to finish loading after a restart.
+SOC_SOURCE_MISSING_S = 600.0
+
+
+def _report_missing_source(hass, entry, inverter_rt, now_mono) -> None:
+    """A repair while the configured *Normal SOC ceiling source* does not exist -
+    typically still pointing at the removed Recommended Battery Max SOC, or at
+    Load Insights' old SOC target before its Max SOC replaced it (2.1.8). Without
+    it the slots keep whatever they hold and the charge advice heads for 100 %."""
+    from homeassistant.helpers import issue_registry as ir
+
+    issue_id = f"soc_source_missing_{entry.entry_id}"
+    source = get_entry_value(entry, CONF_SOC_LIMIT_NORMAL_ENTITY_ID, None)
+    if not source or hass.states.get(source) is not None:
+        if inverter_rt.pop("_soc_source_missing_since", None) is not None:
+            ir.async_delete_issue(hass, DOMAIN, issue_id)
+        return
+    since = inverter_rt.setdefault("_soc_source_missing_since", now_mono)
+    if now_mono - since >= SOC_SOURCE_MISSING_S:
+        ir.async_create_issue(
+            hass, DOMAIN, issue_id, is_fixable=False,
+            severity=ir.IssueSeverity.WARNING, translation_key="soc_source_missing",
+            translation_placeholders={"name": entry.title, "entity": source},
         )
 
 

@@ -17,7 +17,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from .conftest import forecast_device, with_inverter
+from .conftest import with_inverter
 
 from custom_components.dynamic_ocpp_evse.const import (
     DOMAIN,
@@ -56,11 +56,8 @@ from custom_components.dynamic_ocpp_evse.const import (
     CONF_TOTAL_ALLOCATED_CURRENT,
     CONF_PHASES,
     CONF_EXCESS_TRIGGER_MARGIN,
-    CONF_SOLAR_FORECAST_DEVICE_IDS,
     CONF_SOLAR_PRODUCTION_ENTITY_ID,
-    CONF_BASE_CONSUMPTION,
     CONF_BATTERY_CAPACITY_KWH,
-    CONF_FORECAST_SOC_FLOOR,
     ENTRY_TYPE_INVERTER,
     CONF_CHARGE_LIMIT_ENTITY_ID,
     CONF_CHARGE_LIMIT_UNIT,
@@ -76,8 +73,6 @@ from custom_components.dynamic_ocpp_evse.const import (
     INVERTER_RT_ENFORCED_CHARGE_W,
     INVERTER_RT_LAST_WRITE,
     CONF_SOC_LIMIT_ENTITY_IDS,
-    CONF_BATTERY_CHARGE_TARGET_ENTITY_ID,
-    CONF_GRID_EXPORT_LIMIT_PER_PHASE,
     CONF_PHASE_B_CURRENT_ENTITY_ID,
     CONF_PHASE_C_CURRENT_ENTITY_ID,
     CONF_SOC_LIMIT_NORMAL_ENTITY_ID,
@@ -3006,569 +3001,17 @@ async def test_compliance_watts_decode(
     )
 
 
-# ── PV clipping forecast: hub_runtime ratchet ─────────────────────────
-
-
-async def test_forecast_max_soc_ratchet(hass):
-    """The published max-SOC recommendation rises immediately when the forecast
-    improves, but falls only past the FORECAST_SOC_HYSTERESIS band, so forecast
-    refreshes don't chatter the advice.
-
-    Fixed clock (freezegun) so the forecast blocks sit inside "the rest of
-    today" regardless of when the test runs. Threshold = 5000 W export limit
-    + 300 W base consumption = 5300 W; capacity 10 kWh, floor 30 %.
-    """
-    from freezegun import freeze_time
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
-        run_hub_calculation,
-    )
-
-    hub = with_inverter(hass, MockConfigEntry(
-        domain=DOMAIN,
-        version=2,
-        minor_version=2,
-        title="Forecast Hub",
-        data={
-            CONF_NAME: "Forecast Hub",
-            CONF_ENTITY_ID: "forecast_hub",
-            ENTRY_TYPE: ENTRY_TYPE_HUB,
-        },
-        options={
-            CONF_PHASE_A_CURRENT_ENTITY_ID: "sensor.fc_phase_a",
-            CONF_MAIN_BREAKER_RATING: 25,
-            CONF_PHASE_VOLTAGE: 230,
-            CONF_BATTERY_SOC_ENTITY_ID: "sensor.fc_battery_soc",
-            CONF_BATTERY_POWER_ENTITY_ID: "sensor.fc_battery_power",
-            CONF_BATTERY_MAX_CHARGE_POWER: 5000,
-            CONF_BATTERY_MAX_DISCHARGE_POWER: 5000,
-            CONF_GRID_EXPORT_LIMIT: 5000,
-            CONF_BASE_CONSUMPTION: 300,
-            CONF_BATTERY_CAPACITY_KWH: 10,
-            CONF_FORECAST_SOC_FLOOR: 30,
-            CONF_SOLAR_FORECAST_DEVICE_IDS: [
-                forecast_device(hass, "sensor.fc_forecast")
-            ],
-        },
-    ))
-    # Minimal runtime structures - the ratchet state must live in this dict
-    # across calls, exactly as it does in production.
-    hass.data[DOMAIN] = {
-        "hubs": {hub.entry_id: {"loads": []}},
-        "loads": {},
-        "load_allocations": {},
-    }
-
-    hass.states.async_set(
-        "sensor.fc_phase_a", "2.0",
-        {"device_class": "current", "unit_of_measurement": "A"},
-    )
-    hass.states.async_set(
-        "sensor.fc_battery_soc", "80",
-        {"device_class": "battery", "unit_of_measurement": "%"},
-    )
-    hass.states.async_set(
-        "sensor.fc_battery_power", "-500",
-        {"device_class": "power", "unit_of_measurement": "W"},
-    )
-
-    def set_forecast(watts_by_hour):
-        hass.states.async_set(
-            "sensor.fc_forecast",
-            "1.0",
-            {
-                "watts": {
-                    f"2026-08-14T{10 + i:02d}:00:00+00:00": w
-                    for i, w in enumerate(watts_by_hour)
-                }
-            },
-        )
-
-    with freeze_time("2026-08-14 08:00:00+00:00"):
-        # 2 h at 10300 W = 5000 W over the threshold → 10 kWh, the whole pack:
-        # raw ceiling 0 %, clamped to the 30 % floor.
-        set_forecast([10300, 10300, 0])
-        result = run_hub_calculation(hass, hub)
-        assert result["forecast_clipped_kwh"] == 10.0
-        assert result["forecast_battery_max_soc"] == 30
-
-        # Forecast improves to 2.5 kWh → ceiling 75 %: rises immediately.
-        set_forecast([7800, 0])
-        result = run_hub_calculation(hass, hub)
-        assert result["forecast_battery_max_soc"] == 75
-
-        # Slightly worse (raw 74 %) - within the 2 % band, holds at 75.
-        set_forecast([7900, 0])
-        result = run_hub_calculation(hass, hub)
-        assert result["forecast_battery_max_soc"] == 75
-
-        # Clearly worse (raw 60 %) - beyond the band, falls.
-        set_forecast([9300, 0])
-        result = run_hub_calculation(hass, hub)
-        assert result["forecast_battery_max_soc"] == 60
-
-
-# ── A forecast that goes missing is held for up to FORECAST_HOLD_S ─────────
+# ── Battery charge advice: the destination is the Normal SOC ceiling source ──
 #
-# Kozolec, 5 Oct 2026: the internet was out 04:00-10:20 and the forecast
-# integration with it. A source that stops delivering keeps contributing the
-# series it last read, for up to 24 h after that read. Rig: the ratchet test's
-# hub (threshold 5300 W, 10 kWh pack, floor 30 %) reading a per-array forecast
-# DEVICE, the path every current install takes - an unavailable entity carries
-# no attributes, so the device must still resolve to it while it is held.
-
-# Two 5000 W-over-threshold hours on each of two days, in the test's local
-# afternoon (US/Pacific): 10 kWh to clip, the whole pack, today and tomorrow.
-_HOLD_DAYS = {
-    "2026-08-14T20:00:00+00:00": 10300,
-    "2026-08-14T21:00:00+00:00": 10300,
-    "2026-08-14T22:00:00+00:00": 0,
-    "2026-08-15T20:00:00+00:00": 10300,
-    "2026-08-15T21:00:00+00:00": 10300,
-    "2026-08-15T22:00:00+00:00": 0,
-}
-_FORECAST_KEYS = (
-    "forecast_window_tomorrow",
-    "forecast_clipped_kwh",
-    "forecast_absorbable_kwh",
-    "forecast_room_needed_kwh",
-    "forecast_battery_max_soc",
-    "forecast_headroom_deficit_kwh",
-    "forecast_charge_limit_w",
-)
+# Where the battery is heading is the per-inverter "normal SOC ceiling source"
+# entity (on real sites Load Insights' Max SOC); a site that configures none
+# heads for 100. Below the destination the battery charges at full rate; at or
+# above it the advice is memoryless direct feedback on the meter and the pack.
 
 
-def _hold_rig(hass, slug):
-    """The ratchet rig on a forecast device. Returns (hub, runtime, entity)."""
-    from custom_components.dynamic_ocpp_evse.const import (
-        CONF_SOLAR_FORECAST_DEVICE_IDS,
-    )
-
-    device_id = _forecast_device(hass, slug, _HOLD_DAYS)
-    entity_id = f"sensor.{slug}_energy_production_today"
-    hub = with_inverter(hass, MockConfigEntry(
-        domain=DOMAIN,
-        version=2,
-        minor_version=2,
-        title=slug,
-        data={CONF_NAME: slug, CONF_ENTITY_ID: slug, ENTRY_TYPE: ENTRY_TYPE_HUB},
-        options={
-            CONF_PHASE_A_CURRENT_ENTITY_ID: f"sensor.{slug}_phase_a",
-            CONF_MAIN_BREAKER_RATING: 25,
-            CONF_PHASE_VOLTAGE: 230,
-            CONF_BATTERY_SOC_ENTITY_ID: f"sensor.{slug}_soc",
-            CONF_BATTERY_POWER_ENTITY_ID: f"sensor.{slug}_battery_power",
-            CONF_BATTERY_MAX_CHARGE_POWER: 5000,
-            CONF_BATTERY_MAX_DISCHARGE_POWER: 5000,
-            CONF_GRID_EXPORT_LIMIT: 5000,
-            CONF_BASE_CONSUMPTION: 300,
-            CONF_BATTERY_CAPACITY_KWH: 10,
-            CONF_FORECAST_SOC_FLOOR: 30,
-            CONF_SOLAR_FORECAST_DEVICE_IDS: [device_id],
-        },
-    ))
-    runtime = {"loads": []}
-    hass.data[DOMAIN] = {
-        "hubs": {hub.entry_id: runtime},
-        "loads": {},
-        "load_allocations": {},
-    }
-    hass.states.async_set(
-        f"sensor.{slug}_phase_a", "2.0",
-        {"device_class": "current", "unit_of_measurement": "A"},
-    )
-    hass.states.async_set(
-        f"sensor.{slug}_soc", "80",
-        {"device_class": "battery", "unit_of_measurement": "%"},
-    )
-    hass.states.async_set(
-        f"sensor.{slug}_battery_power", "-500",
-        {"device_class": "power", "unit_of_measurement": "W"},
-    )
-    return hub, runtime, entity_id
-
-
-def _set_forecast(hass, entity_id, watts):
-    hass.states.async_set(
-        entity_id, "12.5", {"unit_of_measurement": "kWh", "watts": dict(watts)}
-    )
-
-
-def _forecast_figures(result):
-    return {key: result[key] for key in _FORECAST_KEYS}
-
-
-async def test_a_forecast_missing_for_six_hours_is_held(hass, caplog):
-    """Six hours without the forecast - unavailable, and for one cycle
-    available with no data - and every forecast figure is what the fresh
-    forecast gives at that moment. One info line when the hold starts."""
-    import logging
-    from freezegun import freeze_time
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
-        run_hub_calculation,
-    )
-
-    hub, runtime, entity_id = _hold_rig(hass, "hold6h")
-    caplog.set_level(logging.INFO)
-    with freeze_time("2026-08-14 08:00:00+00:00") as frozen:
-        assert run_hub_calculation(hass, hub)["forecast_clipped_kwh"] == 10.0
-
-        hass.states.async_set(entity_id, "12.5", {"watts": {}})
-        frozen.tick(3600)
-        assert run_hub_calculation(hass, hub)["forecast_clipped_kwh"] == 10.0
-        hass.states.async_set(entity_id, STATE_UNAVAILABLE, {})
-        for _ in range(5):
-            frozen.tick(3600)
-            held = run_hub_calculation(hass, hub)
-        assert held["forecast_clipped_kwh"] == 10.0
-
-        # The same moment with the forecast back: identical figures.
-        _set_forecast(hass, entity_id, _HOLD_DAYS)
-        fresh = run_hub_calculation(hass, hub)
-    assert _forecast_figures(held) == _forecast_figures(fresh)
-    assert sum("using the one last read" in r.message for r in caplog.records) == 1
-
-
-async def test_a_forecast_missing_for_more_than_a_day_is_dropped(hass, caplog):
-    """Still held 23 h after the last read; past 24 h the source counts as
-    missing - nothing to clip, the ceiling at the destination - exactly as a
-    forecast that never read. One info line when the hold expires."""
-    import logging
-    from freezegun import freeze_time
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
-        run_hub_calculation,
-    )
-
-    hub, runtime, entity_id = _hold_rig(hass, "hold25h")
-    caplog.set_level(logging.INFO)
-    with freeze_time("2026-08-14 08:00:00+00:00") as frozen:
-        run_hub_calculation(hass, hub)
-        hass.states.async_set(entity_id, STATE_UNAVAILABLE, {})
-        frozen.tick(23 * 3600)
-        assert run_hub_calculation(hass, hub)["forecast_clipped_kwh"] == 10.0
-
-        frozen.tick(2 * 3600)
-        expired = run_hub_calculation(hass, hub)
-        frozen.tick(60)
-        later = run_hub_calculation(hass, hub)
-        # A hub that never read this forecast, at the same moment.
-        runtime.pop("_forecast_held")
-        never = run_hub_calculation(hass, hub)
-    assert expired["forecast_clipped_kwh"] == 0.0
-    assert expired["forecast_battery_max_soc"] == 100
-    assert _forecast_figures(later) == _forecast_figures(never)
-    assert sum("has expired" in r.message for r in caplog.records) == 1
-
-
-async def test_a_fresh_forecast_replaces_the_held_one(hass):
-    """A forecast read while one is held replaces it: the next outage holds
-    the new series, and its 24 h count from the new read."""
-    from datetime import datetime, timezone
-    from freezegun import freeze_time
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
-        run_hub_calculation,
-    )
-
-    hub, runtime, entity_id = _hold_rig(hass, "holdnew")
-    # 1000 W over the threshold for one hour on each day: 1 kWh to clip.
-    smaller = {ts: 6300 if "T20:" in ts else 0 for ts in _HOLD_DAYS}
-    with freeze_time("2026-08-14 08:00:00+00:00") as frozen:
-        run_hub_calculation(hass, hub)
-        hass.states.async_set(entity_id, STATE_UNAVAILABLE, {})
-        frozen.tick(3600)
-        assert run_hub_calculation(hass, hub)["forecast_clipped_kwh"] == 10.0
-
-        frozen.tick(3600)
-        _set_forecast(hass, entity_id, smaller)
-        assert run_hub_calculation(hass, hub)["forecast_clipped_kwh"] == 1.0
-
-        hass.states.async_set(entity_id, STATE_UNAVAILABLE, {})
-        frozen.tick(23 * 3600)  # 25 h after the first read, 23 h after this one
-        assert run_hub_calculation(hass, hub)["forecast_clipped_kwh"] == 1.0
-    read_at = runtime["_forecast_held"][entity_id][0]
-    assert read_at == datetime(2026, 8, 14, 10, tzinfo=timezone.utc)
-
-
-async def test_forecast_charge_limit_latch_round_trips_through_hub_runtime(hass):
-    """The charge cap's latch state survives between cycles, so an integer SOC
-    tick at the engage threshold cannot flap the published limit.
-
-    Same rig as the ratchet test above: threshold 5300 W, 10 kWh pack, 5 kW
-    charge cap. One hour 1000 W over the threshold = 1 kWh absorbable, so the
-    ceiling is 90 % - engage at 88, release only below 86.
-    """
-    from freezegun import freeze_time
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
-        run_hub_calculation,
-    )
-
-    hub = with_inverter(hass, MockConfigEntry(
-        domain=DOMAIN,
-        version=2,
-        minor_version=2,
-        title="Forecast Latch Hub",
-        data={
-            CONF_NAME: "Forecast Latch Hub",
-            CONF_ENTITY_ID: "forecast_latch_hub",
-            ENTRY_TYPE: ENTRY_TYPE_HUB,
-        },
-        options={
-            CONF_PHASE_A_CURRENT_ENTITY_ID: "sensor.fl_phase_a",
-            CONF_MAIN_BREAKER_RATING: 25,
-            CONF_PHASE_VOLTAGE: 230,
-            CONF_BATTERY_SOC_ENTITY_ID: "sensor.fl_battery_soc",
-            CONF_BATTERY_POWER_ENTITY_ID: "sensor.fl_battery_power",
-            CONF_BATTERY_MAX_CHARGE_POWER: 5000,
-            CONF_BATTERY_MAX_DISCHARGE_POWER: 5000,
-            CONF_GRID_EXPORT_LIMIT: 5000,
-            CONF_BASE_CONSUMPTION: 300,
-            CONF_BATTERY_CAPACITY_KWH: 10,
-            CONF_FORECAST_SOC_FLOOR: 30,
-            CONF_SOLAR_FORECAST_DEVICE_IDS: [
-                forecast_device(hass, "sensor.fl_forecast")
-            ],
-        },
-    ))
-    hub_runtime = {"loads": []}
-    hass.data[DOMAIN] = {
-        "hubs": {hub.entry_id: hub_runtime},
-        "loads": {},
-        "load_allocations": {},
-    }
-
-    hass.states.async_set(
-        "sensor.fl_phase_a", "2.0",
-        {"device_class": "current", "unit_of_measurement": "A"},
-    )
-    hass.states.async_set(
-        "sensor.fl_battery_power", "-500",
-        {"device_class": "power", "unit_of_measurement": "W"},
-    )
-    hass.states.async_set(
-        "sensor.fl_forecast",
-        "1.0",
-        {"watts": {"2026-08-14T10:00:00+00:00": 6300, "2026-08-14T11:00:00+00:00": 0}},
-    )
-
-    def set_soc(soc):
-        hass.states.async_set(
-            "sensor.fl_battery_soc", str(soc),
-            {"device_class": "battery", "unit_of_measurement": "%"},
-        )
-
-    with freeze_time("2026-08-14 08:00:00+00:00"):
-        # SOC below the band: released, full rate, no latch.
-        set_soc(80)
-        result = run_hub_calculation(hass, hub)
-        assert result["forecast_battery_max_soc"] == 90
-        assert result["forecast_charge_limit_w"] == 5000
-        assert hub_runtime["_forecast_charge_limiting"] is False
-
-        # At the engage threshold (88 = 90 − 2): the cap engages, and with no
-        # unexportable production the setpoint is 0 W.
-        set_soc(88)
-        result = run_hub_calculation(hass, hub)
-        assert result["forecast_charge_limit_w"] == 0
-        assert hub_runtime["_forecast_charge_limiting"] is True
-
-        # The flap: one integer tick down. The single-threshold version released
-        # here; the latch carried in hub_runtime holds, because 87 is still
-        # inside the band (release is below 86).
-        for soc in (87, 88, 87, 88):
-            set_soc(soc)
-            result = run_hub_calculation(hass, hub)
-            assert result["forecast_charge_limit_w"] == 0, f"released at SOC {soc}"
-            assert hub_runtime["_forecast_charge_limiting"] is True
-
-        # A full band below the engage threshold - the latch lets go.
-        set_soc(85)
-        result = run_hub_calculation(hass, hub)
-        assert result["forecast_charge_limit_w"] == 5000
-        assert hub_runtime["_forecast_charge_limiting"] is False
-
-
-def _anchor_hub(hass, slug, export_limit, trigger_margin):
-    """A forecast hub differing only in its export limit and trigger margin.
-
-    Measured solar (not derived) so the advice is a clean function of the
-    reading; 10 kWh pack, 5 kW charge rating, 300 W base consumption.
-    """
-    return with_inverter(hass, MockConfigEntry(
-        domain=DOMAIN,
-        version=2,
-        minor_version=2,
-        title=f"Anchor Hub {slug}",
-        data={
-            CONF_NAME: f"Anchor Hub {slug}",
-            CONF_ENTITY_ID: f"anchor_hub_{slug}",
-            ENTRY_TYPE: ENTRY_TYPE_HUB,
-        },
-        options={
-            CONF_PHASE_A_CURRENT_ENTITY_ID: "sensor.an_phase_a",
-            CONF_MAIN_BREAKER_RATING: 25,
-            CONF_PHASE_VOLTAGE: 230,
-            CONF_SOLAR_PRODUCTION_ENTITY_ID: "sensor.an_solar",
-            CONF_BATTERY_SOC_ENTITY_ID: "sensor.an_battery_soc",
-            CONF_BATTERY_POWER_ENTITY_ID: "sensor.an_battery_power",
-            CONF_BATTERY_MAX_CHARGE_POWER: 5000,
-            CONF_BATTERY_MAX_DISCHARGE_POWER: 5000,
-            CONF_GRID_EXPORT_LIMIT: export_limit,
-            CONF_EXCESS_TRIGGER_MARGIN: trigger_margin,
-            CONF_BASE_CONSUMPTION: 300,
-            CONF_BATTERY_CAPACITY_KWH: 10,
-            CONF_FORECAST_SOC_FLOOR: 30,
-            CONF_SOLAR_FORECAST_DEVICE_IDS: [
-                forecast_device(hass, "sensor.an_forecast")
-            ],
-        },
-    ), slug=f"anchor_inverter_{slug}")
-
-
-def _set_anchor_states(hass, solar_w, forecast_w, export_w=0.0, battery_w=500.0):
-    """The plant this rig reads: measured export, and what the pack is taking.
-
-    ``export_w`` is watts leaving the meter (so the CT reading is negative) and
-    ``battery_w`` is watts the pack is absorbing (so the power sensor is
-    negative - positive is discharging). Those two figures ARE the engaged
-    advice's inputs; the solar reading no longer enters it at all.
-    """
-    hass.states.async_set(
-        "sensor.an_phase_a", str(-export_w / 230.0),
-        {"device_class": "current", "unit_of_measurement": "A"},
-    )
-    hass.states.async_set(
-        "sensor.an_solar", str(solar_w),
-        {"device_class": "power", "unit_of_measurement": "W"},
-    )
-    # SOC 88 sits on the engage threshold of the 90 % ceiling below, so the
-    # charge cap is engaged in every one of these cases.
-    hass.states.async_set(
-        "sensor.an_battery_soc", "88",
-        {"device_class": "battery", "unit_of_measurement": "%"},
-    )
-    hass.states.async_set(
-        "sensor.an_battery_power", str(-battery_w),
-        {"device_class": "power", "unit_of_measurement": "W"},
-    )
-    hass.states.async_set(
-        "sensor.an_forecast",
-        "1.0",
-        {
-            "watts": {
-                "2026-08-14T10:00:00+00:00": forecast_w,
-                "2026-08-14T11:00:00+00:00": 0,
-            }
-        },
-    )
-
-
-async def test_forecast_charge_limit_steers_to_a_setpoint_a_margin_under_the_limit(hass):
-    """The engaged advice steers export to (export limit − trigger margin),
-    while the clipping INTEGRAL stays on the true (export limit + base) energy
-    threshold.
-
-    Regression for the masked-site bug: on an inverter that hard-enforces the
-    export limit, a controller whose setpoint IS the limit can never see an
-    error, so its permit freezes while real kilowatts are curtailed (see
-    ``recommended_charge_limit``'s docstring and the closed-loop replays in
-    test_forecast_clipping.py). A margin under the limit, the pinned error is
-    exactly that margin and the permit creeps out.
-
-    Two hubs identical but for the trigger margin - 0 W (the degenerate
-    setpoint, exactly at the limit) and 800 W - decide it, with the meter pinned
-    at the 5 kW limit and the pack taking 500 W: the advice must differ by
-    EXACTLY the margin, and the clipped-energy figure must not move at all.
-    """
-    from freezegun import freeze_time
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
-        run_hub_calculation,
-    )
-
-    at_limit = _anchor_hub(hass, "atlimit", 5000, 0)
-    shifted = _anchor_hub(hass, "shifted", 5000, 800)
-    hass.data[DOMAIN] = {
-        "hubs": {
-            at_limit.entry_id: {"loads": []},
-            shifted.entry_id: {"loads": []},
-        },
-        "loads": {},
-        "load_allocations": {},
-    }
-    # 1 h at 6300 W is 1 kWh above the true 5300 W threshold, so the ceiling is
-    # 90 % and SOC 88 engages the cap. Export pinned at the 5 kW wall.
-    _set_anchor_states(hass, 6000, 6300, export_w=5000.0, battery_w=500.0)
-
-    with freeze_time("2026-08-14 08:00:00+00:00"):
-        at_limit_result = run_hub_calculation(hass, at_limit)
-        shifted_result = run_hub_calculation(hass, shifted)
-
-    # The integral is the ENERGY question and is asked at the true threshold -
-    # the same 1 kWh whatever the trigger margin, so the reserved headroom is
-    # untouched by this setpoint.
-    assert at_limit_result["forecast_clipped_kwh"] == 1.0
-    assert shifted_result["forecast_clipped_kwh"] == 1.0
-    assert at_limit_result["forecast_absorbable_kwh"] == 1.0
-    assert shifted_result["forecast_absorbable_kwh"] == 1.0
-    assert at_limit_result["forecast_battery_max_soc"] == 90
-    assert shifted_result["forecast_battery_max_soc"] == 90
-
-    # The advice is the POWER question, and it is battery + (export − setpoint):
-    #   500 + (5000 − (5000 − 0))   =  500 W - the degenerate case, frozen
-    #   500 + (5000 − (5000 − 800)) = 1300 W - one margin of escape per cycle
-    assert at_limit_result["forecast_charge_limit_w"] == 500
-    assert shifted_result["forecast_charge_limit_w"] == 1300
-    # The two setpoints diverge by exactly the trigger margin.
-    assert (
-        shifted_result["forecast_charge_limit_w"]
-        - at_limit_result["forecast_charge_limit_w"]
-        == 800
-    )
-
-
-async def test_the_export_setpoint_never_goes_below_zero(hass):
-    """Edge: a trigger margin larger than the export limit clamps at 0 W.
-
-    The setpoint is ``max(export limit − margin, 0)`` - watts at the meter - so
-    a tiny export limit cannot push it negative and inflate the advice by the
-    difference. Base consumption is not in this path at all any more.
-    """
-    from freezegun import freeze_time
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
-        run_hub_calculation,
-    )
-
-    hub = _anchor_hub(hass, "clamped", 400, 500)
-    hass.data[DOMAIN] = {
-        "hubs": {hub.entry_id: {"loads": []}},
-        "loads": {},
-        "load_allocations": {},
-    }
-    # True threshold 700 W; 1 h at 1700 W is 1 kWh clipped → ceiling 90 %.
-    _set_anchor_states(hass, 1000, 1700, export_w=400.0, battery_w=500.0)
-
-    with freeze_time("2026-08-14 08:00:00+00:00"):
-        result = run_hub_calculation(hass, hub)
-
-    assert result["forecast_clipped_kwh"] == 1.0
-    assert result["forecast_battery_max_soc"] == 90
-    # Setpoint clamped to 0: 500 + (400 − 0) = 900 W. Unclamped the setpoint
-    # would be −100 W and the advice 1000 W.
-    assert result["forecast_charge_limit_w"] == 900
-
-
-# ── PV clipping forecast: the reserve is carved below the destination ──
-#
-# The battery's destination is the per-inverter "normal SOC ceiling source"
-# entity - where that pack ends the day when the forecast says nothing. Carving
-# the reserve out of 100 % on a site whose ceiling sits at 95 % reserves the top
-# 5 % twice, and the battery meets the peak with 5 % of room instead of the
-# reserve. A site that configures no ceiling source anchors at 100 as before.
-
-
-def _destination_hub(slug, base=300, extra_options=None):
-    """A forecast hub: the grid CT, the export limit and base consumption -
-    clipping threshold 5300 W. The battery, its ceiling source and the
-    forecast source belong to the inverter entry (``_destination_inverter``).
-    """
+def _destination_hub(slug, extra_options=None):
+    """A hub with the grid CT and a 5 kW export limit. The battery and its
+    ceiling source belong to the inverter entry (``_destination_inverter``)."""
     return MockConfigEntry(
         domain=DOMAIN,
         version=2,
@@ -3584,23 +3027,15 @@ def _destination_hub(slug, base=300, extra_options=None):
             CONF_MAIN_BREAKER_RATING: 25,
             CONF_PHASE_VOLTAGE: 230,
             CONF_GRID_EXPORT_LIMIT: 5000,
-            CONF_BASE_CONSUMPTION: base,
-            CONF_FORECAST_SOC_FLOOR: 30,
             **(extra_options or {}),
         },
     )
 
 
-def _destination_inverter(
-    hass, hub, slug, normal_entity=None, solar_entity=None, forecast=True,
-    target_entity=None,
-):
-    """That hub's inverter: a 20 kWh battery and (``forecast``) the site's
-    forecast source, optionally with a ceiling source."""
+def _destination_inverter(hass, hub, slug, normal_entity=None, solar_entity=None):
+    """That hub's inverter: a 20 kWh battery with a 5 kW charge cap and,
+    optionally, a ceiling source."""
     options = {
-        CONF_SOLAR_FORECAST_DEVICE_IDS: (
-            [forecast_device(hass, "sensor.dst_forecast")] if forecast else []
-        ),
         CONF_BATTERY_SOC_ENTITY_ID: "sensor.dst_battery_soc",
         CONF_BATTERY_POWER_ENTITY_ID: "sensor.dst_battery_power",
         CONF_BATTERY_MAX_CHARGE_POWER: 5000,
@@ -3609,8 +3044,6 @@ def _destination_inverter(
     }
     if normal_entity:
         options[CONF_SOC_LIMIT_NORMAL_ENTITY_ID] = normal_entity
-    if target_entity:
-        options[CONF_BATTERY_CHARGE_TARGET_ENTITY_ID] = target_entity
     if solar_entity:
         options[CONF_SOLAR_PRODUCTION_ENTITY_ID] = solar_entity
     return MockConfigEntry(
@@ -3644,27 +3077,130 @@ def _set_destination_states(hass, soc, normal="95"):
     hass.states.async_set(
         "number.dst_normal", normal, {"unit_of_measurement": "%"}
     )
-    # One hour at 7300 W is 2 kWh above the 5300 W threshold, and the 5 kW
-    # charge rating can take all of it: 2 kWh of a 20 kWh pack is 10 % of SOC.
+
+
+def _set_plant(hass, soc, export_w, battery_w, normal="95"):
+    """The plant the advice reads: ``export_w`` leaving the meter (a negative
+    CT reading) and ``battery_w`` going into the pack (a negative power)."""
+    _set_destination_states(hass, soc=soc, normal=normal)
     hass.states.async_set(
-        "sensor.dst_forecast",
-        "1.0",
-        {
-            "watts": {
-                "2026-08-14T10:00:00+00:00": 7300,
-                "2026-08-14T11:00:00+00:00": 0,
-            }
-        },
+        "sensor.dst_phase_a", str(-export_w / 230.0),
+        {"device_class": "current", "unit_of_measurement": "A"},
+    )
+    hass.states.async_set(
+        "sensor.dst_battery_power", str(-battery_w),
+        {"device_class": "power", "unit_of_measurement": "W"},
     )
 
 
-async def test_forecast_max_soc_is_carved_below_the_configured_destination(hass):
-    """Same site, same forecast, one difference: a 95 % ceiling source.
+def _dst_runtime(hass, *hubs, loads=None):
+    hass.data[DOMAIN] = {
+        "hubs": {hub.entry_id: {"loads": []} for hub in hubs},
+        "loads": loads or {},
+        "load_allocations": {},
+        "inverters": {},
+    }
 
-    2 kWh of a 20 kWh pack is 10 points of SOC, so the advice is 85 % where the
-    battery is heading for 95 and 90 % where nothing says otherwise.
+
+async def test_forecast_charge_limit_steers_to_a_setpoint_a_margin_under_the_limit(hass):
+    """The engaged advice steers export to (export limit - trigger margin).
+
+    On an inverter that hard-enforces the export limit, a controller whose
+    setpoint IS the limit can never see an error, so its permit freezes while
+    real kilowatts are curtailed. A margin under the limit, the pinned error is
+    exactly that margin and the permit creeps out.
+
+    Two hubs identical but for the trigger margin - 0 W and 800 W - with the
+    meter pinned at the 5 kW limit and the pack taking 500 W: the advice must
+    differ by EXACTLY the margin.
     """
-    from freezegun import freeze_time
+    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+        run_hub_calculation,
+    )
+
+    at_limit = _destination_hub("atlimit", {CONF_EXCESS_TRIGGER_MARGIN: 0})
+    shifted = _destination_hub("shifted", {CONF_EXCESS_TRIGGER_MARGIN: 800})
+    for hub in (at_limit, shifted):
+        _destination_inverter(hass, hub, hub.title, "number.dst_normal").add_to_hass(hass)
+    _dst_runtime(hass, at_limit, shifted)
+    # SOC 96 sits above the 95 % destination: the cap is engaged.
+    _set_plant(hass, soc=96, export_w=5000.0, battery_w=500.0)
+
+    at_limit_result = run_hub_calculation(hass, at_limit)
+    shifted_result = run_hub_calculation(hass, shifted)
+
+    #   500 + (5000 - (5000 - 0))   =  500 W - the degenerate case, frozen
+    #   500 + (5000 - (5000 - 800)) = 1300 W - one margin of escape per cycle
+    assert at_limit_result["forecast_charge_limit_w"] == 500
+    assert shifted_result["forecast_charge_limit_w"] == 1300
+
+
+async def test_the_export_setpoint_never_goes_below_zero(hass):
+    """Edge: a trigger margin larger than the export limit clamps at 0 W.
+
+    The setpoint is ``max(export limit - margin, 0)`` - watts at the meter - so
+    a tiny export limit cannot push it negative and inflate the advice.
+    """
+    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+        run_hub_calculation,
+    )
+
+    hub = _destination_hub(
+        "clamped", {CONF_GRID_EXPORT_LIMIT: 400, CONF_EXCESS_TRIGGER_MARGIN: 500}
+    )
+    _destination_inverter(hass, hub, "clamped", "number.dst_normal").add_to_hass(hass)
+    _dst_runtime(hass, hub)
+    _set_plant(hass, soc=96, export_w=400.0, battery_w=500.0)
+
+    result = run_hub_calculation(hass, hub)
+
+    # Setpoint clamped to 0: 500 + (400 - 0) = 900 W. Unclamped the setpoint
+    # would be -100 W and the advice 1000 W.
+    assert result["forecast_charge_limit_w"] == 900
+
+
+async def test_forecast_charge_limit_latch_round_trips_through_hub_runtime(hass):
+    """The destination crossing is latched in hub_runtime, so an integer SOC
+    tick at the destination cannot flap the published limit: engage at the
+    destination, release only below it by FORECAST_SOC_HYSTERESIS (2)."""
+    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+        run_hub_calculation,
+    )
+
+    hub = _destination_hub("latch")
+    inverter = _destination_inverter(hass, hub, "latch", "number.dst_normal")
+    inverter.add_to_hass(hass)
+    _dst_runtime(hass, hub)
+    runtime = hass.data[DOMAIN]["hubs"][hub.entry_id]
+
+    def at_soc(soc):
+        # Importing 2 A, so with the destination reached there is nothing to
+        # charge with: the engaged value is the floor.
+        _set_destination_states(hass, soc=soc, normal="90")
+        result = run_hub_calculation(hass, hub)
+        own = result["inverters"][inverter.entry_id]
+        return result["forecast_charge_limit_w"], own["forecast_charge_limiting"]
+
+    # Below the destination: released, full rate, no latch.
+    assert at_soc(80) == (5000, False)
+    assert runtime["_forecast_soc_yielding"] is False
+
+    # At the destination the cap engages.
+    assert at_soc(90) == (0, True)
+    assert runtime["_forecast_soc_yielding"] is True
+
+    # One integer tick down: inside the band, the latch holds.
+    for soc in (89, 90, 89, 88):
+        assert at_soc(soc) == (0, True), f"released at SOC {soc}"
+
+    # A full band below the destination - the latch lets go.
+    assert at_soc(87) == (5000, False)
+    assert runtime["_forecast_soc_yielding"] is False
+
+
+async def test_the_destination_is_the_ceiling_source_not_a_flat_100(hass):
+    """Same SOC, same plant: a hub whose ceiling source reads 90 holds the pack
+    at 93, a hub with no ceiling source heads for 100 and charges at full rate."""
     from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
         run_hub_calculation,
     )
@@ -3675,674 +3211,81 @@ async def test_forecast_max_soc_is_carved_below_the_configured_destination(hass)
     inv_without = _destination_inverter(hass, without, "without")
     for entry in (inv_with, inv_without):
         entry.add_to_hass(hass)
-    hass.data[DOMAIN] = {
-        "hubs": {
-            with_dest.entry_id: {"loads": []},
-            without.entry_id: {"loads": []},
-        },
-        "loads": {},
-        "load_allocations": {},
-        "inverters": {},
-    }
-    _set_destination_states(hass, soc=70)
+    _dst_runtime(hass, with_dest, without)
+    _set_destination_states(hass, soc=93, normal="90")
 
-    with freeze_time("2026-08-14 08:00:00+00:00"):
-        dest_result = run_hub_calculation(hass, with_dest)
-        flat_result = run_hub_calculation(hass, without)
+    dest_result = run_hub_calculation(hass, with_dest)
+    flat_result = run_hub_calculation(hass, without)
 
-    # The ENERGY question is untouched by the anchor - the same 2 kWh either way.
-    assert dest_result["forecast_absorbable_kwh"] == 2.0
-    assert flat_result["forecast_absorbable_kwh"] == 2.0
-
-    assert dest_result["forecast_battery_max_soc"] == 85
-    assert flat_result["forecast_battery_max_soc"] == 90
-    # And the per-inverter advice each device drives its own slots from.
-    assert (
-        dest_result["inverters"][inv_with.entry_id]["forecast_battery_max_soc"] == 85
-    )
-
-
-async def test_an_asymmetric_inverter_that_passes_the_total_but_breaches_one_phase_is_clamped(hass):
-    """JUG-14: 4.6 kW out on phase A, B and C importing - total export 4.6 kW is under the
-    5 kW total limit (less the 100 W tolerance), yet phase A is over its 4 kW cap.
-    The curtailment test sees the wall only when the per-phase cap is configured."""
-    from unittest.mock import patch
-    from freezegun import freeze_time
-    from custom_components.dynamic_ocpp_evse.calculations.calibration import (
-        export_is_clamped as real,
-    )
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
-        run_hub_calculation,
-    )
-
-    extra = {
-        CONF_PHASE_B_CURRENT_ENTITY_ID: "sensor.dst_phase_b",
-        CONF_PHASE_C_CURRENT_ENTITY_ID: "sensor.dst_phase_c",
-    }
-    capped = _destination_hub(
-        "capped", extra_options={**extra, CONF_GRID_EXPORT_LIMIT_PER_PHASE: 4000}
-    )
-    plain = _destination_hub("uncapped", extra_options=extra)
-    inverters = [
-        _destination_inverter(hass, capped, "capped"),
-        _destination_inverter(hass, plain, "uncapped"),
-    ]
-    for entry in inverters:
-        entry.add_to_hass(hass)
-    hass.data[DOMAIN] = {
-        "hubs": {capped.entry_id: {"loads": []}, plain.entry_id: {"loads": []}},
-        "loads": {},
-        "load_allocations": {},
-        "inverters": {},
-    }
-    _set_destination_states(hass, soc=70)
-    amps = {"device_class": "current", "unit_of_measurement": "A"}
-    hass.states.async_set("sensor.dst_phase_a", "-20.0", amps)  # 4600 W out
-    hass.states.async_set("sensor.dst_phase_b", "1.0", amps)
-    hass.states.async_set("sensor.dst_phase_c", "1.0", amps)
-
-    verdicts = {}
-    for hub, name in ((capped, "capped"), (plain, "uncapped")):
-        with freeze_time("2026-08-14 08:00:00+00:00"), patch(
-            "custom_components.dynamic_ocpp_evse.engine.hub_result.export_is_clamped",
-            wraps=real,
-        ) as spy:
-            run_hub_calculation(hass, hub)
-        kwargs = spy.call_args.kwargs
-        verdicts[name] = real(spy.call_args.args[0], spy.call_args.args[1], **kwargs)
-    assert verdicts == {"capped": True, "uncapped": False}
-
-
-async def test_the_charge_target_entity_is_the_destination_while_the_slot_is_dropped(hass):
-    """JUG-21: the ceiling source (a managed slot) drops to 20 % for a cheap-tariff night.
-
-    Without a charge target the destination follows it down - the advice collapses to
-    the 30 % floor. With one at 95 % the reserve stays carved below 95 (85 %), also
-    while the target entity is briefly unavailable (held).
-    """
-    from freezegun import freeze_time
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
-        run_hub_calculation,
-    )
-
-    shared = _destination_hub("tgt")
-    plain = _destination_hub("plain")
-    inv_tgt = _destination_inverter(
-        hass, shared, "tgt", "number.dst_normal", target_entity="number.dst_target"
-    )
-    inv_plain = _destination_inverter(hass, plain, "plain", "number.dst_normal")
-    for entry in (inv_tgt, inv_plain):
-        entry.add_to_hass(hass)
-    hass.data[DOMAIN] = {
-        "hubs": {shared.entry_id: {"loads": []}, plain.entry_id: {"loads": []}},
-        "loads": {},
-        "load_allocations": {},
-        "inverters": {},
-    }
-    _set_destination_states(hass, soc=70, normal="20")
-    hass.states.async_set("number.dst_target", "95", {"unit_of_measurement": "%"})
-
-    with freeze_time("2026-08-14 08:00:00+00:00"):
-        assert run_hub_calculation(hass, shared)["forecast_battery_max_soc"] == 85
-        assert run_hub_calculation(hass, plain)["forecast_battery_max_soc"] == 30
-        hass.states.async_set("number.dst_target", "unavailable")
-        assert run_hub_calculation(hass, shared)["forecast_battery_max_soc"] == 85
-
-
-async def test_forecast_charge_gate_engages_relative_to_the_destination_advice(hass):
-    """The gate follows the recommendation, so the destination moves it too.
-
-    SOC 84 against the 85 % destination advice is inside the engage band
-    (85 − 2); against the 90 % flat-anchored advice of the identical site it is
-    not. Same battery, same forecast, same SOC - only the anchor differs.
-    """
-    from freezegun import freeze_time
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
-        run_hub_calculation,
-    )
-
-    with_dest = _destination_hub("gate")
-    without = _destination_hub("gateflat")
-    inv_with = _destination_inverter(hass, with_dest, "gate", "number.dst_normal")
-    inv_without = _destination_inverter(hass, without, "gateflat")
-    for entry in (inv_with, inv_without):
-        entry.add_to_hass(hass)
-    dest_runtime = {"loads": []}
-    flat_runtime = {"loads": []}
-    hass.data[DOMAIN] = {
-        "hubs": {
-            with_dest.entry_id: dest_runtime,
-            without.entry_id: flat_runtime,
-        },
-        "loads": {},
-        "load_allocations": {},
-        "inverters": {},
-    }
-    _set_destination_states(hass, soc=84)
-
-    with freeze_time("2026-08-14 08:00:00+00:00"):
-        dest_result = run_hub_calculation(hass, with_dest)
-        flat_result = run_hub_calculation(hass, without)
-
-    # Engaged: production (derived, ~500 W) is far below the advice anchor, so
-    # there is nothing unexportable to charge with.
     assert dest_result["forecast_charge_limit_w"] == 0
-    assert dest_runtime["_forecast_charge_limiting"] is True
-    # Released on the identical site whose battery is heading for 100 %.
+    assert dest_result["inverters"][inv_with.entry_id]["forecast_charge_limiting"] is True
     assert flat_result["forecast_charge_limit_w"] == 5000
-    assert flat_runtime["_forecast_charge_limiting"] is False
+    assert flat_result["inverters"][inv_without.entry_id]["forecast_charge_limiting"] is False
 
 
 async def test_a_mid_day_destination_change_moves_the_advice_with_it(hass):
-    """The user moves their own ceiling at noon; the advice follows.
-
-    The ratchet only absorbs falls SMALLER than its band, so a real change
-    lands on the next cycle in both directions. A change inside the band is
-    held - and there the write is still the user's own number, because the
-    fan-out writes min(normal, recommendation) (see
-    test_inverter_control.py::test_advice_above_the_normal_writes_the_normal).
-    """
-    from freezegun import freeze_time
+    """The user (or Load Insights) moves the ceiling at noon; the advice follows
+    on the next cycle, in both directions."""
     from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
         run_hub_calculation,
     )
 
     hub = _destination_hub("moving")
-    inverter = _destination_inverter(hass, hub, "moving", "number.dst_normal")
-    inverter.add_to_hass(hass)
-    hass.data[DOMAIN] = {
-        "hubs": {hub.entry_id: {"loads": []}},
-        "loads": {},
-        "load_allocations": {},
-        "inverters": {},
-    }
-    _set_destination_states(hass, soc=70)
+    _destination_inverter(hass, hub, "moving", "number.dst_normal").add_to_hass(hass)
+    _dst_runtime(hass, hub)
+    _set_destination_states(hass, soc=85, normal="95")
 
-    with freeze_time("2026-08-14 08:00:00+00:00"):
-        assert run_hub_calculation(hass, hub)["forecast_battery_max_soc"] == 85
+    assert run_hub_calculation(hass, hub)["forecast_charge_limit_w"] == 5000
 
-        # Lowered to 80 %: the reserve moves down with the destination at once.
-        hass.states.async_set("number.dst_normal", "80", {"unit_of_measurement": "%"})
-        assert run_hub_calculation(hass, hub)["forecast_battery_max_soc"] == 70
+    # Lowered to 80 %: the pack is now above its destination.
+    hass.states.async_set("number.dst_normal", "80", {"unit_of_measurement": "%"})
+    assert run_hub_calculation(hass, hub)["forecast_charge_limit_w"] == 0
 
-        # Raised back: a rise is never resisted.
-        hass.states.async_set("number.dst_normal", "95", {"unit_of_measurement": "%"})
-        assert run_hub_calculation(hass, hub)["forecast_battery_max_soc"] == 85
-
-        # A one-point trim is inside the FORECAST_SOC_HYSTERESIS band, so the
-        # published advice holds - the write follows the user's 94 regardless.
-        hass.states.async_set("number.dst_normal", "94", {"unit_of_measurement": "%"})
-        assert run_hub_calculation(hass, hub)["forecast_battery_max_soc"] == 85
+    # Raised back: a rise is never resisted, and 85 is more than a band below it.
+    hass.states.async_set("number.dst_normal", "95", {"unit_of_measurement": "%"})
+    assert run_hub_calculation(hass, hub)["forecast_charge_limit_w"] == 5000
 
 
 async def test_an_unreadable_destination_holds_its_last_known_value(hass):
     """A ceiling source is a SETPOINT, so it is held rather than stale-guarded.
 
-    "The user asked for 95 %" stays true through a dropout. Snapping back to the
-    100 % anchor would RAISE the published ceiling, which the ratchet would then
-    resist bringing down again for the rest of the day - and the write-control
-    defers every write while the entity is unreadable anyway.
+    "The user asked for 90 %" stays true through a dropout; snapping back to
+    the 100 % anchor would hand the pack full rate for as long as it lasts.
     """
-    from freezegun import freeze_time
     from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
         run_hub_calculation,
     )
 
     hub = _destination_hub("dropout")
-    inverter = _destination_inverter(hass, hub, "dropout", "number.dst_normal")
-    inverter.add_to_hass(hass)
-    hass.data[DOMAIN] = {
-        "hubs": {hub.entry_id: {"loads": []}},
-        "loads": {},
-        "load_allocations": {},
-        "inverters": {},
-    }
-    _set_destination_states(hass, soc=70)
+    _destination_inverter(hass, hub, "dropout", "number.dst_normal").add_to_hass(hass)
+    _dst_runtime(hass, hub)
+    _set_destination_states(hass, soc=93, normal="90")
 
-    with freeze_time("2026-08-14 08:00:00+00:00"):
-        assert run_hub_calculation(hass, hub)["forecast_battery_max_soc"] == 85
+    assert run_hub_calculation(hass, hub)["forecast_charge_limit_w"] == 0
 
-        hass.states.async_set("number.dst_normal", STATE_UNAVAILABLE)
-        assert run_hub_calculation(hass, hub)["forecast_battery_max_soc"] == 85
+    hass.states.async_set("number.dst_normal", STATE_UNAVAILABLE)
+    assert run_hub_calculation(hass, hub)["forecast_charge_limit_w"] == 0
 
-        # Never readable at all (a fresh hub, a typo'd entity) is the one case
-        # with nothing better to hold: the 100 % anchor, exactly as before.
-        fresh_hub = _destination_hub("fresh")
-        fresh_inv = _destination_inverter(hass, fresh_hub, "fresh", "number.dst_missing")
-        fresh_inv.add_to_hass(hass)
-        hass.data[DOMAIN]["hubs"][fresh_hub.entry_id] = {"loads": []}
-        assert run_hub_calculation(hass, fresh_hub)["forecast_battery_max_soc"] == 90
+    # Never readable at all (a fresh hub, a typo'd entity) is the one case with
+    # nothing better to hold: the 100 % anchor.
+    fresh_hub = _destination_hub("fresh")
+    _destination_inverter(
+        hass, fresh_hub, "fresh", "number.dst_missing"
+    ).add_to_hass(hass)
+    hass.data[DOMAIN]["hubs"][fresh_hub.entry_id] = {"loads": []}
+    assert run_hub_calculation(hass, fresh_hub)["forecast_charge_limit_w"] == 5000
 
 
-# ── PV clipping forecast: the NEXT clipping window ────────────────────
-#
-# The reservation is measured against the next clip within the horizon, not the
-# remainder of the calendar day. While today still has clip left that IS the
-# remainder of today, byte for byte; once today's clip has integrated away the
-# window rolls over to tomorrow's peak, and the search never looks further.
-
-# One hour at 7300 W is 2 kWh above the 5300 W threshold - 10 points of the
-# 20 kWh pack, so the reserve below the 95 % destination is 85 %.
-_TODAY_PEAK = {
-    "2026-08-14T10:00:00+00:00": 7300,
-    "2026-08-14T11:00:00+00:00": 0,
-}
-# One hour at 8300 W is 3 kWh - 15 points, so tomorrow's reserve is 80 %.
-_TOMORROW_PEAK = {
-    "2026-08-15T10:00:00+00:00": 8300,
-    "2026-08-15T11:00:00+00:00": 0,
-}
-_DAY_AFTER_PEAK = {
-    "2026-08-16T10:00:00+00:00": 8300,
-    "2026-08-16T11:00:00+00:00": 0,
-}
-
-
-def _set_window_states(hass, soc, watts):
-    """The destination rig, with an explicit forecast series."""
-    _set_destination_states(hass, soc=soc)
-    hass.states.async_set("sensor.dst_forecast", "1.0", {"watts": dict(watts)})
-
-
-async def test_todays_window_is_untouched_while_today_still_clips(hass):
-    """Byte-equivalence: at 08:00 with a peak still ahead, tomorrow's forecast
-    changes nothing at all. Same clip, same storable, same ceiling, same cap."""
-    from freezegun import freeze_time
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
-        run_hub_calculation,
-    )
-
-    hub = _destination_hub("windownow")
-    inverter = _destination_inverter(hass, hub, "windownow", "number.dst_normal")
-    inverter.add_to_hass(hass)
-    hass.data[DOMAIN] = {
-        "hubs": {hub.entry_id: {"loads": []}},
-        "loads": {},
-        "load_allocations": {},
-        "inverters": {},
-    }
-
-    keys = (
-        "forecast_clipped_kwh",
-        "forecast_absorbable_kwh",
-        "forecast_battery_max_soc",
-        "forecast_headroom_deficit_kwh",
-        "forecast_charge_limit_w",
-    )
-    with freeze_time("2026-08-14 08:00:00+00:00"):
-        _set_window_states(hass, soc=78, watts=_TODAY_PEAK)
-        hass.data[DOMAIN]["hubs"][hub.entry_id] = {"loads": []}
-        today_only = run_hub_calculation(hass, hub)
-        today_only = {k: today_only[k] for k in keys}
-
-        _set_window_states(hass, soc=78, watts={**_TODAY_PEAK, **_TOMORROW_PEAK})
-        hass.data[DOMAIN]["hubs"][hub.entry_id] = {"loads": []}
-        with_tomorrow = run_hub_calculation(hass, hub)
-        with_tomorrow = {k: with_tomorrow[k] for k in keys}
-
-    assert today_only == with_tomorrow
-    assert with_tomorrow["forecast_clipped_kwh"] == 2.0
-    assert with_tomorrow["forecast_battery_max_soc"] == 85
-
-
-async def test_the_window_rolls_over_to_tomorrow_once_todays_clip_is_spent(hass):
-    """18:00, today's peak hours past: the reservation, and every published
-    figure with it, is about TOMORROW's peak.
-
-    The charge cap deliberately does not follow - it asks only about today, so
-    it stays released overnight and this feature writes no charge register in
-    the dark. SOC 78 sits exactly on the engage threshold of tomorrow's 80 %
-    ceiling, so a cap that DID follow the window would engage here.
-    """
-    from freezegun import freeze_time
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
-        run_hub_calculation,
-    )
-
-    hub = _destination_hub("windownext")
-    inverter = _destination_inverter(hass, hub, "windownext", "number.dst_normal")
-    inverter.add_to_hass(hass)
-    runtime = {"loads": []}
-    hass.data[DOMAIN] = {
-        "hubs": {hub.entry_id: runtime},
-        "loads": {},
-        "load_allocations": {},
-        "inverters": {},
-    }
-    _set_window_states(hass, soc=78, watts={**_TODAY_PEAK, **_TOMORROW_PEAK})
-
-    with freeze_time("2026-08-14 08:00:00+00:00"):
-        morning = run_hub_calculation(hass, hub)
-    assert morning["forecast_battery_max_soc"] == 85
-
-    with freeze_time("2026-08-14 18:00:00+00:00"):
-        evening = run_hub_calculation(hass, hub)
-
-    assert evening["forecast_clipped_kwh"] == 3.0
-    assert evening["forecast_absorbable_kwh"] == 3.0
-    # 15 points below the 95 % destination - and the 5-point fall clears the
-    # FORECAST_SOC_HYSTERESIS band, so the ratchet does not fight the handover.
-    assert evening["forecast_battery_max_soc"] == 80
-    assert evening["inverters"][inverter.entry_id]["forecast_battery_max_soc"] == 80
-    # The cap: released, at full rate, nothing latched.
-    assert evening["forecast_charge_limit_w"] == 5000
-    assert runtime["_forecast_charge_limiting"] is False
-
-    # An overnight forecast improvement heals the recommendation upward at once.
-    with freeze_time("2026-08-14 23:00:00+00:00"):
-        _set_window_states(
-            hass,
-            soc=78,
-            watts={**_TODAY_PEAK, "2026-08-15T10:00:00+00:00": 6300,
-                   "2026-08-15T11:00:00+00:00": 0},
-        )
-        healed = run_hub_calculation(hass, hub)
-    assert healed["forecast_absorbable_kwh"] == 1.0
-    assert healed["forecast_battery_max_soc"] == 90
-
-
-async def test_the_window_search_never_looks_past_tomorrow(hass):
-    """A clip the day after tomorrow must not hold the battery low through the
-    clear day in between: with nothing today and nothing tomorrow, the
-    recommendation rests at the destination."""
-    from freezegun import freeze_time
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
-        run_hub_calculation,
-    )
-
-    hub = _destination_hub("windowcap")
-    inverter = _destination_inverter(hass, hub, "windowcap", "number.dst_normal")
-    inverter.add_to_hass(hass)
-    hass.data[DOMAIN] = {
-        "hubs": {hub.entry_id: {"loads": []}},
-        "loads": {},
-        "load_allocations": {},
-        "inverters": {},
-    }
-    _set_window_states(hass, soc=78, watts=_DAY_AFTER_PEAK)
-
-    with freeze_time("2026-08-14 18:00:00+00:00"):
-        result = run_hub_calculation(hass, hub)
-
-    assert result["forecast_clipped_kwh"] == 0.0
-    assert result["forecast_battery_max_soc"] == 95
-
-    # The same clip one day nearer IS reserved for - the cap is what differs.
-    _set_window_states(hass, soc=78, watts=_TOMORROW_PEAK)
-    hass.data[DOMAIN]["hubs"][hub.entry_id] = {"loads": []}
-    with freeze_time("2026-08-14 18:00:00+00:00"):
-        nearer = run_hub_calculation(hass, hub)
-    assert nearer["forecast_battery_max_soc"] == 80
-
-
-# ── PV clipping forecast: the just-in-time floor drop ─────────────────
-#
-# The maintainer's worked example, end to end. Destination 95 %, a 20 kWh pack,
-# 300 W base consumption, no clip left today and 2 kWh of it tomorrow - so the
-# reserve is 85 %. Production overtakes the house at 08:30, the shed is
-# 2 kWh / 300 W = 6 h 40 min, and the early-start factor asks for 8 h: the floor
-# drops at 00:30 and the evening's house draw comes out of the battery, not the
-# grid.
-
-# Tomorrow's shape: pre-dawn dribble below the 300 W house draw, the crossing at
-# 08:30, and one hour 2 kW above the 5300 W clipping threshold.
-_TOMORROW_DAWN = {
-    "2026-08-15T06:00:00+00:00": 50,
-    "2026-08-15T07:00:00+00:00": 200,
-    "2026-08-15T08:00:00+00:00": 200,
-    "2026-08-15T08:30:00+00:00": 400,
-    "2026-08-15T09:00:00+00:00": 1000,
-    "2026-08-15T10:00:00+00:00": 7300,
-    "2026-08-15T11:00:00+00:00": 0,
-}
-
-
-def _jit_rig(hass, slug):
-    """The worked example's hub, inverter and runtime."""
-    hub = _destination_hub(slug)
-    inverter = _destination_inverter(hass, hub, slug, "number.dst_normal")
-    inverter.add_to_hass(hass)
-    runtime = {"loads": []}
-    hass.data[DOMAIN] = {
-        "hubs": {hub.entry_id: runtime},
-        "loads": {},
-        "load_allocations": {},
-        "inverters": {},
-    }
-    return hub, inverter, runtime
-
-
-def _set_jit_states(hass, soc, watts=None):
-    _set_destination_states(hass, soc=soc)
-    hass.states.async_set(
-        "sensor.dst_forecast", "1.0", {"watts": dict(watts or _TOMORROW_DAWN)}
-    )
-
-
-async def test_the_reserve_is_held_through_the_evening_and_dropped_just_in_time(hass):
-    """The recommendation rests at the 95 % destination all evening, then lands
-    on tomorrow's 85 % reserve at 00:30 - 8 hours before production starts."""
-    from freezegun import freeze_time
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
-        run_hub_calculation,
-    )
-
-    hub, inverter, runtime = _jit_rig(hass, "jit")
-    _set_jit_states(hass, soc=95)
-
-    def at(stamp):
-        with freeze_time(stamp):
-            return run_hub_calculation(hass, hub)
-
-    # The evening. The published clip is TOMORROW's 2 kWh - the window has
-    # rolled over - but the reserve it buys is not applied yet.
-    evening = at("2026-08-14 18:00:00+00:00")
-    assert evening["forecast_absorbable_kwh"] == 2.0
-    assert evening["forecast_battery_max_soc"] == 95
-    assert runtime["_forecast_reservation_due"] is False
-    # The RESERVATION half of the cap asks only about today, and today is spent
-    # - so nothing here is reserving for tomorrow's clip. What holds the pack is
-    # the destination it is sitting on: 95 of 95, so the standing ceiling engages
-    # and the advice is the floor rather than the BMS's own rate (the live bug of
-    # 2026-08-25, where a day with no clip forecast ran the pack to 98 %).
-    assert runtime["_forecast_soc_yielding"] is True
-    assert evening["forecast_charge_limit_w"] == 0
-    assert runtime["_forecast_charge_limiting"] is True
-    # And it is the floor for the honest reason: the meter is nowhere near the
-    # export setpoint at 18:00, so there is no surplus to permit. Nothing is
-    # carried between cycles for a stale correction to live in.
-    assert not [k for k in runtime if "trim" in k]
-
-    for stamp in ("2026-08-14 22:00:00+00:00", "2026-08-15 00:00:00+00:00"):
-        held = at(stamp)
-        assert held["forecast_battery_max_soc"] == 95, f"dropped early at {stamp}"
-        assert held["inverters"][inverter.entry_id][
-            "forecast_battery_max_soc"
-        ] == 95
-
-    # 00:29 - one minute short of the 8 hours the shed is given.
-    assert at("2026-08-15 00:29:00+00:00")["forecast_battery_max_soc"] == 95
-
-    # 00:30 - 6 h 40 min of shed × 1.2 = exactly 8 h before 08:30.
-    dropped = at("2026-08-15 00:30:00+00:00")
-    assert dropped["forecast_battery_max_soc"] == 85
-    assert dropped["inverters"][inverter.entry_id]["forecast_battery_max_soc"] == 85
-    assert runtime["_forecast_reservation_due"] is True
-    # A 10-point fall clears the FORECAST_SOC_HYSTERESIS band in one cycle -
-    # the ratchet does not fight the handover.
-
-
-async def test_nothing_touches_the_charge_register_overnight_below_the_destination(
-    hass,
-):
-    """The same evening with the pack a band below its destination.
-
-    This is where "the cap asks only about today, and today is spent" still
-    holds, and it is the half of the old behaviour worth keeping: under the
-    ceiling, with tomorrow's clip a night away, the pack is left at full rate and
-    this feature writes no charge register in the dark.
-    """
-    from freezegun import freeze_time
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
-        run_hub_calculation,
-    )
-
-    hub, _inverter, runtime = _jit_rig(hass, "jitbelow")
-    # 92 is a full FORECAST_SOC_HYSTERESIS band below the 95 % destination, so
-    # the yield latch cannot be engaged there in either direction.
-    _set_jit_states(hass, soc=92)
-
-    with freeze_time("2026-08-14 18:00:00+00:00"):
-        evening = run_hub_calculation(hass, hub)
-
-    assert evening["forecast_absorbable_kwh"] == 2.0
-    assert evening["forecast_battery_max_soc"] == 95
-    assert runtime["_forecast_soc_yielding"] is False
-    assert evening["forecast_charge_limit_w"] == 5000
-    assert runtime["_forecast_charge_limiting"] is False
-
-
-async def test_the_drop_holds_against_a_faster_night_and_an_early_finish(hass):
-    """Once dropped, dropped. A pack emptying faster than base consumption
-    would make the plain arithmetic say "not yet" again; the latch stops the
-    recommendation climbing back to the destination in the dark."""
-    from freezegun import freeze_time
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
-        run_hub_calculation,
-    )
-
-    hub, _inverter, runtime = _jit_rig(hass, "jitlatch")
-    _set_jit_states(hass, soc=95)
-
-    with freeze_time("2026-08-15 00:30:00+00:00"):
-        assert run_hub_calculation(hass, hub)["forecast_battery_max_soc"] == 85
-
-    # 01:30, twice base consumption taken: 7 h left against 1.2 × 5 h 20 min.
-    with freeze_time("2026-08-15 01:30:00+00:00"):
-        _set_jit_states(hass, soc=93)
-        assert run_hub_calculation(hass, hub)["forecast_battery_max_soc"] == 85
-
-    # The shed finishes hours early: the floor holds the pack at the reserve and
-    # the house moves to the grid, which is exactly the intent.
-    with freeze_time("2026-08-15 04:00:00+00:00"):
-        _set_jit_states(hass, soc=85)
-        assert run_hub_calculation(hass, hub)["forecast_battery_max_soc"] == 85
-
-    # And an SOC dropout afterwards does not re-raise a floor already acted on.
-    with freeze_time("2026-08-15 05:00:00+00:00"):
-        hass.states.async_set("sensor.dst_battery_soc", STATE_UNAVAILABLE)
-        assert run_hub_calculation(hass, hub)["forecast_battery_max_soc"] == 85
-    assert runtime["_forecast_reservation_due"] is True
-
-
-async def test_an_overnight_forecast_improvement_heals_the_reserve_upward(hass):
-    """A dropped reserve still follows the forecast: a smaller clip tomorrow is
-    a rise, and rises are never resisted."""
-    from freezegun import freeze_time
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
-        run_hub_calculation,
-    )
-
-    hub, _inverter, _runtime = _jit_rig(hass, "jitheal")
-    _set_jit_states(hass, soc=95)
-
-    with freeze_time("2026-08-15 00:30:00+00:00"):
-        assert run_hub_calculation(hass, hub)["forecast_battery_max_soc"] == 85
-
-    with freeze_time("2026-08-15 01:00:00+00:00"):
-        _set_jit_states(
-            hass, soc=94, watts={**_TOMORROW_DAWN, "2026-08-15T10:00:00+00:00": 6300}
-        )
-        healed = run_hub_calculation(hass, hub)
-    assert healed["forecast_absorbable_kwh"] == 1.0
-    assert healed["forecast_battery_max_soc"] == 90
-
-
-async def test_an_unknown_soc_overnight_holds_at_the_destination(hass):
-    """No SOC is no basis for evicting a battery - hold, and let the next cycle
-    with a reading decide."""
-    from freezegun import freeze_time
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
-        run_hub_calculation,
-    )
-
-    hub, _inverter, runtime = _jit_rig(hass, "jitnosoc")
-    _set_jit_states(hass, soc=95)
-    hass.states.async_set("sensor.dst_battery_soc", STATE_UNAVAILABLE)
-
-    # 04:00 is well past the 00:30 the drop would otherwise have landed on.
-    with freeze_time("2026-08-15 04:00:00+00:00"):
-        result = run_hub_calculation(hass, hub)
-    assert result["forecast_battery_max_soc"] == 95
-    assert runtime["_forecast_reservation_due"] is False
-
-
-async def test_a_night_too_short_applies_the_reserve_at_once(hass):
-    """Today's clip zeroes with too little night left to shed in: no schedule to
-    keep, so the reservation lands immediately."""
-    from freezegun import freeze_time
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
-        run_hub_calculation,
-    )
-
-    hub, _inverter, runtime = _jit_rig(hass, "jitshort")
-    _set_jit_states(hass, soc=95)
-
-    # 04:00: 4½ h to production against the 8 h the shed is given.
-    with freeze_time("2026-08-15 04:00:00+00:00"):
-        result = run_hub_calculation(hass, hub)
-    assert result["forecast_battery_max_soc"] == 85
-    assert runtime["_forecast_reservation_due"] is True
-
-
-async def test_an_unreadable_base_consumption_falls_back_to_the_plain_drop(hass):
-    """Degraded mode is the pre-scheduling behaviour: apply the reservation as
-    soon as it is known. It can only make the battery arrive early."""
-    from freezegun import freeze_time
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
-        run_hub_calculation,
-    )
-
-    template = _destination_hub("jitnobase")
-    hub = MockConfigEntry(
-        domain=DOMAIN,
-        version=2,
-        minor_version=4,
-        title=template.title,
-        data=dict(template.data),
-        options={**template.options, CONF_BASE_CONSUMPTION: 0},
-    )
-    inverter = _destination_inverter(hass, hub, "jitnobase", "number.dst_normal")
-    inverter.add_to_hass(hass)
-    hass.data[DOMAIN] = {
-        "hubs": {hub.entry_id: {"loads": []}},
-        "loads": {},
-        "load_allocations": {},
-        "inverters": {},
-    }
-    _set_jit_states(hass, soc=95)
-
-    with freeze_time("2026-08-14 18:00:00+00:00"):
-        result = run_hub_calculation(hass, hub)
-    # Threshold 5000 W without base consumption → 2.3 kWh, so 84 % rather than
-    # 85 - the point is that it is applied at 18:00 rather than held.
-    assert result["forecast_battery_max_soc"] == 84
-
-
-# ── PV clipping forecast: the engaged advice, through the real cycle ───
+# ── The engaged advice, through the real cycle ────────────────────────
 #
 # The engaged value is memoryless direct feedback - what the pack is absorbing
-# plus (RECONSTRUCTED export − the export setpoint) - so these run the real hub
+# plus (RECONSTRUCTED export - the export setpoint) - so these run the real hub
 # cycle with a plant on the other side of it and read the loop's own behaviour.
-# The site deliberately draws 500 W against a 300 W configured base: under the
-# old feedforward + integral-trim design that 200 W error parked export short of
-# the Excess trigger until a slow trim walked it back, and here base does not
-# enter the instantaneous path at all.
 
 _FB_SOLAR_W = 8000.0     # measured production, honestly under the hard limit
-_FB_HOUSE_W = 500.0      # what the house really draws (the hub says 300)
-_FB_SETPOINT_W = 4500.0  # export limit 5000 − trigger margin 500
-# Where this plant's feedback equilibrium is: production − house − setpoint.
+_FB_HOUSE_W = 500.0      # what the house really draws
+_FB_SETPOINT_W = 4500.0  # export limit 5000 - trigger margin 500
+# Where this plant's feedback equilibrium is: production - house - setpoint.
 _FB_EQUILIBRIUM_W = _FB_SOLAR_W - _FB_HOUSE_W - _FB_SETPOINT_W  # 3000 W
 
 
@@ -4368,13 +3311,10 @@ def _fb_site(hass, inverter, advice_w):
     }
 
 
-def _fb_rig(hass, slug, soc=88, base=None):
-    """A destination hub whose production is measured, ready for a plant loop.
-
-    ``base`` overrides the hub's base consumption, which is what pins that the
-    instantaneous path does not read it.
-    """
-    hub = _destination_hub(slug, base=300 if base is None else base)
+def _fb_rig(hass, slug, soc=96):
+    """A destination hub (95 %) whose production is measured, parked above the
+    destination and ready for a plant loop."""
+    hub = _destination_hub(slug)
     inverter = _destination_inverter(
         hass, hub, slug, "number.dst_normal", solar_entity="sensor.dst_solar"
     )
@@ -4390,9 +3330,8 @@ def _fb_rig(hass, slug, soc=88, base=None):
         "sensor.dst_solar", str(_FB_SOLAR_W),
         {"device_class": "power", "unit_of_measurement": "W"},
     )
-    # Start the plant at the OLD design's equilibrium (production − anchor,
-    # anchor = limit − margin + base), which is 200 W of battery too much and
-    # 200 W of export too little. One cycle of the new controller corrects it.
+    # Start the plant 200 W of battery too much and 200 W of export too little.
+    # One cycle of the controller corrects it.
     _fb_site(hass, inverter, _FB_SOLAR_W - (_FB_SETPOINT_W + 300))
     return hub, inverter, runtime
 
@@ -4402,16 +3341,9 @@ async def test_the_advice_puts_the_site_on_the_excess_trigger_at_once(hass):
 
     Closed loop: each cycle's published advice becomes the next cycle's battery
     power and CT reading, and the charge control's enforcement narrows the Excess
-    allowance as it does in production. The house draws 500 W against the hub's
-    300 W base, which under the feedforward + trim design parked export 200 W
-    under the trigger and left the site's Excess margin at −200 W - a load's
-    width from firing - until twenty minutes of integration had walked it back.
-
-    Direct feedback closes it on the FIRST cycle: the meter says export is
-    200 W short, so the battery gives exactly 200 W back, export lands on
-    (limit − margin) and the margin closes onto the trigger. base_consumption is
-    never consulted here - it goes on being exact where it belongs, in the
-    clipping integral.
+    allowance as it does in production. Direct feedback closes it on the FIRST
+    cycle: the meter says export is 200 W short, so the battery gives exactly
+    200 W back and export lands on (limit - margin).
     """
     from freezegun import freeze_time
     from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
@@ -4419,87 +3351,37 @@ async def test_the_advice_puts_the_site_on_the_excess_trigger_at_once(hass):
     )
 
     hub, inverter, runtime = _fb_rig(hass, "feedback")
-    old_design = _FB_SOLAR_W - (_FB_SETPOINT_W + 300)   # 3200 W
+    start = _FB_SOLAR_W - (_FB_SETPOINT_W + 300)   # 3200 W
 
     with freeze_time("2026-08-14 08:00:00+00:00") as frozen:
-        # One cycle, and the clock has not even moved: there is no time constant
-        # to elapse, because there is no integrator.
         result = run_hub_calculation(hass, hub)
         advice = result["forecast_charge_limit_w"]
-        assert runtime["_forecast_charge_limiting"] is True
-        assert advice == _FB_EQUILIBRIUM_W == old_design - 200
+        assert runtime["_forecast_soc_yielding"] is True
+        assert advice == _FB_EQUILIBRIUM_W == start - 200
 
-        # Applied, the site sits ON the trigger - export exactly (limit − margin)
-        # - and it is a fixed point: zero error means "permit what you already
-        # take", so the value repeats for as long as the plant holds still.
+        # Applied, the site sits ON the trigger and it is a fixed point: zero
+        # error means "permit what you already take".
         for _ in range(20):
             frozen.tick(10)
             _fb_site(hass, inverter, advice)
             result = run_hub_calculation(hass, hub)
             advice = result["forecast_charge_limit_w"]
-            # Within the amps↔watts round trip of the CT reading.
+            # Within the amps<->watts round trip of the CT reading.
             assert advice == pytest.approx(_FB_EQUILIBRIUM_W, abs=2)
 
         assert _FB_SOLAR_W - _FB_HOUSE_W - advice == pytest.approx(
             _FB_SETPOINT_W, abs=2
         )
-        # And the verdict the whole exercise is about fires: export is on
-        # (limit − margin), a margin of 0 IS Excess, and the engaged latch then
-        # widens the band by the Excess hysteresis - which is what the published
-        # margin shows once it has engaged.
         assert result["excess_available"] is True
         assert result["excess_margin_power"] > 0
         # Nothing accumulated anywhere: no trim state to reset, and no stamp.
         assert not [key for key in runtime if "trim" in key]
 
 
-async def test_a_misconfigured_base_changes_nothing_in_the_instantaneous_path(hass):
-    """base_consumption lives in the INTEGRAL only, and this proves the split.
-
-    Two hubs on the same plant, one with a base of 300 W and one with 5000 W -
-    wildly wrong, sixteen times the house draw. The clipping integral must
-    disagree (it is a different threshold, so a different reserve), and the
-    engaged charge advice must be byte-identical, because it is computed from
-    the meter and the pack alone.
-    """
-    from freezegun import freeze_time
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
-        run_hub_calculation,
-    )
-
-    # SOC 96 so the DESTINATION hold is what engages the gate in both: that
-    # boundary is base-independent, while the reservation's ceiling is not (a
-    # 5 kW base really does mean less of the day clips, which is the integral
-    # doing its job).
-    honest_hub, _honest_inv, _ = _fb_rig(hass, "basehonest", soc=96, base=300)
-    wrong_hub, _wrong_inv, _ = _fb_rig(hass, "basewrong", soc=96, base=5000)
-
-    with freeze_time("2026-08-14 08:00:00+00:00"):
-        honest = run_hub_calculation(hass, honest_hub)
-        wrong = run_hub_calculation(hass, wrong_hub)
-
-    # The energy question DOES move - a 5 kW base means the site can place 5 kW
-    # more, so less of the forecast peak clips.
-    assert honest["forecast_clipped_kwh"] > wrong["forecast_clipped_kwh"] == 0.0
-    assert honest["forecast_battery_max_soc"] < wrong["forecast_battery_max_soc"]
-    # Both gates are engaged, on the destination the pack is sitting at.
-    assert honest["forecast_charge_limit_w"] is not None
-    # The power question does not move at all.
-    assert honest["forecast_charge_limit_w"] == pytest.approx(
-        _FB_EQUILIBRIUM_W, abs=2
-    )
-    assert wrong["forecast_charge_limit_w"] == honest["forecast_charge_limit_w"]
-
-
 async def test_the_advice_carries_nothing_out_of_a_cloud(hass):
-    """A cloud is two different cycles, and that is the whole handling.
-
-    The integral trim needed a conditional-integration rule here (the advice is
-    pinned at its floor, the actuator cannot move, so do not integrate) and its
-    correctness rested on that rule firing. Memoryless, the collapse is simply
-    what the meter says now, and the recovery is what it says next - with no
-    earned value to hold, freeze, or re-converge.
-    """
+    """A cloud is two different cycles, and that is the whole handling: the
+    collapse is what the meter says now, the recovery is what it says next -
+    with no earned value to hold, freeze, or re-converge."""
     from freezegun import freeze_time
     from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
         run_hub_calculation,
@@ -4516,8 +3398,8 @@ async def test_the_advice_carries_nothing_out_of_a_cloud(hass):
         assert advice == pytest.approx(_FB_EQUILIBRIUM_W, abs=2)
 
         # The cloud: production collapses below the house draw, so the battery
-        # stops charging and the site imports. A 4.5 kW error, and the honest
-        # answer to it is "charge nothing".
+        # stops charging and the site imports. The honest answer is "charge
+        # nothing".
         hass.states.async_set(
             "sensor.dst_solar", "300",
             {"device_class": "power", "unit_of_measurement": "W"},
@@ -4536,14 +3418,13 @@ async def test_the_advice_carries_nothing_out_of_a_cloud(hass):
                 INVERTER_RT_ENFORCED_CHARGE_W: 0.0
             }
             result = run_hub_calculation(hass, hub)
-            assert runtime["_forecast_charge_limiting"] is True
+            assert runtime["_forecast_soc_yielding"] is True
             if cycle < 20:
                 continue  # the input EMAs are still following the sun down
             assert result["forecast_charge_limit_w"] == 0
 
         # The sun returns to the same plant, and the value comes back to the same
-        # equilibrium - no overshoot on the way, which is what a stale positive
-        # correction would have shown up as.
+        # equilibrium - no overshoot on the way.
         hass.states.async_set(
             "sensor.dst_solar", str(_FB_SOLAR_W),
             {"device_class": "power", "unit_of_measurement": "W"},
@@ -4562,11 +3443,8 @@ async def test_the_advice_carries_nothing_out_of_a_cloud(hass):
 async def test_a_selling_pack_needs_no_freeze_rule(hass):
     """A CHARGE limit cannot correct an export error the battery is causing.
 
-    The integral trim froze for this (a discharging pack is taking nothing for a
-    charge limit to trim, and integrating it would wind a correction earned
-    under a plant that no longer exists). Here the discharge is simply a negative
-    term: the pack SELLS 2 kW, so the arithmetic asks for a discharge, and the
-    clamp at 0 is the honest answer - for as long as it lasts, and not one cycle
+    The pack SELLS 2 kW, so the arithmetic asks for a discharge, and the clamp
+    at 0 is the honest answer - for as long as it lasts, and not one cycle
     longer.
     """
     from freezegun import freeze_time
@@ -4600,19 +3478,16 @@ async def test_a_selling_pack_needs_no_freeze_rule(hass):
             frozen.tick(10)
             _selling()
             result = run_hub_calculation(hass, hub)
-            assert runtime["_forecast_charge_limiting"] is True
+            assert runtime["_forecast_soc_yielding"] is True
             if cycle < 20:
                 continue  # the input EMAs are still crossing into discharge
-            # −2000 + 2000 = 0: the two terms cancel, which is exactly right -
-            # stopping the sale would put those watts back on the meter, so
-            # there is nothing here for the battery to be permitted. And it
-            # stays 0 for as long as the sale lasts, with nothing winding up
-            # behind it.
+            # -2000 + 2000 = 0: stopping the sale would put those watts back on
+            # the meter, so there is nothing here for the battery to be
+            # permitted.
             assert result["forecast_charge_limit_w"] == pytest.approx(0, abs=5)
 
-        # Charging resumes, and so does the permit - from the plant, not from a
-        # value earned before the sale, and never past the equilibrium on the
-        # way (which is what carried state would have looked like).
+        # Charging resumes, and so does the permit - from the plant, never past
+        # the equilibrium on the way.
         for _ in range(30):
             frozen.tick(10)
             _fb_site(hass, inverter, _FB_EQUILIBRIUM_W)
@@ -4627,9 +3502,10 @@ async def test_the_battery_yields_to_an_engaged_excess_load_above_its_destinatio
     """Above the destination the battery is the absorber of LAST RESORT.
 
     An engaged Excess EVSE drawing 2300 W displaces battery charging watt for
-    watt above the 95 % destination; below it, the battery is served first and
-    the same car changes nothing. The draw arrives through the real
-    reconstruction, so the verdict that engaged the car does not move either.
+    watt above the 95 % destination; below it, the battery is served first at
+    full rate and the same car changes nothing. The draw arrives through the
+    real reconstruction, so the verdict that engaged the car does not move
+    either.
     """
     from freezegun import freeze_time
     from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
@@ -4681,7 +3557,7 @@ async def test_the_battery_yields_to_an_engaged_excess_load_above_its_destinatio
         {"device_class": "power", "unit_of_measurement": "W"},
     )
     # The pack is absorbing 3 kW and the meter is pinned at the 5 kW wall, so
-    # the engaged value is 3000 + (5000 − 4500) = 3500 W of permit.
+    # the engaged value is 3000 + (5000 - 4500) = 3500 W of permit.
     hass.states.async_set(
         "sensor.dst_battery_power", "-3000",
         {"device_class": "power", "unit_of_measurement": "W"},
@@ -4693,15 +3569,13 @@ async def test_the_battery_yields_to_an_engaged_excess_load_above_its_destinatio
         # What the charge control is enforcing, which production always
         # publishes while the cap is engaged: with the pack sitting ON its
         # enforced rate it has no headroom, so the reconstruction leaves the
-        # car's freed power on the EXPORT side instead of handing it to the
-        # battery - see ``_reconstruct_placement``.
+        # car's freed power on the EXPORT side - see ``_reconstruct_placement``.
         hass.data[DOMAIN]["inverters"][inverter.entry_id] = {
             INVERTER_RT_ENFORCED_CHARGE_W: 3000.0
         }
         for _ in range(repeats):
             # Physics: the car's draw comes off the meter, and the engine's
-            # feedback loop plus reconstruction put it back - which is what
-            # makes the reconstruction safe to steer on.
+            # feedback loop plus reconstruction put it back.
             hass.states.async_set(
                 "sensor.dst_phase_a", str(-(5000.0 - draw_w) / 230.0),
                 {"device_class": "current", "unit_of_measurement": "A"},
@@ -4725,13 +3599,14 @@ async def test_the_battery_yields_to_an_engaged_excess_load_above_its_destinatio
         # without it - the reconstruction is what makes the yield safe.
         assert drawing["excess_available"] == idle["excess_available"]
 
-        # Below the destination the battery comes first: same car, no yield.
+        # Below the destination the battery comes first, at FULL rate: same
+        # car, no yield, nothing reserved.
         hass.states.async_set(
             "sensor.dst_battery_soc", "88",
             {"device_class": "battery", "unit_of_measurement": "%"},
         )
         below = cycle(10.0)
-        assert below["forecast_charge_limit_w"] == pytest.approx(3500, abs=2)
+        assert below["forecast_charge_limit_w"] == 5000
 
 
 async def test_the_verdict_does_not_flap_while_the_battery_yields_above_target(hass):
@@ -4796,6 +3671,7 @@ async def test_the_verdict_does_not_flap_while_the_battery_yields_above_target(h
         "sensor.dst_solar", "8000",
         {"device_class": "power", "unit_of_measurement": "W"},
     )
+
     def stage(export_w, battery_w, enforced_w, evse_amps, repeats=20):
         """Hold one physical state until the EMAs have followed it, then read."""
         hass.data[DOMAIN]["inverters"][inverter.entry_id] = {
@@ -4818,10 +3694,10 @@ async def test_the_verdict_does_not_flap_while_the_battery_yields_above_target(h
         return result
 
     with freeze_time("2026-08-14 08:00:00+00:00"):
-        # 1. Clipping window, car idle: 8000 W produced, 500 W house, the
-        #    battery on its enforced 3000 W, 4500 W leaving - export exactly on
-        #    the trigger, and Excess on precisely because the allowance is the
-        #    enforced rate rather than the 5 kW nameplate.
+        # 1. Car idle: 8000 W produced, 500 W house, the battery on its enforced
+        #    3000 W, 4500 W leaving - export exactly on the trigger, and Excess
+        #    on precisely because the allowance is the enforced rate rather
+        #    than the 5 kW nameplate.
         idle = stage(4500.0, 3000.0, 3000.0, 0.0)
         assert idle["excess_available"] is True
         # Export ON the setpoint: zero error, so the permit is what the pack
@@ -4832,9 +3708,7 @@ async def test_the_verdict_does_not_flap_while_the_battery_yields_above_target(h
         #    exported. The verdict must not move - and the battery yields.
         engaged = stage(2200.0, 3000.0, 3000.0, 10.0)
         assert engaged["excess_available"] is True
-        # Unmoved to within the EMAs' own 0.01 A (2.3 W) output rounding, one
-        # step per term. A bare >= passed only while the draw's EMA advanced
-        # twice a cycle: converged ahead of the grid's, it read the margin high.
+        # Unmoved to within the EMAs' own 0.01 A (2.3 W) output rounding.
         assert engaged["excess_margin_power"] >= idle["excess_margin_power"] - 5
         assert engaged["forecast_charge_limit_w"] == pytest.approx(
             3000 - 2300, abs=2
@@ -4851,27 +3725,16 @@ async def test_the_verdict_does_not_flap_while_the_battery_yields_above_target(h
         )
 
 
-# ── PV clipping forecast: the destination is a STANDING ceiling ────────
+# ── The destination is a STANDING ceiling ──────────────────────────────
 #
-# The live event of 2026-08-25. Destination 95 %, a 20 kWh pack, and a day the
-# forecast said would clip NOTHING: the charge advice's first test was
-# "absorbable_kwh <= 0 → full rate", so the pack crossed 95 % at 08:55 UTC and
-# ran to 98 % at the BMS's own 80 A while the maintainer watched. The 5 % above
-# the destination is the buffer for a day that beats the forecast, and it must
-# not be spent by a forecast that under-read the day.
-
-# A clear day whose every block is far below the 5300 W clipping threshold:
-# nothing to reserve for, all day, which is the state the bug needed.
-_NO_CLIP_DAY = {
-    "2026-08-25T08:00:00+00:00": 3000,
-    "2026-08-25T09:00:00+00:00": 4000,
-    "2026-08-25T10:00:00+00:00": 4000,
-    "2026-08-25T11:00:00+00:00": 0,
-}
+# The live event of 2026-08-25. Destination 95 %, a 20 kWh pack: the pack must
+# stop at its destination instead of running on to 98 % at the BMS's own rate.
+# The 5 % above the destination is the buffer for a day that beats the forecast
+# and it must not be spent.
 
 
 def _no_clip_rig(hass, slug, soc, solar_w=4000.0, normal_entity="number.dst_normal"):
-    """The destination rig on a day with nothing forecast to clip."""
+    """The destination rig with the PV production measured."""
     hub = _destination_hub(slug)
     inverter = _destination_inverter(
         hass, hub, slug, normal_entity, solar_entity="sensor.dst_solar"
@@ -4885,7 +3748,6 @@ def _no_clip_rig(hass, slug, soc, solar_w=4000.0, normal_entity="number.dst_norm
         "inverters": {},
     }
     _set_destination_states(hass, soc=soc)
-    hass.states.async_set("sensor.dst_forecast", "1.0", {"watts": dict(_NO_CLIP_DAY)})
     hass.states.async_set(
         "sensor.dst_solar", str(solar_w),
         {"device_class": "power", "unit_of_measurement": "W"},
@@ -4894,11 +3756,10 @@ def _no_clip_rig(hass, slug, soc, solar_w=4000.0, normal_entity="number.dst_norm
 
 
 async def test_the_destination_stops_the_charge_with_nothing_forecast_to_clip(hass):
-    """The live event, replayed: SOC 93 → 94 → 95 → 96 → 97, then back down.
+    """The live event, replayed: SOC 93 -> 94 -> 95 -> 96 -> 97, then back down.
 
-    Full rate below the destination - under the ceiling, with nothing reserved,
-    refilling is right - and the floor from 95 on, with the latch engaged. Before
-    the reorder every one of these cycles published the full 5 kW.
+    Full rate below the destination and the floor from 95 on, with the latch
+    engaged.
     """
     from freezegun import freeze_time
     from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
@@ -4915,54 +3776,38 @@ async def test_the_destination_stops_the_charge_with_nothing_forecast_to_clip(ha
         with freeze_time("2026-08-25 09:00:00+00:00"):
             return run_hub_calculation(hass, hub)
 
-    # Nothing is reserved anywhere: the ceiling IS the destination all morning.
-    first = at_soc(93)
-    assert first["forecast_absorbable_kwh"] == 0.0
-    assert first["forecast_battery_max_soc"] == 95
-
     for soc in (93, 94):
         result = at_soc(soc)
         assert result["forecast_charge_limit_w"] == 5000, f"held at SOC {soc}"
-        assert runtime["_forecast_charge_limiting"] is False
         assert runtime["_forecast_soc_yielding"] is False
+        assert result["inverters"][inverter.entry_id]["forecast_charge_limiting"] is False
 
-    # 08:55 UTC on the maintainer's site: the crossing. Production is under the
-    # export limit, so there is no overshoot to charge with and the advice is the
-    # floor - the pack parks at its destination instead of running to 98 %.
+    # The crossing. Production is under the export limit, so there is no
+    # overshoot to charge with and the advice is the floor.
     for soc in (95, 96, 97):
         result = at_soc(soc)
         assert result["forecast_charge_limit_w"] == 0, f"ran on at SOC {soc}"
-        assert runtime["_forecast_charge_limiting"] is True
         assert runtime["_forecast_soc_yielding"] is True
-        # The per-inverter advice the charge control actually drives.
-        assert result["inverters"][inverter.entry_id]["forecast_charge_limit_w"] == 0
-        # And the ceiling is still the destination - this is a POWER hold, not a
-        # reservation: nothing was carved out below 95.
-        assert result["forecast_battery_max_soc"] == 95
+        own = result["inverters"][inverter.entry_id]
+        assert own["forecast_charge_limit_w"] == 0
+        assert own["forecast_charge_limiting"] is True
 
-    # A tick back inside the band still holds (the yield latch releases a full
+    # A tick back inside the band still holds (the latch releases a full
     # FORECAST_SOC_HYSTERESIS below the destination, not on the first tick).
     for soc in (94, 93):
         assert at_soc(soc)["forecast_charge_limit_w"] == 0, f"released at SOC {soc}"
 
-    # The evening: the house takes the pack down a full band and the hold lets
-    # go. Below the ceiling, full rate is the right answer again.
+    # The evening: the house takes the pack down a full band and the hold lets go.
     released = at_soc(92)
     assert released["forecast_charge_limit_w"] == 5000
-    assert runtime["_forecast_charge_limiting"] is False
     assert runtime["_forecast_soc_yielding"] is False
 
 
 async def test_a_parked_pack_accumulates_nothing_at_all(hass):
     """An afternoon parked on the floor leaves nothing behind to kick.
 
-    A parked pack reports ``limiting`` with its advice pinned at 0 against a
-    standing 4.5 kW export error - the regime the deleted integral trim needed
-    its freeze-at-floor rule for, because without it an afternoon of these
-    cycles integrated to the clamp and the first real surplus arrived with a
-    kilowatt of stale correction on top of it. Memoryless, there is nothing to
-    freeze and nothing carried: every cycle is the same recomputation, and the
-    hub runtime never grows a value for it.
+    Memoryless: every cycle is the same recomputation, and the only state the
+    advice carries in the hub runtime is the destination latch.
     """
     from freezegun import freeze_time
     from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
@@ -4978,43 +3823,15 @@ async def test_a_parked_pack_accumulates_nothing_at_all(hass):
             frozen.tick(10)
             result = run_hub_calculation(hass, hub)
             assert result["forecast_charge_limit_w"] == 0
-            assert runtime["_forecast_charge_limiting"] is True
-        # No integrator, no stamp, no accumulated correction - the only state
-        # the ADVICE carries is the three latches and the ceiling ratchet.
-        advice_state = [
-            "_forecast_charge_limiting",
-            "_forecast_held",
-            "_forecast_max_soc",
-            "_forecast_parse_memo",
-            "_forecast_reservation_due",
-            "_forecast_soc_yielding",
+            assert runtime["_forecast_soc_yielding"] is True
+        assert sorted(k for k in runtime if k.startswith("_forecast")) == [
+            "_forecast_soc_yielding"
         ]
-        # The observers DO accumulate, and deliberately: measuring forecast
-        # accuracy and peakiness is what they are for. Excluded by name rather
-        # than folded into the list above, so the ADVICE's statelessness stays
-        # exactly the assertion it was - an integrator sneaking back into the
-        # advice still fails here - and so the list does not depend on whether
-        # a given rig configures its forecast per inverter or hub-wide (the
-        # gain observer is per inverter, and only runs where devices are).
-        observer_state = {
-            "_forecast_clipped_observer",
-            "_forecast_gain_observer",
-            "_forecast_obs_mono",
-            "_forecast_peak_observer",
-        }
-        assert sorted(
-            k
-            for k in runtime
-            if k.startswith("_forecast") and k not in observer_state
-        ) == advice_state
 
 
 async def test_a_site_with_no_ceiling_source_is_untouched_by_the_hold(hass):
     """No ceiling source anywhere: the destination is 100 %, so the gate cannot
-    engage below it and such a site behaves exactly as it did before.
-
-    The whole SOC range on the same clear day, against the old rule's answer.
-    """
+    engage below it and such a site charges at full rate all the way up."""
     from freezegun import freeze_time
     from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
         run_hub_calculation,
@@ -5032,11 +3849,9 @@ async def test_a_site_with_no_ceiling_source_is_untouched_by_the_hold(hass):
         with freeze_time("2026-08-25 09:00:00+00:00"):
             return run_hub_calculation(hass, hub)
 
-    assert at_soc(90)["forecast_battery_max_soc"] == 100
     for soc in range(0, 100, 7):
         result = at_soc(soc)
         assert result["forecast_charge_limit_w"] == 5000, f"held at SOC {soc}"
-        assert runtime["_forecast_charge_limiting"] is False
         assert runtime["_forecast_soc_yielding"] is False
     for soc in (96, 97, 98, 99):
         assert at_soc(soc)["forecast_charge_limit_w"] == 5000, f"held at SOC {soc}"
@@ -5048,17 +3863,16 @@ async def test_a_site_with_no_ceiling_source_is_untouched_by_the_hold(hass):
 
 
 async def test_the_parked_battery_hands_the_surplus_to_the_excess_verdict(hass):
-    """Why the hold must report ``limiting`` - the other half of the fix.
+    """Why the hold must report ``limiting``.
 
     A held advice sends the control down its LIMITING branch, which publishes
     what the register really permits (INVERTER_RT_ENFORCED_CHARGE_W). That is
-    what narrows the Excess verdict's battery allowance to the floor, and it is
-    load-bearing: it is how the surplus a parked battery refuses reaches the
-    Excess loads that exist to soak it up.
+    what narrows the Excess verdict's battery allowance to the floor: it is how
+    the surplus a parked battery refuses reaches the Excess loads that exist to
+    soak it up.
 
-    The plant: 4800 W produced (exactly the advice anchor, so no overshoot), a
-    300 W house, the battery parked and taking nothing, and 4500 W leaving - the
-    export limit less the trigger margin, saturated.
+    The plant: 4800 W produced, a 300 W house, the battery parked and taking
+    nothing, and 4500 W leaving - the export limit less the trigger margin.
     """
     from freezegun import freeze_time
     from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
@@ -5089,7 +3903,7 @@ async def test_the_parked_battery_hands_the_surplus_to_the_excess_verdict(hass):
         # its destination with no overshoot to admit.
         parked = cycle(0.0)
         assert parked["forecast_charge_limit_w"] == pytest.approx(0, abs=2)
-        assert runtime["_forecast_charge_limiting"] is True
+        assert runtime["_forecast_soc_yielding"] is True
         # Allowance = the export limit less the trigger margin, and nothing at
         # all for a battery that may take nothing - so the 4500 W leaving the
         # site sits exactly on it and Excess fires. The reading is +500 rather
@@ -5104,6 +3918,7 @@ async def test_the_parked_battery_hands_the_surplus_to_the_excess_verdict(hass):
         unnarrowed = cycle(None)
         assert unnarrowed["excess_margin_power"] == pytest.approx(-5000.0, abs=1.0)
         assert unnarrowed["excess_available"] is False
+
 
 
 async def test_grid_phases_in_watts_are_converted_to_amps(
@@ -5789,20 +4604,13 @@ async def _add_soc_control(hass, inverter_entry, *, armed=True, slots=100, norma
     return sensor
 
 
-def _soc_advice_cycle(inverter_entry, advice_soc):
-    """Run the cycle with one crafted recommended max SOC.
-
-    The engine is patched out for the same reason as in the charge-limit block:
-    these tests are about who writes the slots and when, not about how the
-    clipping forecast arrives at a ceiling.
-    """
+def _soc_cycle(inverter_entry):
+    """Run the cycle with the engine patched out: these tests are about who
+    writes the slots and when - they follow the normal SOC source - not about
+    the engine's result."""
     return patch(
         "custom_components.dynamic_ocpp_evse.sensor.run_hub_calculation",
-        return_value={
-            "inverters": {
-                inverter_entry.entry_id: {"forecast_battery_max_soc": advice_soc}
-            },
-        },
+        return_value={"inverters": {inverter_entry.entry_id: {}}},
     )
 
 
@@ -5857,24 +4665,23 @@ async def test_soc_control_registers_as_its_own_site_cycle_worker(
 
 
 async def test_the_site_cycle_writes_every_configured_slot(
-    hass, mock_hub_entry, soc_inverter_entry
+    hass, mock_hub_entry, soc_inverter_entry_with_normal
 ):
-    """The fan-out through the real cycle: one recommendation, both slots."""
-    sensor = await _add_soc_control(hass, soc_inverter_entry)
+    """The fan-out through the real cycle: one normal ceiling, both slots."""
+    soc_inverter_entry = soc_inverter_entry_with_normal
+    sensor = await _add_soc_control(hass, soc_inverter_entry, normal=70)
 
-    with _accepting_slots(hass) as mock_call, _soc_advice_cycle(
-        soc_inverter_entry, 70.0
-    ):
+    with _accepting_slots(hass) as mock_call, _soc_cycle(soc_inverter_entry):
         await _run_site_cycle(hass, mock_hub_entry)
 
         assert _slot_writes(mock_call) == [(eid, 70.0) for eid in SOC_SLOTS]
-        # The state is what is being enforced - the min() of the recommendation
-        # and the normal ceiling, which here defaults to 100.
+        # The state is what is being enforced - the normal ceiling itself, so
+        # the control is idle (nothing is held below what its owner asked for).
         assert sensor.native_value == 70.0
         attributes = sensor.extra_state_attributes
-        assert attributes["control_state"] == CONTROL_STATE_LIMITING
-        assert attributes["recommended_value"] == 70.0
-        assert attributes["normal_value"] == 100.0
+        assert attributes["control_state"] == CONTROL_STATE_IDLE
+        assert "recommended_value" not in attributes
+        assert attributes["normal_value"] == 70.0
         # Read BEFORE the write, so these are what the inverter last reported.
         assert attributes["slot_values"] == {eid: 100.0 for eid in SOC_SLOTS}
         assert attributes["seconds_since_write"] == 0
@@ -5896,9 +4703,7 @@ async def test_nothing_is_written_while_the_soc_switch_is_off(
     """Default off, checked per call - a faster cadence cannot leak a write."""
     sensor = await _add_soc_control(hass, soc_inverter_entry, armed=False)
 
-    with _accepting_slots(hass) as mock_call, _soc_advice_cycle(
-        soc_inverter_entry, 70.0
-    ):
+    with _accepting_slots(hass) as mock_call, _soc_cycle(soc_inverter_entry):
         for _ in range(5):
             await _run_site_cycle(hass, mock_hub_entry)
 
@@ -5912,17 +4717,14 @@ async def test_nothing_is_written_while_the_soc_switch_is_off(
     }
 
 
-async def test_the_normal_entity_owns_the_ceiling_and_the_forecast_only_lowers_it(
+async def test_the_slots_follow_the_normal_entity(
     hass, mock_hub_entry, soc_inverter_entry_with_normal
 ):
-    """min() at the entity level: an owner asking for 80 gets 80 while the
-    forecast is happy with 95."""
+    """The normal entity owns the ceiling: an owner asking for 80 gets 80."""
     soc_inverter_entry = soc_inverter_entry_with_normal
     sensor = await _add_soc_control(hass, soc_inverter_entry, normal=80)
 
-    with _accepting_slots(hass) as mock_call, _soc_advice_cycle(
-        soc_inverter_entry, 95.0
-    ):
+    with _accepting_slots(hass) as mock_call, _soc_cycle(soc_inverter_entry):
         await _run_site_cycle(hass, mock_hub_entry)
 
     assert _slot_writes(mock_call) == [(eid, 80.0) for eid in SOC_SLOTS]
@@ -5941,9 +4743,7 @@ async def test_an_unreadable_normal_entity_defers_the_writes(
     sensor = await _add_soc_control(hass, soc_inverter_entry, normal=80)
     hass.states.async_set(SOC_NORMAL_ENTITY, STATE_UNAVAILABLE)
 
-    with _accepting_slots(hass) as mock_call, _soc_advice_cycle(
-        soc_inverter_entry, 70.0
-    ):
+    with _accepting_slots(hass) as mock_call, _soc_cycle(soc_inverter_entry):
         await _run_site_cycle(hass, mock_hub_entry)
 
     assert _slot_writes(mock_call) == []
@@ -5956,15 +4756,14 @@ async def test_an_unreadable_normal_entity_defers_the_writes(
 
 
 async def test_an_unreadable_slot_is_skipped_and_its_sibling_is_written(
-    hass, mock_hub_entry, soc_inverter_entry
+    hass, mock_hub_entry, soc_inverter_entry_with_normal
 ):
     """One dead slot degrades this to partial control, not to none."""
-    sensor = await _add_soc_control(hass, soc_inverter_entry)
+    soc_inverter_entry = soc_inverter_entry_with_normal
+    sensor = await _add_soc_control(hass, soc_inverter_entry, normal=70)
     hass.states.async_set(SOC_SLOTS[0], STATE_UNAVAILABLE)
 
-    with _accepting_slots(hass) as mock_call, _soc_advice_cycle(
-        soc_inverter_entry, 70.0
-    ):
+    with _accepting_slots(hass) as mock_call, _soc_cycle(soc_inverter_entry):
         await _run_site_cycle(hass, mock_hub_entry)
 
     assert _slot_writes(mock_call) == [(SOC_SLOTS[1], 70.0)]
@@ -5987,20 +4786,21 @@ async def test_the_soc_sensor_goes_unavailable_with_a_dead_site_cycle(
     # Before any cycle there is no publication to be fresh.
     assert sensor.available is False
 
-    with _accepting_slots(hass), _soc_advice_cycle(soc_inverter_entry, 70.0):
+    with _accepting_slots(hass), _soc_cycle(soc_inverter_entry):
         await _run_site_cycle(hass, mock_hub_entry)
 
     assert sensor.available is True
 
 
 async def test_soc_update_entity_refreshes_without_writing(
-    hass, mock_hub_entry, soc_inverter_entry
+    hass, mock_hub_entry, soc_inverter_entry_with_normal
 ):
     """``homeassistant.update_entity`` must not become a second writer on the
     slots, at whatever rate an automation calls it."""
-    sensor = await _add_soc_control(hass, soc_inverter_entry)
+    soc_inverter_entry = soc_inverter_entry_with_normal
+    sensor = await _add_soc_control(hass, soc_inverter_entry, normal=70)
 
-    with _accepting_slots(hass), _soc_advice_cycle(soc_inverter_entry, 70.0):
+    with _accepting_slots(hass), _soc_cycle(soc_inverter_entry):
         await _run_site_cycle(hass, mock_hub_entry)
 
     with patch(
@@ -6026,12 +4826,41 @@ async def test_removing_the_soc_sensor_releases_its_worker_slot(
         sensor._on_remove.pop()()
 
     assert workers == {}
-    with _accepting_slots(hass) as mock_call, _soc_advice_cycle(
-        soc_inverter_entry, 70.0
-    ):
+    with _accepting_slots(hass) as mock_call, _soc_cycle(soc_inverter_entry):
         await _run_site_cycle(hass, mock_hub_entry)
 
     assert _slot_writes(mock_call) == []
+
+
+async def test_a_missing_normal_source_raises_a_repair_after_ten_minutes(
+    hass, soc_inverter_entry_with_normal
+):
+    """The configured Normal SOC ceiling source that does not exist at all (not
+    merely unavailable) raises ``soc_source_missing_<entry>`` once it has been
+    absent for SOC_SOURCE_MISSING_S, and the issue goes when the entity exists."""
+    from homeassistant.helpers import issue_registry as ir
+    from custom_components.dynamic_ocpp_evse.control.inverter import (
+        SOC_SOURCE_MISSING_S,
+        send_inverter_soc_limit,
+    )
+
+    entry = soc_inverter_entry_with_normal
+    await _add_soc_control(hass, entry)  # no normal entity state: it is missing
+    issue_id = f"soc_source_missing_{entry.entry_id}"
+    registry = ir.async_get(hass)
+
+    await send_inverter_soc_limit(hass, entry, 1000.0)
+    assert registry.async_get_issue(DOMAIN, issue_id) is None
+
+    await send_inverter_soc_limit(hass, entry, 1000.0 + SOC_SOURCE_MISSING_S - 1)
+    assert registry.async_get_issue(DOMAIN, issue_id) is None
+
+    await send_inverter_soc_limit(hass, entry, 1000.0 + SOC_SOURCE_MISSING_S)
+    assert registry.async_get_issue(DOMAIN, issue_id) is not None
+
+    hass.states.async_set(SOC_NORMAL_ENTITY, "80")
+    await send_inverter_soc_limit(hass, entry, 1000.0 + SOC_SOURCE_MISSING_S + 10)
+    assert registry.async_get_issue(DOMAIN, issue_id) is None
 
 
 # ── Platform gating: each control's entities need its own target ───────
@@ -6605,88 +5434,10 @@ async def test_a_released_limit_hands_the_nameplate_allowance_back(
     assert run_hub_calculation(hass, hub)["excess_margin_power"] < 0
 
 
-# --- The observers run on a PER-INVERTER forecast -----------------------------
-#
-# The gain observer's loop keys on ``FleetMember.forecast_device_ids``. While
-# the forecast rigs here configured the source hub-level (the legacy direct
-# sensor list) it never executed in any test, and shipped a NameError to a
-# live site (2026-08-31: merge_forecast_series used in hub_result and never
-# imported there). This rig is the one that checks the observation lands.
-
-
-def _forecast_device(hass, slug, watts):
-    """A per-array Open-Meteo device with a watts-bearing sensor, as the
-    integration creates them. Returns the device id."""
-    from homeassistant.helpers import device_registry as dr, entity_registry as er
-
-    source = MockConfigEntry(domain="open_meteo_solar_forecast", title=slug)
-    source.add_to_hass(hass)
-    device = dr.async_get(hass).async_get_or_create(
-        config_entry_id=source.entry_id,
-        identifiers={("open_meteo_solar_forecast", slug)},
-        name=slug,
-    )
-    reg = er.async_get(hass).async_get_or_create(
-        "sensor",
-        "open_meteo_solar_forecast",
-        f"{slug}_energy_production_today",
-        device_id=device.id,
-        config_entry=source,
-        suggested_object_id=f"{slug}_energy_production_today",
-    )
-    hass.states.async_set(
-        reg.entity_id, "12.5", {"unit_of_measurement": "kWh", "watts": dict(watts)}
-    )
-    return device.id
-
-
-async def test_a_per_inverter_forecast_drives_the_observers(hass: HomeAssistant):
-    """The cycle completes and the gain observation reaches the inverter.
-
-    Without a per-inverter source this loop is skipped entirely, which is how
-    a missing import reached a real site.
-    """
-    from freezegun import freeze_time
-    from custom_components.dynamic_ocpp_evse.const import (
-        CONF_SOLAR_FORECAST_DEVICE_IDS,
-    )
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
-        run_hub_calculation,
-    )
-
-    hub, inverter, _runtime = _no_clip_rig(hass, "perinv", soc=95, solar_w=4000.0)
-    device_id = _forecast_device(hass, "perinv_array", _NO_CLIP_DAY)
-    # Move the source onto the inverter, which is where a current install has
-    # it - the hub keeps none, so only the per-inverter path can supply a series.
-    hass.config_entries.async_update_entry(
-        inverter, options={**inverter.options,
-                           CONF_SOLAR_FORECAST_DEVICE_IDS: [device_id]}
-    )
-
-    with freeze_time("2026-08-25 09:30:00+00:00"):
-        result = run_hub_calculation(hass, hub)
-        # Two cycles: the first only stamps the monotonic clock, so the second
-        # is the one that actually accumulates a sample.
-        result = run_hub_calculation(hass, hub)
-
-    assert result is not None, "the cycle must not raise"
-    own = result["inverters"][inverter.entry_id]
-    # The observation is published even before a day has closed: the running
-    # gain starts at 1.0 with no days behind it.
-    assert own["forecast_gain"] == 1.0
-    assert own["forecast_gain_days"] == 0
-    assert "forecast_accuracy_pct" in own
-    # And the hub carries the site-level observers.
-    assert "forecast_peakiness_pct" in result
-    assert "forecast_clipped_actual_kwh" in result
-
-
 # --- Inverter sensor definitions --------------------------------------------
 #
-# The hub table has had a round-trip test since it existed; the inverter one had
-# none at all, so a definition could name a data_key nothing publishes, or miss
-# a translation, and only a real install would notice. Same shape of hole as the
-# unreachable observer loop above, one layer up.
+# A definition could name a data_key nothing publishes, or miss a translation,
+# and only a real install would notice - so both tables are round-tripped.
 
 
 def _inverter_defn_sensors(hass, inverter_entry):
@@ -6741,107 +5492,21 @@ async def test_every_inverter_sensor_has_a_name_translation(hass: HomeAssistant)
             assert names[key].get("name"), f"{name}: {key} has no name"
 
 
-async def test_battery_less_array_gets_the_accuracy_sensor(hass: HomeAssistant):
-    """Forecast accuracy follows the array, not the battery.
-
-    The engine's observer loop measures actual ÷ forecast for every member that
-    OWNS a forecast device (hub_result gates on forecast_device_ids alone), so
-    a pure AC-coupled PV inverter - no battery, no advice - computes a value
-    every cycle. The setup gate used to inherit the advice sensors' battery
-    requirement and silently dropped it. Both shapes through the real platform
-    setup: the battery-less array gets accuracy and no battery/advice sensors;
-    the battery inverter with no forecast device of its own gets the advice
-    sensors and no accuracy.
-    """
-    from custom_components.dynamic_ocpp_evse import sensor as sensor_platform
-    from custom_components.dynamic_ocpp_evse.const import (
-        CONF_SOLAR_FORECAST_DEVICE_IDS,
-    )
-
-    hub = _destination_hub("acarray")
-    hub.add_to_hass(hass)
-    # The fleet's battery (capacity 20 kWh) - enables the site forecast.
-    battery_inverter = _destination_inverter(
-        hass, hub, "acarray", "number.dst_normal", forecast=False
-    )
-    battery_inverter.add_to_hass(hass)
-    # The battery-less AC-coupled array, owning its own forecast device.
-    array = MockConfigEntry(
-        domain=DOMAIN,
-        version=2,
-        minor_version=4,
-        title="AC Array",
-        data={
-            CONF_NAME: "AC Array",
-            CONF_ENTITY_ID: "ac_array",
-            ENTRY_TYPE: ENTRY_TYPE_INVERTER,
-            CONF_HUB_ENTRY_ID: hub.entry_id,
-        },
-        options={
-            CONF_SOLAR_PRODUCTION_ENTITY_ID: "sensor.ac_solar",
-            CONF_SOLAR_FORECAST_DEVICE_IDS: ["ac-array-forecast-device"],
-        },
-    )
-    array.add_to_hass(hass)
-    hass.data[DOMAIN] = {
-        "hubs": {hub.entry_id: {"loads": []}},
-        "loads": {},
-        "load_allocations": {},
-        "inverters": {},
-    }
-
-    async def suffixes(entry):
-        captured = []
-        await sensor_platform.async_setup_entry(
-            hass, entry, lambda new, **kw: captured.extend(new)
-        )
-        return {
-            defn.key
-            for s in captured
-            for defn in [getattr(s, "entity_description", None)]
-            if defn is not None
-        }
-
-    array_sensors = await suffixes(array)
-    assert "forecast_accuracy" in array_sensors
-    assert "solar_production" in array_sensors
-    assert not array_sensors & {
-        "battery_soc",
-        "battery_power",
-        "forecast_battery_max_soc",
-        "forecast_charge_limit",
-    }
-
-    battery_sensors = await suffixes(battery_inverter)
-    assert "forecast_battery_max_soc" in battery_sensors
-    assert "forecast_charge_limit" in battery_sensors
-    # No forecast device of its own → nothing for the observer to measure.
-    assert "forecast_accuracy" not in battery_sensors
-
-
 async def test_every_inverter_sensor_key_is_published_by_the_engine(
     hass: HomeAssistant,
 ):
     """A definition naming a data_key the engine never publishes reads unknown
     for ever - the sensor exists, is available, and says nothing.
 
-    Run against the per-inverter forecast rig, so the forecast-gated keys are
-    genuinely produced rather than skipped.
+    Run on a rig with an export limit and a battery SOC entity, so the charge
+    advice is genuinely produced rather than skipped.
     """
     from freezegun import freeze_time
-    from custom_components.dynamic_ocpp_evse.const import (
-        CONF_SOLAR_FORECAST_DEVICE_IDS,
-    )
     from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
         run_hub_calculation,
     )
 
     hub, inverter, _rt = _no_clip_rig(hass, "invkeys", soc=95, solar_w=4000.0)
-    device_id = _forecast_device(hass, "invkeys_array", _NO_CLIP_DAY)
-    hass.config_entries.async_update_entry(
-        inverter,
-        options={**inverter.options, CONF_SOLAR_FORECAST_DEVICE_IDS: [device_id]},
-    )
 
     with freeze_time("2026-08-25 09:30:00+00:00"):
         run_hub_calculation(hass, hub)
@@ -6857,19 +5522,11 @@ async def test_every_hub_sensor_key_is_published_by_the_engine(hass: HomeAssista
     """The same contract for the hub table. It had a properties round-trip but
     nothing tying a definition to a key the producer actually emits."""
     from freezegun import freeze_time
-    from custom_components.dynamic_ocpp_evse.const import (
-        CONF_SOLAR_FORECAST_DEVICE_IDS,
-    )
     from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
         run_hub_calculation,
     )
 
     hub, inverter, _rt = _no_clip_rig(hass, "hubkeys", soc=95, solar_w=4000.0)
-    device_id = _forecast_device(hass, "hubkeys_array", _NO_CLIP_DAY)
-    hass.config_entries.async_update_entry(
-        inverter,
-        options={**inverter.options, CONF_SOLAR_FORECAST_DEVICE_IDS: [device_id]},
-    )
 
     with freeze_time("2026-08-25 09:30:00+00:00"):
         run_hub_calculation(hass, hub)
@@ -6899,8 +5556,8 @@ async def test_floor_semantics_does_not_disturb_the_destination_read(
     hass: HomeAssistant,
 ):
     """Declaring the entities a FLOOR changes nothing about the read side: the
-    configured source is still the destination, the reserve is carved below its
-    value, and a pack above it yields - identical to ceiling semantics."""
+    configured source is still the destination and a pack above it yields -
+    identical to ceiling semantics."""
     from freezegun import freeze_time
     from custom_components.dynamic_ocpp_evse.const import (
         CONF_SOC_LIMIT_SEMANTICS,
@@ -6925,8 +5582,8 @@ async def test_floor_semantics_does_not_disturb_the_destination_read(
 
     own = result["inverters"][inverter.entry_id]
     # Same numbers the ceiling test below asserts: the flag is invisible here.
-    assert own["forecast_battery_max_soc"] == 90
     assert own["forecast_charge_limiting"] is True
+    assert own["forecast_charge_limit_w"] == 0
 
 
 async def test_ceiling_semantics_still_reads_the_destination(hass: HomeAssistant):
@@ -6944,8 +5601,8 @@ async def test_ceiling_semantics_still_reads_the_destination(hass: HomeAssistant
         result = run_hub_calculation(hass, hub)
 
     own = result["inverters"][inverter.entry_id]
-    assert own["forecast_battery_max_soc"] == 90
     assert own["forecast_charge_limiting"] is True
+    assert own["forecast_charge_limit_w"] == 0
 
 
 # --- A PV-only inverter carries no battery, whatever its options say ----------
@@ -7028,385 +5685,6 @@ async def test_a_pv_only_inverter_takes_no_share_of_the_battery_advice(hass):
     assert own["forecast_charge_limit_w"] == 1000
     assert "forecast_charge_limit_w" not in result["inverters"].get(array.entry_id, {})
     assert result["excess_margin_power"] == pytest.approx(-4000.0, abs=1.0)
-
-
-# --- The gain observer keeps a 15-minute series and survives a restart --------
-
-
-def _gain_saved_state(day_iso):
-    """Two weeks' worth of an array reading 0.9 of its forecast: 3 blocks a day
-    of 1000 Wh forecast / 900 Wh measured at 10:00, 12:00 and 14:00."""
-    from datetime import date, timedelta as td
-    day = date.fromisoformat(day_iso)
-    series = []
-    for back in range(1, 8):
-        d = day - td(days=back)
-        for hour in (10, 12, 14):
-            series.append(
-                {"t": f"{d.isoformat()}T{hour:02d}:00:00+02:00", "f": 1000.0, "a": 900.0, "s": 0.0}
-            )
-    return {
-        "day": day_iso,
-        "acc": {"forecast_wh": 3000.0, "actual_wh": 2700.0, "skipped_wh": 0.0},
-        "block": f"{day_iso}T09:00:00+02:00",
-        "block_acc": {"forecast_wh": 100.0, "actual_wh": 90.0, "skipped_wh": 0.0},
-        "series": series,
-        "last_ratio": 0.9,
-    }
-
-
-def test_restore_gain_state_rebuilds_the_gain_from_the_series():
-    """Restored on the same local day: the series, the running day and the open
-    block all come back and the gain is recomputed from the series - 0.9 over
-    7 days - not trusted from a saved scalar."""
-    from datetime import date
-    from custom_components.dynamic_ocpp_evse.engine.forecast_observers import (
-        gain_state,
-        restore_gain_state,
-    )
-
-    runtime = {}
-    assert restore_gain_state(runtime, "inv", _gain_saved_state("2026-09-04"), date(2026, 9, 4))
-    state = runtime["_forecast_gain_observer"]["inv"]
-    assert abs(state["gain"] - 0.9) < 1e-9
-    assert state["days"] == 7
-    assert state["acc"]["forecast_wh"] == 3000.0
-    assert state["block"] == "2026-09-04T09:00:00+02:00"
-    assert state["hourly"][10] == 1.0 and state["hourly"][14] == 1.0
-    # Round trip: what the sensor saves is what the restore reads.
-    saved = gain_state(runtime, "inv")
-    assert saved["series"] == state["series"] and saved["day"] == "2026-09-04"
-    # A second restore never overwrites an observer that has series blocks.
-    assert not restore_gain_state(runtime, "inv", {"series": []}, date(2026, 9, 4))
-
-
-def test_restore_gain_state_merges_onto_an_observer_the_first_cycle_created():
-    """The live order of events: the hub's first cycle creates the observer
-    before the accuracy sensor is added, so the restore has to MERGE - a
-    plain skip threw the whole stored fortnight away on every restart (live
-    2026-09-07: 3 blocks after 3 days of uptime).
-
-    The session's own accumulators win; the stored series is adopted; and a
-    live observer that already has series blocks is never clobbered.
-    """
-    from datetime import date, datetime as dt, timezone as tz, timedelta as td
-    from custom_components.dynamic_ocpp_evse.engine.forecast_observers import (
-        observe_gain,
-        restore_gain_state,
-    )
-
-    runtime = {}
-    local = tz(td(hours=2))
-    observe_gain(
-        runtime, "inv", date(2026, 9, 4), 4000.0, 3600.0, 5 / 60, False,
-        now_local=dt(2026, 9, 4, 9, 10, tzinfo=local),
-    )
-    live = runtime["_forecast_gain_observer"]["inv"]
-    assert live["series"] == []  # nothing closed yet - the restore must win
-    live_acc = dict(live["acc"])
-
-    assert restore_gain_state(runtime, "inv", _gain_saved_state("2026-09-04"), date(2026, 9, 4))
-    state = runtime["_forecast_gain_observer"]["inv"]
-    assert len(state["series"]) == 21 and state["days"] == 7
-    assert abs(state["gain"] - 0.9) < 1e-9
-    # This session's accumulators are kept, not overwritten by the saved copy.
-    assert state["acc"] == live_acc
-    assert state["block"] == "2026-09-04T09:00:00+02:00"
-
-    # A second restore now finds a series and refuses.
-    assert not restore_gain_state(runtime, "inv", {"series": []}, date(2026, 9, 4))
-    assert len(state["series"]) == 21
-
-
-def test_restore_gain_state_drops_a_stale_day_but_keeps_the_series():
-    from datetime import date
-    from custom_components.dynamic_ocpp_evse.engine.forecast_observers import (
-        restore_gain_state,
-    )
-
-    runtime = {}
-    restore_gain_state(runtime, "inv", _gain_saved_state("2026-09-03"), date(2026, 9, 4))
-    state = runtime["_forecast_gain_observer"]["inv"]
-    assert state["acc"] == {} and state["block"] is None and state["block_acc"] == {}
-    assert state["day"] == "2026-09-04"
-    assert abs(state["gain"] - 0.9) < 1e-9 and state["days"] == 7
-
-
-def test_observe_gain_closes_blocks_into_the_series_and_recomputes():
-    """Samples across a block boundary: the first block is closed into the
-    series on rollover, today's accuracy keeps accumulating, and the gain is
-    recomputed from the whole series."""
-    from datetime import date, datetime as dt, timezone as tz, timedelta as td
-    from custom_components.dynamic_ocpp_evse.engine.forecast_observers import (
-        observe_gain,
-        restore_gain_state,
-    )
-
-    runtime = {}
-    restore_gain_state(runtime, "inv", _gain_saved_state("2026-09-04"), date(2026, 9, 4))
-    local = tz(td(hours=2))
-    t = dt(2026, 9, 4, 9, 10, tzinfo=local)
-    # 50 min of 4000 W forecast against 4000 W measured - a perfect block.
-    for step in range(10):
-        out = observe_gain(
-            runtime, "inv", t.date(), 4000.0, 4000.0, 5 / 60, False,
-            now_local=t + td(minutes=5 * step),
-        )
-    state = runtime["_forecast_gain_observer"]["inv"]
-    # 09:00 block closed (its restored 100 Wh + 15 min of 4000 W), 09:15–09:45
-    # closed too, 09:45 block still open.
-    assert state["block"] == "2026-09-04T09:45:00+02:00"
-    assert [b["t"] for b in state["series"][-3:]] == [
-        "2026-09-04T09:00:00+02:00", "2026-09-04T09:15:00+02:00", "2026-09-04T09:30:00+02:00",
-    ]
-    # Seven days at 0.9 plus ~2.6 kWh at 1.0 pulls the gain above 0.9.
-    assert 0.9 < out["forecast_gain"] < 1.0
-    assert out["forecast_gain_days"] == 8
-    assert out["forecast_gain_blocks"] == len(state["series"])
-    # An honest run threw nothing away, which is a different statement from
-    # having no data - see the curtailed case below.
-    assert out["forecast_gain_skipped_pct"] == 0.0
-
-
-def test_observe_gain_says_when_it_is_discarding_the_whole_day():
-    """The off-grid case, live on kozolec 2026-09-07: pack at 99 % against a
-    97 % full-SOC, so every interval is correctly excluded - 300.6 Wh skipped,
-    nothing measured, accuracy null. Correct, and previously indistinguishable
-    from a fresh restart or a failed restore: all three read gain 1.0 over 0
-    days. The skipped share is what separates them."""
-    from datetime import date, datetime as dt, timezone as tz, timedelta as td
-    from custom_components.dynamic_ocpp_evse.engine.forecast_observers import (
-        observe_gain,
-    )
-
-    runtime = {}
-    local = tz(td(hours=2))
-    t = dt(2026, 9, 7, 12, 15, tzinfo=local)
-    for step in range(8):
-        out = observe_gain(
-            runtime, "inv", date(2026, 9, 7), 6785.0, 4263.0, 5 / 60,
-            True,  # constrained: soc 99 >= soc_full 97
-            now_local=t + td(minutes=5 * step),
-        )
-    assert out["forecast_accuracy_pct"] is None
-    assert out["forecast_gain"] == 1.0
-    assert out["forecast_gain_days"] == 0
-    # The one figure that says the observer is starved rather than warming up.
-    assert out["forecast_gain_skipped_pct"] == 100.0
-
-
-def test_observe_gain_reports_no_skipped_share_before_its_first_sample():
-    """Nothing observed is not "0 % discarded" - the sensor must be able to
-    publish "no data yet" instead of a confident zero."""
-    from datetime import date, datetime as dt, timezone as tz, timedelta as td
-    from custom_components.dynamic_ocpp_evse.engine.forecast_observers import (
-        observe_gain,
-    )
-
-    out = observe_gain(
-        {}, "inv", date(2026, 9, 7), None, None, 0.0, False,
-        now_local=dt(2026, 9, 7, 12, 15, tzinfo=tz(td(hours=2))),
-    )
-    assert out["forecast_gain_skipped_pct"] is None
-
-
-async def test_the_accuracy_sensor_restores_the_gain_series(hass: HomeAssistant):
-    """The sensor seeds the observer from its restore data when it is added, and
-    offers the observer's state back as restore data."""
-    from datetime import date
-    from homeassistant.helpers.restore_state import RestoredExtraData
-    from homeassistant.util import dt as dt_util
-    from unittest.mock import patch, AsyncMock
-    from custom_components.dynamic_ocpp_evse.entities.inverter import (
-        INVERTER_SENSOR_DEFINITIONS,
-        LoadJugglerInverterDataSensor,
-    )
-
-    hub = _destination_hub("restore")
-    hub.add_to_hass(hass)
-    array = _destination_inverter(hass, hub, "restore", "number.dst_normal")
-    array.add_to_hass(hass)
-    hass.data[DOMAIN] = {"hubs": {hub.entry_id: {"loads": []}}, "loads": {}, "load_allocations": {}, "inverters": {}}
-
-    defn = next(d for d in INVERTER_SENSOR_DEFINITIONS if d.restores_gain)
-    sensor = LoadJugglerInverterDataSensor(hass, array, "restore_inv", defn)
-    sensor.hass = hass
-    sensor.entity_id = "sensor.restore_inv_forecast_accuracy"
-    today = dt_util.now().date().isoformat()
-    saved = RestoredExtraData(_gain_saved_state(today))
-    with patch.object(
-        LoadJugglerInverterDataSensor, "async_get_last_extra_data", AsyncMock(return_value=saved)
-    ), patch.object(LoadJugglerInverterDataSensor, "async_get_last_state", AsyncMock(return_value=None)):
-        await sensor.async_added_to_hass()
-
-    state = hass.data[DOMAIN]["hubs"][hub.entry_id]["_forecast_gain_observer"][array.entry_id]
-    assert abs(state["gain"] - 0.9) < 1e-9 and state["days"] == 7
-    # And the way back: the restore data offered is the observer's state.
-    offered = sensor.extra_restore_state_data.as_dict()
-    assert offered["series"] == state["series"]
-    assert offered["day"] == today
-
-
-def _off_grid_rig(hass, slug, *, soc="70", battery_w="-2000", solar_w="6542", forecast=None):
-    """An off-grid hub: a battery inverter with a forecast device, no grid CTs
-    and therefore no export limit."""
-    hub = MockConfigEntry(
-        domain=DOMAIN, version=2, minor_version=8, title=f"Off-grid {slug}",
-        data={CONF_NAME: f"Off-grid {slug}", CONF_ENTITY_ID: f"og_{slug}",
-              ENTRY_TYPE: ENTRY_TYPE_HUB},
-        options={CONF_MAIN_BREAKER_RATING: 40, CONF_PHASE_VOLTAGE: 230,
-                 CONF_BASE_CONSUMPTION: 250},
-    )
-    inverter = MockConfigEntry(
-        domain=DOMAIN, version=2, minor_version=8, title=f"Off-grid Inverter {slug}",
-        data={CONF_NAME: f"Off-grid Inverter {slug}",
-              CONF_ENTITY_ID: f"og_inv_{slug}", ENTRY_TYPE: ENTRY_TYPE_INVERTER,
-              CONF_HUB_ENTRY_ID: hub.entry_id},
-        options={
-            CONF_BATTERY_SOC_ENTITY_ID: f"sensor.og_{slug}_soc",
-            CONF_BATTERY_POWER_ENTITY_ID: f"sensor.og_{slug}_batt",
-            CONF_SOLAR_PRODUCTION_ENTITY_ID: f"sensor.og_{slug}_solar",
-            CONF_BATTERY_CAPACITY_KWH: 9.5,
-            CONF_BATTERY_MAX_CHARGE_POWER: 4000,
-        },
-    )
-    for entry in (hub, inverter):
-        entry.add_to_hass(hass)
-    hass.data[DOMAIN] = {"hubs": {hub.entry_id: {"loads": []}}, "loads": {},
-                         "load_allocations": {}, "inverters": {}}
-    # A per-inverter forecast DEVICE, which is what the gain observer keys on.
-    from custom_components.dynamic_ocpp_evse.const import (
-        CONF_SOLAR_FORECAST_DEVICE_IDS,
-    )
-    device_id = _forecast_device(
-        hass,
-        f"og_{slug}_array",
-        forecast if forecast is not None else {
-            "2026-08-14T10:00:00+00:00": 7000,
-            "2026-08-14T11:00:00+00:00": 0,
-        },
-    )
-    hass.config_entries.async_update_entry(
-        inverter,
-        options={**inverter.options, CONF_SOLAR_FORECAST_DEVICE_IDS: [device_id]},
-    )
-    hass.states.async_set(f"sensor.og_{slug}_soc", soc,
-                          {"device_class": "battery", "unit_of_measurement": "%"})
-    hass.states.async_set(f"sensor.og_{slug}_batt", battery_w,
-                          {"device_class": "power", "unit_of_measurement": "W"})
-    hass.states.async_set(f"sensor.og_{slug}_solar", solar_w,
-                          {"device_class": "power", "unit_of_measurement": "W"})
-    return hub, inverter
-
-
-async def test_off_grid_gets_the_clipping_figures_but_no_advice(hass: HomeAssistant):
-    """Off-grid, ``export_limit`` is 0 in the LITERAL sense - nothing can
-    leave - so everything forecast above the house must be stored or thrown
-    away, and the integral is exactly the right question. The reservation is
-    not: throttling the pack off-grid curtails the surplus on the spot, so the
-    ceiling and the rate cap are suppressed (2026-09-07)."""
-    from freezegun import freeze_time
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
-        run_hub_calculation,
-    )
-
-    hub, inverter = _off_grid_rig(hass, "figs")
-    with freeze_time("2026-08-14 08:00:00+00:00"):
-        result = run_hub_calculation(hass, hub)
-
-    # One hour at 7000 W over a 250 W house is 6.75 kWh with nowhere to go but
-    # the battery - the figure the old gate refused to compute at all.
-    assert result["forecast_clipped_kwh"] == pytest.approx(6.75, abs=0.01)
-    assert result["forecast_absorbable_kwh"] > 0
-    assert result["forecast_headroom_deficit_kwh"] is not None
-    # ...and no advice, on the hub or the inverter.
-    assert result["forecast_battery_max_soc"] is None
-    assert result["forecast_charge_limit_w"] is None
-    own = result["inverters"][inverter.entry_id]
-    assert own["forecast_battery_max_soc"] is None
-    assert own["forecast_charge_limit_w"] is None
-    # No latch state left behind for a later cycle to act on.
-    runtime = hass.data[DOMAIN]["hubs"][hub.entry_id]
-    assert "_forecast_max_soc" not in runtime
-    assert "_forecast_charge_limiting" not in runtime
-
-
-async def test_room_needed_is_the_figure_the_reserve_was_sized_on(hass: HomeAssistant):
-    """Three limits, three figures, and only the last one is decided with.
-
-    ``clipped_kwh`` is all surplus above the house; ``absorbable_kwh`` clamps
-    each block to the charge RATE; and both consumers then clamp that to the
-    pack - ``needed = min(absorbable, capacity)`` in ``battery_max_soc`` and
-    ``headroom_deficit_kwh`` alike. So a rate integral running past the pack
-    size is discarded before anything acts on it, which is why the Overview
-    publishes the clamped figure: kozolec displayed "battery can store
-    18.16 kWh" against a 9.5 kWh pack (2026-09-07).
-
-    Six hours of 6000 W over a 250 W house: 5750 W of surplus a block, of which
-    the 4000 W charger can take 4000 - so 34.5 kWh clippable, 24 kWh within the
-    rate, and 9.5 kWh the pack could ever hold.
-    """
-    from freezegun import freeze_time
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
-        run_hub_calculation,
-    )
-
-    hub, _inv = _off_grid_rig(
-        hass,
-        "roomneed",
-        soc="70",
-        forecast={
-            "2026-08-14T10:00:00+00:00": 6000,
-            "2026-08-14T11:00:00+00:00": 6000,
-            "2026-08-14T12:00:00+00:00": 6000,
-            "2026-08-14T13:00:00+00:00": 6000,
-            "2026-08-14T14:00:00+00:00": 6000,
-            "2026-08-14T15:00:00+00:00": 6000,
-            "2026-08-14T16:00:00+00:00": 0,
-        },
-    )
-    with freeze_time("2026-08-14 08:00:00+00:00"):
-        result = run_hub_calculation(hass, hub)
-
-    assert result["forecast_clipped_kwh"] == pytest.approx(34.5, abs=0.01)
-    assert result["forecast_absorbable_kwh"] == pytest.approx(24.0, abs=0.01)
-    # The pack, not the rate integral - and NOT the raw 24 kWh.
-    assert result["forecast_room_needed_kwh"] == pytest.approx(9.5, abs=0.01)
-    # 70 % of a 9.5 kWh pack leaves 2.85 kWh, so 6.65 kWh has nowhere to go.
-    assert result["forecast_headroom_deficit_kwh"] == pytest.approx(6.65, abs=0.01)
-
-
-async def test_off_grid_curtailment_is_judged_on_the_battery(hass: HomeAssistant):
-    """The gain observer needs a curtailment test, and off-grid the export wall
-    cannot supply one: a full pack is what says the array is being throttled."""
-    from freezegun import freeze_time
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
-        run_hub_calculation,
-    )
-
-    # Pack full: the interval is curtailed, so nothing is learned from it.
-    def accumulators(soc, battery_w, slug):
-        """Two cycles a minute apart inside a forecast block - freezegun also
-        freezes time.monotonic(), so without the tick dt is 0 and the observer
-        accumulates nothing at all."""
-        hub, _inv = _off_grid_rig(hass, slug, soc=soc, battery_w=battery_w)
-        with freeze_time("2026-08-14 10:30:00+00:00") as frozen:
-            run_hub_calculation(hass, hub)
-            frozen.tick(60.0)
-            run_hub_calculation(hass, hub)
-        observer = hass.data[DOMAIN]["hubs"][hub.entry_id]["_forecast_gain_observer"]
-        return next(iter(observer.values()))["acc"]
-
-    # Pack full: curtailed, so the interval is skipped rather than learned from.
-    full = accumulators("100", "0", "full")
-    assert full.get("forecast_wh", 0) == 0, "a curtailed interval must not count"
-    assert full.get("skipped_wh", 0) > 0
-
-    # Room and rate to spare: an honest interval, and it counts.
-    room = accumulators("60", "-1000", "room")
-    assert room.get("forecast_wh", 0) > 0, "an honest off-grid interval must count"
-    assert room.get("actual_wh", 0) > 0
-    assert room.get("skipped_wh", 0) == 0
 
 
 async def test_an_off_grid_site_publishes_no_reconstructed_export(hass: HomeAssistant):
@@ -7531,68 +5809,3 @@ async def test_the_settle_dial_reaches_the_evse_builder(
 
     assert _build_evse_load(hass, mock_charger_entry, 230, "wallbox_1", 1, settle_seconds=5.0).draw_settled
     assert not _build_evse_load(hass, mock_charger_entry, 230, "wallbox_1", 1, settle_seconds=60.0).draw_settled
-
-
-async def _clip_run(hass, slug, saved_series_slice=None, with_gain=True):
-    """One off-grid clipping cycle (one hour at 7000 W over a 250 W house),
-    optionally with a restored gain series first. Returns ``(result, inverter,
-    seen)``; ``seen`` is the series ``first_production_at`` was handed."""
-    from datetime import date
-    from freezegun import freeze_time
-    from unittest.mock import patch
-    from custom_components.dynamic_ocpp_evse.engine import hub_result
-    from custom_components.dynamic_ocpp_evse.engine.forecast_observers import (
-        restore_gain_state,
-    )
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
-        run_hub_calculation,
-    )
-
-    hub, inverter = _off_grid_rig(hass, slug)
-    if with_gain:
-        saved = _gain_saved_state("2026-08-14")
-        if saved_series_slice is not None:
-            saved["series"] = saved["series"][:saved_series_slice]
-        restore_gain_state(
-            hass.data[DOMAIN]["hubs"][hub.entry_id], inverter.entry_id, saved,
-            date(2026, 8, 14),
-        )
-    seen = []
-    real = hub_result.first_production_at
-
-    def spy(series, *args, **kwargs):
-        seen.append(dict(series))
-        return real(series, *args, **kwargs)
-
-    with patch.object(hub_result, "first_production_at", spy), freeze_time(
-        "2026-08-14 08:00:00+00:00"
-    ):
-        result = run_hub_calculation(hass, hub)
-    return result, inverter, seen
-
-
-async def test_the_measured_gain_biases_the_clip_integral_but_not_first_production(
-    hass: HomeAssistant,
-):
-    """The array reads 0.9 of its forecast over 7 days: the clip integral runs on
-    6300 W (6.05 kWh over the 250 W house, not 6.75), while
-    ``first_production_at`` is handed the series as published."""
-    result, inverter, seen = await _clip_run(hass, "gainapply")
-    assert result["forecast_clipped_kwh"] == pytest.approx(6.05, abs=0.01)
-    own = result["inverters"][inverter.entry_id]
-    assert own["forecast_gain_applied"] == pytest.approx(0.9)
-    assert sorted(seen[0].values(), reverse=True)[0] == 7000.0
-
-
-async def test_without_a_measured_gain_the_clip_integral_is_unchanged(
-    hass: HomeAssistant,
-):
-    """No observer state, and a series spanning under GAIN_APPLY_MIN_DAYS days:
-    both read exactly as before (6.75 kWh) with an applied gain of 1.0."""
-    for slug, kwargs in (
-        ("nogain", {"with_gain": False}),
-        ("fewdays", {"saved_series_slice": 6}),
-    ):
-        result, inverter, _seen = await _clip_run(hass, slug, **kwargs)
-        assert result["forecast_clipped_kwh"] == pytest.approx(6.75, abs=0.01), slug
-        assert result["inverters"][inverter.entry_id]["forecast_gain_applied"] == 1.0

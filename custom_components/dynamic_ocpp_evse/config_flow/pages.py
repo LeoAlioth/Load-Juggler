@@ -57,7 +57,6 @@ from ..const import (
     CONF_PHASE_VOLTAGE,
     CONF_PLUG_MAX_CURRENT,
     CONF_PLUG_POWER_RATING,
-    CONF_SOLAR_FORECAST_DEVICE_IDS,
     CONF_STATION_MAX_CHARGE_POWER,
     CONF_STATION_MIN_CHARGE_POWER,
     CONF_INVERTER_INPUT_IS_GRID,
@@ -547,50 +546,20 @@ def _unmanaged_household_w(hub_data):
 
 
 def _forecast_overview_lines(hub_data: dict) -> list[str]:
-    """The PV clipping forecast as the hub sees it - empty when it is off.
-
-    The energy figures describe the NEXT clipping window: the rest of today
-    while today still has clip left, tomorrow's peak once it has integrated
-    away (``forecast_window_tomorrow``). The observers' lines appear only once
-    they have data.
-    """
-    if hub_data.get("forecast_clipped_kwh") is None:
-        return []
-    window = "tomorrow" if hub_data.get("forecast_window_tomorrow") else "today"
-    lines = ["", f"**☀️ PV forecast - next clipping window ({window})**"]
-    lines.append(
-        f"- Clippable: {_fmt(hub_data.get('forecast_clipped_kwh'), 'kWh', 2)}"
-        f" · battery room needed: {_fmt(hub_data.get('forecast_room_needed_kwh'), 'kWh', 2)}"
-        f" · nowhere to go: {_fmt(hub_data.get('forecast_headroom_deficit_kwh'), 'kWh', 2)}"
-    )
-    lines.append(
-        f"- Advised battery ceiling: {_fmt(hub_data.get('forecast_battery_max_soc'), '%', 0)}"
-    )
+    """The battery charge-rate advice - empty when it is off."""
     limit = hub_data.get("forecast_charge_limit_w")
-    if limit is not None:
-        limiting = any(
-            (inv or {}).get("forecast_charge_limiting")
-            for inv in (hub_data.get("inverters") or {}).values()
-        )
-        lines.append(
-            f"- Fleet charge limit: {_fmt(limit, 'W', 0)}"
-            f" ({'holding' if limiting else 'released'})"
-        )
-    clipped_today = hub_data.get("forecast_clipped_actual_kwh")
-    if clipped_today is not None:
-        yesterday = hub_data.get("forecast_clipped_actual_yesterday_kwh")
-        lines.append(
-            f"- Clipped so far today: {_fmt(clipped_today, 'kWh', 2)}"
-            + (f" · yesterday: {_fmt(yesterday, 'kWh', 2)}" if yesterday is not None else "")
-        )
-    accuracy = hub_data.get("forecast_accuracy_pct")
-    peakiness = hub_data.get("forecast_peakiness_pct")
-    if accuracy is not None or peakiness is not None:
-        lines.append(
-            f"- Forecast accuracy: {_fmt(accuracy, '%', 0)}"
-            f" · peakiness: {_fmt(peakiness, '%', 0)}"
-        )
-    return lines
+    if limit is None:
+        return []
+    limiting = any(
+        (inv or {}).get("forecast_charge_limiting")
+        for inv in (hub_data.get("inverters") or {}).values()
+    )
+    return [
+        "",
+        "**🔋 Battery charge advice**",
+        f"- Fleet charge limit: {_fmt(limit, 'W', 0)}"
+        f" ({'holding at the destination' if limiting else 'full rate'})",
+    ]
 
 
 def _hub_overview_lines(hass, entry) -> list[str]:
@@ -829,7 +798,7 @@ def _load_overview_lines(hass, entry) -> list[str]:
 
 
 def _inverter_overview_lines(hass, entry) -> list[str]:
-    """Live detail for one inverter entry (output, battery, forecast advice)."""
+    """Live detail for one inverter entry (output, battery, charge advice)."""
     hub_entry_id = entry.data.get(CONF_HUB_ENTRY_ID)
     hub_data, note = _live_hub_data(hass, hub_entry_id)
     own = (hub_data.get("inverters") or {}).get(entry.entry_id) or {}
@@ -907,35 +876,16 @@ def _inverter_overview_lines(hass, entry) -> list[str]:
             f"{_fmt(get_entry_value(entry, CONF_BATTERY_MAX_CHARGE_POWER, None), 'W', 0)}"
             f" / {_fmt(get_entry_value(entry, CONF_BATTERY_MAX_DISCHARGE_POWER, None), 'W', 0)}"
         )
-        if own.get("forecast_battery_max_soc") is not None:
-            lines += ["", "**📈 Forecast advice**"]
-            lines.append(
-                f"- Hold SOC below: {_fmt(own.get('forecast_battery_max_soc'), '%', 0)}"
-            )
+        if own.get("forecast_charge_limit_w") is not None:
+            lines += ["", "**📈 Charge advice**"]
             limiting = own.get("forecast_charge_limiting")
             state = "" if limiting is None else f" ({'holding' if limiting else 'released'})"
             lines.append(
-                f"- Recommended charge limit: {_fmt(own.get('forecast_charge_limit_w'), 'W', 0)}{state}"
+                f"- Recommended charge rate limit: {_fmt(own.get('forecast_charge_limit_w'), 'W', 0)}{state}"
             )
     else:
         lines += ["", "- No battery configured on this inverter"]
 
-    # Independent of the battery: an array's own forecast observation exists
-    # wherever it has a forecast device, battery or not. (Its ``else`` used to
-    # bind to this ``if`` rather than the battery's, so a battery-less array
-    # printed "No battery configured" and a battery WITH no forecast data
-    # printed it under a fully populated Battery section - 2026-09-07.)
-    if own.get("forecast_accuracy_pct") is not None or own.get("forecast_gain") is not None:
-        lines += ["", "**☀️ This array's forecast**"]
-        lines.append(
-            f"- Accuracy today: {_fmt(own.get('forecast_accuracy_pct'), '%', 0)}"
-            f" · learned gain: {_fmt(own.get('forecast_gain'), '', 2)}"
-            + (
-                f" over {own.get('forecast_gain_days')} d"
-                if own.get("forecast_gain_days") is not None
-                else ""
-            )
-        )
     return lines
 
 
@@ -1078,8 +1028,6 @@ def _summary_text(hass, hub_entry_id: str) -> str:
                     "–"
                     f"{_fmt(_hub_slider(hass, hub_entry_id, 'battery_soc_full'), '%', 0)}"
                 )
-            if get_entry_value(inverter, CONF_SOLAR_FORECAST_DEVICE_IDS, None):
-                bits.append("PV forecast active")
             lines.append(f"- {' · '.join(bits)}")
     else:
         lines.append("- No inverter configured - grid capacity only")

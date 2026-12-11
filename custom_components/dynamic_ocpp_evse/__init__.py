@@ -37,6 +37,8 @@ from .const import (
     CONF_EXCESS_TRIGGER_MARGIN,
     CONF_GRID_EXPORT_LIMIT,
     CONF_GRID_EXPORT_LIMIT_PER_PHASE,
+    LEGACY_FORECAST_HUB_KEYS,
+    LEGACY_FORECAST_INVERTER_KEYS,
     CONF_HUB_ENTRY_ID,
     CONF_INVERTER_MAX_POWER,
     CONF_INVERTER_MAX_POWER_PER_PHASE,
@@ -453,6 +455,20 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             entry, data=data, options=options, minor_version=11
         )
         _LOGGER.info("Updated minor version to 11")
+
+    # 2.12: the PV clipping forecast is gone (owner, 2026-12-11) - the battery
+    # ceiling is Load Insights' Max SOC through the Normal SOC ceiling source. Its
+    # settings are dropped from every entry. Idempotent: a rerun finds none.
+    if entry.version == 2 and getattr(entry, "minor_version", 0) < 12:
+        data = dict(entry.data)
+        options = dict(entry.options)
+        for store in (data, options):
+            for key in (*LEGACY_FORECAST_HUB_KEYS, *LEGACY_FORECAST_INVERTER_KEYS):
+                store.pop(key, None)
+        hass.config_entries.async_update_entry(
+            entry, data=data, options=options, minor_version=12
+        )
+        _LOGGER.info("Updated minor version to 12")
 
     return True
 

@@ -23,7 +23,6 @@ from ..calculations.target_calculator import grid_headroom_w, grid_headrooms_w, 
 from ..calculations.catch_up import catch_up_verdict, max_power_w
 from ..calculations.forecast_excess import (
     EARLY_START_MARGIN,
-    clip_load_room_kwh,
     early_blocker,
     early_group,
     forecast_excess_gate,
@@ -61,7 +60,6 @@ from ..const import (
     CONF_ENABLE_MAX_IMPORT_POWER,
     CONF_EXCESS_HYSTERESIS,
     CONF_EXCESS_TRIGGER_MARGIN,
-    CONF_FORECAST_CLIP_EARLY_ENABLED,
     CONF_FORECAST_EXCESS_ENABLED,
     CONF_FORECAST_EXCESS_SOC,
     CONF_FORECAST_EXCESS_SOC_SOURCE,
@@ -105,7 +103,6 @@ from ..const import (
     DEFAULT_DISTRIBUTION_MODE,
     DEFAULT_EXCESS_HYSTERESIS,
     DEFAULT_EXCESS_TRIGGER_MARGIN,
-    DEFAULT_FORECAST_CLIP_EARLY_ENABLED,
     DEFAULT_FORECAST_EXCESS_ENABLED,
     DEFAULT_FORECAST_EXCESS_SOC,
     DEFAULT_FORECAST_EXCESS_SOC_SOURCE,
@@ -179,10 +176,9 @@ from .. import units
 from .auto_detect import check_inversion, check_phase_mapping
 from . import fleet
 from .hub_result import (
-    _CLIP_EARLY_KEY,
     BATTERY_WANTS_FULL_KEY,
     _build_hub_result,
-    _compute_forecast_advice,
+    _compute_charge_advice,
 )
 from .load_builders import (
     _add_loads_to_site,
@@ -617,7 +613,7 @@ def _apply_outage_precharge(hass, hub_entry, hub_runtime, has_grid_cts, members)
     """Decide, each cycle, whether the planned-outage pre-charge is on (JUG-23).
 
     Returns the window ``(start, end)`` while it is on, else None; the caller folds
-    it into ``hub_runtime[BATTERY_WANTS_FULL_KEY]`` for the forecast advice, the
+    it into ``hub_runtime[BATTERY_WANTS_FULL_KEY]`` for the charge advice, the
     early starts and the SOC write-control. Grid-tied sites with a battery only -
     off-grid there is no grid to lose. No setting, an unreadable entity, no
     battery: no window, nothing changes. The only carried state is the hold
@@ -943,89 +939,22 @@ def _apply_forecast_excess(hub_runtime, hub_entry, site, pacing, full_hours):
     )
     hub_runtime["_early_group_on"] = due
     hub_runtime["_excess_by_forecast_on"] = on
-    # The same rule counted back from the PV clipping window instead of the next
-    # full charge (JUG-18): the clip the battery cannot take is the energy, the
-    # hours until the window opens the time left. Its own latches; inert (and
-    # latch-free) unless the hub option is on and the clipping advice has a clip.
-    clip = None if hub_runtime.get(BATTERY_WANTS_FULL_KEY) else _clip_source(hub_runtime, hub_entry)
-    clip_on = clip_due = False
-    clip_pace = 0.0
-    if clip is not None:
-        kwh, start_h, span_h = clip
-        clip_on = forecast_excess_verdict(
-            True, site.battery_soc, gate, band, kwh,
-            hub_runtime.get("_excess_by_clip_on", False),
-        )
-        clip_due, _, _ = early_group(
-            [_load_watts(load, site) for load in group],
-            [
-                clip_load_room_kwh(
-                    load.early_room_kwh, _load_max_watts(load, site), span_h
-                )
-                for load in group
-            ],
-            kwh,
-            start_h,
-            site.battery_max_charge_power,
-            hub_runtime.get("_early_group_clip_on", False),
-        )
-        clip_pace = pace_watts(kwh, start_h + span_h)
-    for key, value in (("_early_group_clip_on", clip_due), ("_excess_by_clip_on", clip_on)):
-        if clip is None:
-            hub_runtime.pop(key, None)
-        else:
-            hub_runtime[key] = value
-    hub_runtime["_clip_active"] = clip if clip_on else None
     for load in site.loads:
-        load.early_start_ok = (
-            (due or (clip_on and clip_due)) and load in group if load in takers else True
-        )
+        load.early_start_ok = due and load in group if load in takers else True
     # who is in the group while it runs, for the headroom hysteresis next cycle
-    hub_runtime["_early_members"] = (
-        {load.load_id for load in group} if due or (clip_on and clip_due) else set()
-    )
-    # Each source's verdict stands only while one of its own loads is due.
-    on_planned = on and (not takers or any(due and load in group for load in takers))
-    on_clip = clip_on and (
-        not takers or any(clip_due and load in group for load in takers)
-    )
-    # which source says it, for the SG Ready heat pump (_apply_sg_ready)
-    hub_runtime["_early_planned_on"] = on_planned
-    hub_runtime["_early_clip_on"] = on_clip
-    on = on_planned or on_clip
+    hub_runtime["_early_members"] = {load.load_id for load in group} if due else set()
+    # The verdict stands only while one of its own loads is due.
+    on = on and (not takers or any(due and load in group for load in takers))
+    # for the SG Ready heat pump (_apply_sg_ready)
+    hub_runtime["_early_planned_on"] = on
     site.forecast_excess = on
-    site.forecast_excess_pace_w = max(
-        pace_watts(planned, hours_left) if on_planned else 0.0,
-        clip_pace if on_clip else 0.0,
-    )
+    site.forecast_excess_pace_w = pace_watts(planned, hours_left) if on else 0.0
     if on:
         _LOGGER.debug(
-            "Forecast Excess ON (SOC %.0f%% >= %s, planned %s kWh%s, paced %.0fW)",
-            site.battery_soc, gate, _fv(planned),
-            " + clipping forecast" if on_clip else "", site.forecast_excess_pace_w,
+            "Forecast Excess ON (SOC %.0f%% >= %s, planned %s kWh, paced %.0fW)",
+            site.battery_soc, gate, _fv(planned), site.forecast_excess_pace_w,
         )
     return on
-
-
-def _clip_source(hub_runtime, hub_entry):
-    """``(kwh, hours_to_start, span_hours)`` of the forecast clip the early start
-    on clipping works from, or None: the hub option off, or the clipping advice
-    has no clip the battery cannot take (``hub_result._compute_forecast_advice``
-    publishes it into ``hub_runtime`` each cycle)."""
-    if not get_entry_value(
-        hub_entry, CONF_FORECAST_CLIP_EARLY_ENABLED, DEFAULT_FORECAST_CLIP_EARLY_ENABLED
-    ):
-        return None
-    clip = hub_runtime.get(_CLIP_EARLY_KEY)
-    return (clip["kwh"], clip["start_h"], clip["span_h"]) if clip else None
-
-
-def _load_max_watts(load, site):
-    """The most a load could absorb per hour: what it really pulls when its
-    absorption-rate sensor says, else its maximum power."""
-    if load.early_rate_w:
-        return load.early_rate_w
-    return load.max_current * site.voltage * max(len(load.active_phases_mask or "A"), 1)
 
 
 def _load_watts(load, site):
@@ -1041,10 +970,8 @@ def _publish_early_start(hass, hub_runtime, site, planned, hours_left, excess_on
     (``early_start_note`` in its runtime, read by the status sensors): while the
     group waits, when it will start and at what power (the sum of the loads in it);
     for a load that sits out, why. None while the verdict is off or the load is
-    already running early. With both sources on (the planned energy and the
-    forecast clip) the earlier start is the one told, the clip's marked as such."""
+    already running early."""
     on = hub_runtime.get("_excess_by_forecast_on", False)
-    clip = hub_runtime.get("_clip_active")
     takers = [load for load in site.loads if _takes_early_verdict(load)]
     members = hub_runtime.get("_early_members", ())
     group = [load for load in takers if early_blocker(load, load.load_id in members) is None]
@@ -1064,19 +991,12 @@ def _publish_early_start(hass, hub_runtime, site, planned, hours_left, excess_on
     start_w = EARLY_START_MARGIN * group_w
     if on and hours_left is not None and group_w > 0 and usable is not None:
         waits.append((hours_left - usable * 1000.0 / start_w, ""))
-    if clip is not None and group_w > 0:
-        kwh, start_h, span_h = clip
-        clip_usable = min(kwh, sum(
-            clip_load_room_kwh(load.early_room_kwh, _load_max_watts(load, site), span_h)
-            for load in group
-        ))
-        waits.append((start_h - clip_usable * 1000.0 / start_w, " for forecast clipping"))
     for load in site.loads:
         load_rt = hass.data[DOMAIN]["loads"].get(load.load_id)
         if load_rt is None:
             continue
         note = None
-        if (on and hours_left is not None or clip is not None) and load in takers:
+        if on and hours_left is not None and load in takers:
             blocker = early_blocker(load, load.load_id in members)
             if blocker:
                 note = f"No early start: {blocker}"
@@ -1621,8 +1541,7 @@ def _apply_sg_ready(hass, hub_runtime, site, excess_on, now):
       the forecast alone is not actual excess.
     - **Recommended / early start**: the forecast-excess early-start verdict for
       the planned energy (``_early_planned_on``, which already needs the hub
-      option on and this load in the group); the PV-clipping early start joins
-      with ``sg_ready.FOLLOW_CLIP_EARLY``.
+      option on and this load in the group).
     - **Recommended / battery above target** and Normal otherwise: the SOC
       against the target (never true on a battery-free site).
     - **Block / overload**: ``grid_headrooms_w`` is the household's room under the
@@ -1686,10 +1605,7 @@ def _apply_sg_ready(hass, hub_runtime, site, excess_on, now):
     supply = grid_supply_w(site)
     for load, rt, mem, cfg in managed:
         grouped = early_blocker(load, load.load_id in hub_runtime.get("_early_members", ())) is None
-        early = grouped and (
-            hub_runtime.get("_early_planned_on", False)
-            or (sg_ready.FOLLOW_CLIP_EARLY and hub_runtime.get("_early_clip_on", False))
-        )
+        early = grouped and hub_runtime.get("_early_planned_on", False)
         noted = mem.allowance_noted
         peak = sg_ready.forecast_peak(
             _house_forecast_peak_w(hass, get_entry_value(rt["entry"], CONF_SG_HOUSE_FORECAST_ENTITY_ID, None)),
@@ -2222,7 +2138,7 @@ def run_hub_calculation(hass, hub_entry, load_entries=None):
         hub_entry, hub_runtime, grid_tied, members, battery_soc, battery_power
     )
     # The one "battery wants full with its slots lifted" flag every consumer
-    # reads: the clipping advice's charge cap and ceiling, the early starts and
+    # reads: the charge-rate advice, the early starts and
     # the catch-up stand down while it is on.
     hub_runtime[BATTERY_WANTS_FULL_KEY] = outage_window is not None or full_lifting
     battery_lift = hub_runtime[BATTERY_WANTS_FULL_KEY] and not grid_lost
@@ -2510,16 +2426,10 @@ def run_hub_calculation(hass, hub_entry, load_entries=None):
         for m in members
     }
 
-    # --- PV clipping forecast (advisory battery headroom) ---
-    # Computed post-feedback so solar_production_total excludes managed draws.
-    forecast_advice, forecast_per_inverter = _compute_forecast_advice(
-        hass,
-        hub_entry,
-        hub_runtime,
-        site,
-        members,
-        ctrl_site=ctrl_site,
-        grid=smoothed_phases,
+    # --- Battery charge-rate advice (export-limited sites) ---
+    # Computed post-feedback, on the charge-control view.
+    forecast_advice, forecast_per_inverter = _compute_charge_advice(
+        hub_entry, hub_runtime, site, members, ctrl_site=ctrl_site
     )
     for inv_id, advice in forecast_per_inverter.items():
         if inv_id in inverters_data:

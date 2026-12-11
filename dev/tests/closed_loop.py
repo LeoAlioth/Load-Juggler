@@ -40,7 +40,6 @@ from custom_components.dynamic_ocpp_evse.control.smoothing import apply_smoothin
 from custom_components.dynamic_ocpp_evse.engine import (
     auto_detect,
     hub_calculation,
-    hub_result,
     load_builders,
     readers,
 )
@@ -150,7 +149,7 @@ async def close_loop(hass, hub, evses, cycles, plant, *, at,
 
 # Every module of the hub cycle that reads time.monotonic().
 _CLOCKED = (
-    load_builders, hub_calculation, readers, hub_result, auto_detect,
+    load_builders, hub_calculation, readers, auto_detect,
     load_entity, status, compliance,
 )
 

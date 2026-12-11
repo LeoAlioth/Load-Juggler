@@ -1,697 +1,151 @@
-"""Load Juggler - the hub's published result: forecast advice and hub_data.
+"""Load Juggler - the hub's published result: charge advice and hub_data.
 
 The far side of the cycle from engine/readers.py. ``_build_hub_result()``
 assembles the single dict the hub coordinator publishes - the site figures, the
 per-load allocations, the per-inverter data and the hub status - and
-``_compute_forecast_advice()`` derives the advisory battery-headroom keys from
-the PV clipping forecast that ride along with it. Nothing here reads HA states
-or decides allocations; it shapes what has already been calculated.
+``_compute_charge_advice()`` derives the battery charge-rate advice that rides
+along with it. Nothing here reads HA states or decides allocations; it shapes
+what has already been calculated.
 
 Split out of hub_calculation.py, which now consumes these rather than defining
 them.
 """
 
 import logging
-import time
 
-from .forecast_observers import (
-    gain_to_apply,
-    observe_clipped,
-    observe_gain,
-    observe_peakiness,
-)
-from ..calculations.calibration import (
-    battery_is_saturated,
-    block_power_at,
-    export_is_clamped,
-    scale_series,
-)
 from ..calculations import (
     discharge_headroom_unknown,
     household_unknown,
-    merge_forecast_series,
-    select_clipping_window,
-    first_production_at,
-    reservation_is_due,
-    battery_max_soc,
     excess_load_draw_power,
-    headroom_deficit_kwh,
     reconstructed_export_power,
     recommended_charge_limit,
     sun_power,
     yields_to_excess,
 )
 from ..const import (
-    CONF_BASE_CONSUMPTION_ENTITY_ID,
     CONF_EXCESS_TRIGGER_MARGIN,
-    CONF_FORECAST_SOC_FLOOR,
     CONF_GRID_EXPORT_LIMIT,
-    CONF_GRID_EXPORT_LIMIT_PER_PHASE,
     CONF_PHASES,
     CONF_TOTAL_ALLOCATED_CURRENT,
     DEFAULT_EXCESS_TRIGGER_MARGIN,
-    DEFAULT_FORECAST_SOC_FLOOR,
     DEFAULT_GRID_EXPORT_LIMIT,
     DEFAULT_SOC_LIMIT_NORMAL,
     FORECAST_SOC_HYSTERESIS,
     LEG_DRAWING_CURRENT,
 )
-from ..calculations.forecast import clip_window_span, net_of_house, unavoidable_clip_kwh
 from ..calculations.target_calculator import _sort_loads
 from ..calculations.utils import managed_phase_draws
 from ..helpers import get_entry_value
 from . import fleet
-from .readers import _read_base_consumption
-from .forecast_reader import (
-    read_forecast_series,
-    read_house_forecast,
-    forecast_windows,
-    configured_forecast_sensors,
-)
 
 _LOGGER = logging.getLogger(__name__)
 
-# What the early start on forecast clipping reads next cycle (published by
-# _compute_forecast_advice, consumed by engine/hub_calculation.
-# _apply_forecast_excess): ``{"kwh", "start_h", "span_h"}`` - the clip the
-# battery cannot take, the hours until it begins (0 while under way) and how
-# long it lasts. Gone whenever the advice is off, which is what keeps the
-# early start inert there.
-_CLIP_EARLY_KEY = "_clip_early"
 # True in hub_runtime while the battery is being taken to full with its slots
 # lifted: the planned-outage pre-charge (JUG-23) or a running periodic full charge
 # (JUG-52). Set by engine/hub_calculation.run_hub_calculation, read here (charge
 # cap and published SOC stand down) and by the early starts and catch-up.
 BATTERY_WANTS_FULL_KEY = "_battery_wants_full"
 
-# The forecast advice's carried state in hub_runtime (see
-# _compute_forecast_advice), dropped together whenever the advice is off.
-_FORECAST_LATCHES = (
-    "_forecast_max_soc",
-    "_forecast_reservation_due",
-    "_forecast_charge_limiting",
-    "_forecast_soc_yielding",
-)
+# The charge advice's carried state in hub_runtime (see
+# _compute_charge_advice), dropped together whenever the advice is off.
+_FORECAST_LATCHES = ("_forecast_soc_yielding",)
 
 
-def _compute_forecast_advice(
-    hass,
-    hub_entry,
-    hub_runtime,
-    site,
-    members,
-    ctrl_site=None,
-    grid=(None, None, None),
-):
-    """Advisory battery headroom from the PV clipping forecast.
+def _compute_charge_advice(hub_entry, hub_runtime, site, members, ctrl_site=None):
+    """The battery charge-rate advice for an export-limited site.
 
-    Returns ``(hub_advice_or_None, per_inverter_advice)``. Enabled only when
-    an export limit, fleet battery capacity and at least one forecast source
-    are configured - the hub publishes advice sensors, it never commands the
-    house battery (a future write-control on the inverter entries will
-    optionally push these values to a device).
+    Returns ``(hub_advice_or_None, per_inverter_advice)``.
 
-    Fleet semantics: capacity and charge rate are FLEET sums, and the charge
-    sum is UNGATED - the forecast reserves room for the rest of the day, not
-    for the current instant, so a battery that is momentarily full still
-    counts (its ceiling advice is exactly what empties it). Reserving
-    ``absorbable_kwh`` across the fleet at one uniform ceiling ``s`` gives
-    ``Σ cap_i × (target_i − s)/100`` - precisely what battery_max_soc computes
-    from the summed capacity and the capacity-weighted destination
-    (``fleet.soc_target_weighted``) - so every battery is advised the same
-    percent, splitting the headroom proportionally to capacity by construction.
-    The recommended charge limit is divided by the room each pack still has
-    under that ceiling, water-filled against each member's own charge cap
-    (``fleet.split_charge_limit``), so the packs arrive at the ceiling together.
+    Where the battery is heading is each member's *Normal SOC ceiling source*
+    (Load Insights' Max SOC, owner 2026-12-11), capacity-weighted across the fleet. Below it the battery
+    charges at full rate; at or above it the cap engages and the battery takes
+    only what would otherwise be curtailed - what is left once export sits one
+    Excess trigger margin under the limit (``recommended_charge_limit``), the
+    Excess loads served first. So the room above the destination is filled only
+    from a surplus nothing else can place.
 
-    The reserve is carved below where the batteries are HEADING rather than
-    below 100 %: each member's "normal SOC ceiling source" entity is its
-    destination, and a member without one is heading for 100 (so a site that
-    configures none behaves exactly as it did before). Nothing downstream needs
-    to change for it - the write-control fan-out already writes
-    ``min(normal, recommendation)``, and the recommendation is now at or below
-    the destination by construction. The two ways it can sit ABOVE a member's
-    own normal are both safe there: a floor higher than the destination
-    (``CONF_FORECAST_SOC_FLOOR``), and the ratchet holding a recommendation
-    from before the user lowered their ceiling by less than
-    FORECAST_SOC_HYSTERESIS. The min() writes the user's number in both cases.
-    A larger mid-day change to the destination is not resisted at all: the
-    ratchet only absorbs falls smaller than its band, so lowering the ceiling by
-    more than that lowers the recommendation on the very next cycle, and raising
-    it lets the recommendation rise freely.
+    Nothing where nothing can be exported (off-grid, a zero-export limit:
+    slowing the charge only curtails sooner), where there is no export limit
+    (the grid takes every watt), and while the battery wants full (planned
+    outage, periodic full charge).
 
-    The window the integral runs over is the NEXT clipping window, not the rest
-    of the calendar day (``select_clipping_window``). While today still has clip
-    left that is the remainder of today and every published figure is exactly
-    what it always was. Once today's clip has integrated away, the window
-    becomes tomorrow's - and one day is as far as the search ever looks
-    (``FORECAST_LOOKAHEAD_DAYS``), so with no clip today and none tomorrow the
-    recommendation rests at the destination. The clippable / storable / deficit
-    figures follow that same window, so from the evening onward they describe
-    TOMORROW's peak: "how much the site will fail to place at the next peak, and
-    how much of that the battery can still make room for".
-
-    A reservation for a window that is still a night away is not APPLIED the
-    moment today's clip runs out. The published ceiling becomes a discharge
-    floor once the SOC write-control fans it out, so dropping it at dusk parks
-    the pack at the reserve by early evening and the house runs on the grid
-    until dawn; the battery only has to be down there by the time production
-    starts. So the advice holds at the destination and drops just in time,
-    scheduled against ``first_production_at`` with base consumption as the
-    discharge-rate estimator (``reservation_is_due`` for the rule, the latch and
-    the degraded modes). The ratchet does not fight the handover: the hold is a
-    RISE to the destination, which is never resisted, and the drop is normally
-    many points, so it clears the FORECAST_SOC_HYSTERESIS band in one cycle.
-
-    The RESERVATION half of the charge-rate advice deliberately does NOT follow
-    the window - it is handed ``absorbable_today``, which is zero the moment the
-    reservation moves to tomorrow. That half exists to stop the battery eating
-    headroom out from under a clip that is happening; a clip a night away is
-    answered by the SOC ceiling instead, and leaving it released overnight is
-    what keeps a clip in the dark from writing to a charge register.
-
-    The DESTINATION half does not ask about the window at all: a battery at or
-    above where its owner sends it is held there whatever the forecast says, and
-    the room above the destination stays the buffer for a day the forecast
-    under-read (see ``recommended_charge_limit``). It costs no register traffic
-    to speak of - with no overshoot the advice is a single flat value, so the
-    control writes the floor once and the deadband swallows every cycle after
-    it - and a pack that spends the evening serving the house falls a
-    hysteresis band below the destination and releases on its own.
-
-    The energy question and the power question are asked in DIFFERENT terms.
-    The integral is an energy question about a whole day, asked at the true
-    clipping threshold (``export limit + base consumption``). The instantaneous
-    charge-limit advice is a power question about this cycle, and it is
-    MEMORYLESS DIRECT FEEDBACK on two live figures - what the fleet battery is
-    absorbing and what the meter is exporting - against an export SETPOINT one
-    Excess trigger margin under the limit. It never consults base consumption at
-    all: base is a guess about the house, and a guess in the instantaneous path
-    was what the deleted integral trim existed to correct. See
-    ``recommended_charge_limit`` for the derivation, including why a
-    hard-limiting inverter cannot mask this form either.
-
-    The fleet-level carried state, all of it in ``hub_runtime`` and none of it
-    ever per-member (the advice is uniform by construction, so per-member state
-    would diverge):
-
-    * ``_forecast_max_soc`` - the published ceiling's ratchet, mirroring the
-      Excess latch: it rises freely and falls only past
-      FORECAST_SOC_HYSTERESIS. Whole percent - inverter SOC registers are
-      integers.
-    * ``_forecast_reservation_due`` - whether the next window's reservation has
-      already been applied for this night, so a pack discharging faster than
-      base consumption cannot make the advice climb back to the destination in
-      the dark (``reservation_is_due``). Self-clearing: nothing is latched while
-      production is under way, so every night starts from a clean state.
-    * ``_forecast_charge_limiting`` - whether the charge-rate cap was engaged
-      last cycle, which is what makes its RESERVATION gate a two-threshold latch
-      instead of one boundary the integer SOC can sit on and flap across (see
-      ``recommended_charge_limit``). One state for both engagement sources, the
-      destination hold included: at the destination the reserved ceiling is at or
-      below the SOC anyway, so the two always agree, and carrying the hold in it
-      is what lets a clip appearing while the pack is parked take over without a
-      step. The engine owns the persistence; the calculation stays a pure
-      function of state in, state out.
-    * ``_forecast_soc_yielding`` - whether the battery was already at or above
-      its destination, the latch of the same shape at that crossing
-      (``yields_to_excess``). It decides two things at once: that the Excess
-      loads are served first (``excess_draw_w``) and that the destination is held
-      as a standing ceiling (``at_destination``).
-    Every one of them is dropped the moment the feature is not configured, so a
-    site that turns it off leaves nothing behind. There is deliberately no state
-    for the engaged VALUE any more: it is recomputed from this cycle's
-    measurements, so a reload, a cloud or an hour of release leaves nothing
-    stale to carry back in.
+    Carried state, fleet-level in ``hub_runtime``: ``_forecast_soc_yielding``,
+    the destination crossing latched with FORECAST_SOC_HYSTERESIS, dropped
+    whenever the advice is off.
     """
-    battery_soc = site.battery_soc
     export_limit = get_entry_value(
         hub_entry, CONF_GRID_EXPORT_LIMIT, DEFAULT_GRID_EXPORT_LIMIT
     )
-    capacity_kwh = fleet.capacity_total(members)
-    # Forecast sources are per inverter (each PV array belongs to one), but
-    # clipping is a site question - every array competes for the same export
-    # headroom - so the fleet's devices merge into one site forecast.
-    device_ids = fleet.forecast_device_ids(members)
-    # No export limit (None) grid-tied: the grid absorbs everything, nothing
-    # can ever clip, so the forecast has nothing to say. A limit of 0, and
-    # OFF-GRID whatever is set, means nothing can leave at all - every watt
-    # above the house must be stored or curtailed - which is precisely the
-    # question the integral answers. ``clip_threshold`` below is then base
-    # consumption alone. (2026-09-07; 0 = zero export since 2026-12-10.)
     off_grid = bool(getattr(site, "is_off_grid", False))
-    # Nothing can leave: off-grid, or a zero-export limit. The meter of a
-    # zero-export site sits near 0 W whether or not the inverter is
-    # curtailing, so curtailment is judged on the battery, as off-grid.
-    exports_nothing = off_grid or export_limit == 0
+    fleet_charge_cap = sum(m.charge_cap or 0 for m in members) or None
+    precharge = bool(hub_runtime.get(BATTERY_WANTS_FULL_KEY))
     if (
-        (export_limit is None and not off_grid)
-        or capacity_kwh <= 0
-        or not device_ids
+        export_limit is None
+        or off_grid
+        or export_limit == 0
+        or not fleet_charge_cap
+        or precharge
     ):
-        for key in (
-            *_FORECAST_LATCHES, "_forecast_parse_memo", "_forecast_held", _CLIP_EARLY_KEY
-        ):
+        for key in _FORECAST_LATCHES:
             hub_runtime.pop(key, None)
         return None, {}
 
-    base_consumption = _read_base_consumption(hass, hub_entry, hub_runtime)
-    soc_floor = get_entry_value(
-        hub_entry, CONF_FORECAST_SOC_FLOOR, DEFAULT_FORECAST_SOC_FLOOR
-    )
-    # TWO numbers, in two different currencies, and deliberately so.
-    #
-    # ``clip_threshold`` is POWER THE SITE CAN PLACE - export limit plus the
-    # house - and it is what the forecast INTEGRAL must use: the energy question
-    # ("how many kWh will this day produce above what we can place?") is
-    # answered at the real export limit, or the reserved headroom would be
-    # systematically too large. base_consumption belongs here, where it is a
-    # day-scale average of a real quantity.
-    #
-    # ``export_setpoint`` is WATTS AT THE METER - where the instantaneous
-    # charge-limit advice steers export to - and it carries no house term at
-    # all: the advice measures what the house is doing this cycle instead of
-    # assuming it (see ``recommended_charge_limit``). It sits one Excess trigger
-    # margin under the limit for the same reason the Excess trigger does: a
-    # signal anchored exactly AT a hard limit can never be observed. An inverter
-    # that hard-enforces the export limit curtails its own PV to hold it, so
-    # with export pinned at the wall the feedback value is
-    #     battery + (limit − setpoint) = battery + margin
-    # and the permit SELF-CREEPS by one margin per cycle until export falls off
-    # the limit; from there the plain feedback tracks the sun and export settles
-    # a margin under the limit, where nothing is curtailed and every reading is
-    # honest.
     excess_trigger_margin = (
         get_entry_value(
             hub_entry, CONF_EXCESS_TRIGGER_MARGIN, DEFAULT_EXCESS_TRIGGER_MARGIN
         )
         or 0
     )
-    clip_threshold = (export_limit or 0) + base_consumption
-    export_setpoint = max(0.0, (export_limit or 0) - excess_trigger_margin)
-
-    # UNGATED fleet charge rate (see docstring) and total inverter capacity.
-    fleet_charge_cap = sum(m.charge_cap or 0 for m in members) or None
-    fleet_max_power, _, _ = fleet.inverter_limits(members)
-
-    # Cap the summed series at what the site can physically produce - an
-    # AC-coupled string inverter cannot deliver what Open-Meteo models from
-    # kWp, and without the cap an oversized array over-reserves badly.
-    power_cap = None
-    if fleet_max_power:
-        power_cap = fleet_max_power + (fleet_charge_cap or 0)
-
-    # Entities with a forecast held for them still resolve while their device
-    # reads nothing (see read_forecast_series).
-    held = hub_runtime.get("_forecast_held", ())
-    entity_ids = configured_forecast_sensors(hass, device_ids, held)
-    raw_series, by_entity = read_forecast_series(hass, entity_ids, hub_runtime)
-    # Each ARRAY's measured level gain biases its own series before the merge,
-    # and only for the clip integral below. ``raw_series`` stays the forecast as
-    # published: ``first_production_at`` (it carries its own early margin - two
-    # margins on one number only move the overnight drop earlier) and the
-    # observers (which must compare against the unbiased forecast, or the gain
-    # would learn from its own correction) read that. Every gain is exactly 1.0
-    # without data, which leaves ``series`` the very same object.
-    gains_applied = {
-        m.entry_id: gain_to_apply(hub_runtime, m.entry_id)
-        for m in members
-        if m.forecast_device_ids
-    }
-    entity_gain = {}
-    for m in members:
-        if gains_applied.get(m.entry_id, 1.0) != 1.0:
-            for e in configured_forecast_sensors(hass, list(m.forecast_device_ids), held):
-                entity_gain.setdefault(e, gains_applied[m.entry_id])
-    series = raw_series
-    if entity_gain:
-        series = merge_forecast_series(
-            [scale_series(s, entity_gain.get(e, 1.0)) for e, s in by_entity.items()]
-        )
-    # The house: Load Insights' consumption forecast hour by hour when the base
-    # consumption sensor is one (it carries ``detailedForecast``), in place of
-    # one flat figure - production less the house that hour, against the export
-    # limit alone. A plain sensor or the typed figure keeps the flat threshold.
-    # The SOC ceiling's night shed and the observers keep the flat figure.
-    house = read_house_forecast(
-        hass, get_entry_value(hub_entry, CONF_BASE_CONSUMPTION_ENTITY_ID, None)
-    )
-    if house:
-        series = net_of_house(series, house, base_consumption, power_cap)
-        production_series = net_of_house(raw_series, house, base_consumption, power_cap)
-        integral_threshold, integral_cap = float(export_limit or 0), None
-    else:
-        production_series = raw_series
-        integral_threshold, integral_cap = clip_threshold, power_cap
-    # The NEXT clipping window, not the rest of the calendar day: the remainder
-    # of today while today still has clip left, tomorrow once it does not (see
-    # ``select_clipping_window``). ``window`` is 0 exactly in the first case.
-    windows = forecast_windows()
-    window, fc = select_clipping_window(
-        series,
-        integral_threshold,
-        windows,
-        charge_cap_w=fleet_charge_cap,
-        power_cap_w=integral_cap,
-    )
-    until = windows[window][1]
-    # The charge-rate advice protects headroom that is at risk NOW, so it asks
-    # only about today: a clip that is a night away is the SOC ceiling's problem,
-    # and the ceiling is what makes room for it. Identical to ``fc`` whenever the
-    # chosen window IS today; zero once the reservation has moved to tomorrow,
-    # which keeps the cap released and the register untouched all night -
-    # exactly as it was before the window could ever move.
-    absorbable_today = fc.absorbable_kwh if window == 0 else 0.0
-
-    # Where the fleet's batteries are HEADING (their own normal-ceiling sources,
-    # capacity-weighted; 100 % for every member that configures none). The
-    # reserve is carved below this, not below 100 - see
-    # ``fleet.soc_target_weighted`` for the weighting's derivation and
-    # ``battery_max_soc`` for why the destination is the right anchor.
+    # One Excess trigger margin under the limit: a signal anchored exactly AT a
+    # hard limit can never be observed (see ``recommended_charge_limit``).
+    export_setpoint = max(0.0, export_limit - excess_trigger_margin)
     soc_target = fleet.soc_target_weighted(members, DEFAULT_SOC_LIMIT_NORMAL)
-    reserved_soc = battery_max_soc(
-        fc.absorbable_kwh, capacity_kwh, soc_floor, soc_target=soc_target
-    )
-    # Just-in-time: the reserve has to be in place by the time production
-    # starts, not the moment the clip is computed. Until then the advice rests
-    # at the destination, so the evening's house draw comes out of the battery
-    # instead of the grid. Every term is recomputed from live state each cycle -
-    # the only thing carried is the latch that keeps a drop dropped. See
-    # ``reservation_is_due``.
-    production_at = first_production_at(
-        production_series,
-        0.0 if house else base_consumption,  # the sun covering the house
-        windows[0][0],
-        windows[-1][1],
-        power_cap_w=integral_cap,
-    )
-    due, due_latched = reservation_is_due(
-        windows[0][0],
-        production_at,
+    battery_soc = site.battery_soc
+    yielding = yields_to_excess(
         battery_soc,
-        reserved_soc,
-        capacity_kwh,
-        base_consumption,
-        hub_runtime.get("_forecast_reservation_due", False),
+        soc_target,
+        FORECAST_SOC_HYSTERESIS,
+        hub_runtime.get("_forecast_soc_yielding", False),
     )
-    hub_runtime["_forecast_reservation_due"] = due_latched
-    # Holding means the destination itself - battery_max_soc with nothing to
-    # absorb - so the floor and its clamps stay exactly where they always were.
-    max_soc = (
-        reserved_soc
-        if due
-        else battery_max_soc(0.0, capacity_kwh, soc_floor, soc_target=soc_target)
-    )
-    proposed = round(max_soc)
-    prev = hub_runtime.get("_forecast_max_soc")
-    if prev is not None and prev - FORECAST_SOC_HYSTERESIS <= proposed < prev:
-        proposed = prev
-    hub_runtime["_forecast_max_soc"] = proposed
-
-    # OFF-GRID THE ADVICE IS SUPPRESSED, the energy figures are not.
-    #
-    # Reserving headroom pays for itself only where the surplus has somewhere
-    # else to go: grid-tied, throttling the battery sends those watts out the
-    # meter and keeps room for the peak. Off-grid it sends them nowhere - a
-    # lower charge rate curtails the surplus on the spot - and holding SOC down
-    # to protect the afternoon just curtails the morning instead, for a day
-    # whose stored total is capped by capacity either way. So off-grid the
-    # optimal policy is "charge as fast as possible, always", and the ceiling
-    # and rate cap must not be published: a site with write control armed would
-    # otherwise act on them. The clippable / storable / deficit figures stay -
-    # they say how much surplus the day will waste, which is what load
-    # scheduling wants.
-    # A zero-export site keeps the ceiling (owner, 2026-12-10): on a floor-
-    # semantics inverter it is the night floor that lets the battery serve the
-    # house down to tomorrow's reserve. Only its charge cap stays off (below).
-    if off_grid:
-        for key in _FORECAST_LATCHES:
-            hub_runtime.pop(key, None)
-
-    deficit = headroom_deficit_kwh(fc.absorbable_kwh, capacity_kwh, battery_soc)
-    # The figure the ENGINE acts on, published because ``absorbable_kwh`` is
-    # not it: both consumers clamp to capacity on their first line
-    # (``needed = min(absorbable, capacity)`` in ``battery_max_soc`` and
-    # ``headroom_deficit_kwh``), so a rate integral that runs past the pack
-    # size has already been discarded by the time anything decides with it.
-    # Displaying the raw integral read as "battery can store 18.16 kWh" on a
-    # 9.5 kWh pack (kozolec, 2026-09-07) - true of the charge rate over the
-    # window, false of the battery, and not what the reserve was sized on.
-    # Room needed carries information at both ends: below capacity it says the
-    # charge RATE binds, at capacity it says the pack size does.
-    room_needed = min(max(0.0, fc.absorbable_kwh), capacity_kwh)
-    # The clip no headroom can save, and when it opens and how long it lasts:
-    # the early start on forecast clipping (hub option) starts Excess loads
-    # ahead of it so the surplus goes into them. One cycle behind by design -
-    # the calculation reads last cycle's, a figure that moves with the forecast.
-    span = clip_window_span(
-        series, integral_threshold, windows[window][0], until, power_cap_w=integral_cap
-    )
-    unavoidable = unavoidable_clip_kwh(
-        fc.clipped_kwh, room_needed, deficit if window == 0 else 0.0
-    )
-    if span and unavoidable > 0:
-        now_local = windows[0][0]
-        hub_runtime[_CLIP_EARLY_KEY] = {
-            "kwh": unavoidable,
-            "start_h": max(0.0, (span[0] - now_local).total_seconds() / 3600.0),
-            "span_h": (span[1] - span[0]).total_seconds() / 3600.0,
-        }
-    else:
-        hub_runtime.pop(_CLIP_EARLY_KEY, None)
-    # The two live plant figures the engaged advice is computed from, read once
-    # - from the CHARGE-CONTROL VIEW of the site when the engine supplies one:
-    # the same loads, allowance and feedback subtraction, but grid phases and
-    # battery power through the directional smoothers (engine/readers), so a
-    # lensing peak reaches the register in two cycles instead of being averaged
-    # away while the Excess verdict keeps reading the symmetric site. Falling
-    # back to the site itself keeps every pure rig and scenario byte-identical.
+    hub_runtime["_forecast_soc_yielding"] = yielding
+    # The two live plant figures, from the charge-control view of the site when
+    # the engine supplies one (directional smoothers, engine/readers).
     view = ctrl_site or site
     battery_charge_w = -(view.battery_power or 0.0)
     export_now_w = reconstructed_export_power(view)
-    charge_limit = None
-    limiting = False
-    # The planned-outage pre-charge (JUG-23) and a running periodic full charge
-    # (JUG-52) stand the whole advice down: no
-    # ceiling below full, no charge-rate cap - the site wants every watt it can
-    # put into the battery before the grid goes.
-    precharge = bool(hub_runtime.get(BATTERY_WANTS_FULL_KEY))
-    # No charge cap where nothing can be exported: slowing the charge there
-    # only curtails sooner.
-    if fleet_charge_cap and not exports_nothing and not precharge:
-        # Above the destination the battery is the absorber of LAST RESORT: the
-        # Excess loads that exist to soak up surplus get it first, and the
-        # battery takes what they cannot. Below it the battery comes first, as
-        # ever. Latched at the crossing (see ``yields_to_excess``) because this
-        # moves the advice by whole kilowatts and an integer SOC register would
-        # otherwise sit on the boundary and flip it.
-        #
-        # The same crossing is also the STANDING CEILING: at or above the
-        # destination the charge cap engages whether or not anything is forecast
-        # to clip, because the room above the destination is the buffer for a day
-        # the forecast under-read and not the forecast's to spend (see
-        # ``recommended_charge_limit`` - that gate is tested before the clip).
-        yielding = yields_to_excess(
-            battery_soc,
-            soc_target,
-            FORECAST_SOC_HYSTERESIS,
-            hub_runtime.get("_forecast_soc_yielding", False),
-        )
-        hub_runtime["_forecast_soc_yielding"] = yielding
-        # The engaged value's two live inputs, both from THIS cycle:
-        #
-        # * what the fleet battery is absorbing, positive charging -
-        #   ``site.battery_power`` is positive DISCHARGING (see
-        #   ``fleet.battery_power_total``), so it is negated here and a pack that
-        #   is giving power back arrives as a negative term, which the pure
-        #   function's clamp at 0 turns into "a charge cap cannot force a
-        #   discharge". No sensor at all reads 0, the conservative degradation.
-        # * RECONSTRUCTED export - the draws-credited-back figure the Excess
-        #   verdict decides on, and the reason this loop is safe to close: an
-        #   engaged Excess load's kilowatts are not read as an export shortfall,
-        #   so our own loads cannot steer the battery's limit (they are
-        #   subtracted deliberately instead, as ``excess_draw_w``).
-        charge_limit, limiting = recommended_charge_limit(
-            absorbable_today,
-            battery_soc,
-            proposed,
-            fleet_charge_cap,
-            battery_charge_w,
-            export_now_w,
-            export_setpoint,
-            FORECAST_SOC_HYSTERESIS,
-            hub_runtime.get("_forecast_charge_limiting", False),
-            excess_draw_w=excess_load_draw_power(site) if yielding else 0.0,
-            at_destination=yielding,
-        )
-        hub_runtime["_forecast_charge_limiting"] = limiting
-    else:
-        hub_runtime.pop("_forecast_charge_limiting", None)
-        hub_runtime.pop("_forecast_soc_yielding", None)
+    charge_limit, limiting = recommended_charge_limit(
+        fleet_charge_cap,
+        battery_charge_w,
+        export_now_w,
+        export_setpoint,
+        excess_draw_w=excess_load_draw_power(site) if yielding else 0.0,
+        at_destination=yielding,
+    )
 
-    # Per-inverter advice: the uniform ceiling for every battery member, and
-    # the fleet charge limit divided by the room each pack still has under
-    # that ceiling, clamped to its own cap (fleet.split_charge_limit).
     per_inverter = {}
     hub_id = getattr(hub_entry, "entry_id", None)
-    # Off-grid publishes no ceiling either - see the suppression above.
-    published_soc = None if off_grid or precharge else proposed
-    charge_shares = fleet.split_charge_limit(members, charge_limit, proposed)
+    charge_shares = fleet.split_charge_limit(members, charge_limit, soc_target)
     for m in members:
-        if m.entry_id == hub_id or not m.has_battery or not (m.capacity_kwh or 0) > 0:
+        if m.entry_id == hub_id or not m.has_battery:
             continue
-        member_limit = None
-        if m.entry_id in charge_shares:
-            member_limit = round(charge_shares[m.entry_id], 0)
+        share = charge_shares.get(m.entry_id)
         per_inverter[m.entry_id] = {
-            "forecast_battery_max_soc": published_soc,
-            "forecast_charge_limit_w": member_limit,
-            # The GATE, not the value: the charge control needs to know a
-            # protective regime transition (the cap engaging) from a
-            # steady-state correction, because only the latter is paced by the
-            # persistence window (see ``control/inverter.py``). Fleet-wide by
-            # construction - one latch decides for every member.
+            "forecast_charge_limit_w": None if share is None else round(share, 0),
+            # The GATE, not the value: only a steady-state correction is paced
+            # by the persistence window (control/inverter.py).
             "forecast_charge_limiting": bool(limiting),
         }
-
-    # --- Observers (measure only; the advice above is untouched) -----------
-    #
-    # Two forecast errors, watched separately because neither correction fixes
-    # the other: this inverter's LEVEL bias (actual ÷ forecast energy) and the
-    # site's PEAKINESS (how much a 15-minute average understates the clip).
-    # Both publish what they would have corrected and correct nothing - a
-    # season of evidence decides whether either is worth applying.
-    #
-    # dt comes off the monotonic clock and is capped: after a stall or a
-    # suspend, one cycle must not book an hour of made-up energy.
-    now_mono = time.monotonic()
-    last_mono = hub_runtime.get("_forecast_obs_mono")
-    hub_runtime["_forecast_obs_mono"] = now_mono
-    dt_hours = 0.0
-    if last_mono is not None:
-        dt_hours = max(0.0, min(now_mono - last_mono, 60.0)) / 3600.0
-
-    now_local = windows[0][0]
-    local_day = now_local.date()
-    # Curtailing is the one regime the gain must not learn from: while the
-    # inverter throttles its own array, measured production is suppressed by the
-    # very thing being forecast. Excluded per INTERVAL, so a clipping day still
-    # contributes its honest morning and evening (calibration.note_gain_sample).
-    #
-    # PHYSICAL curtailment - the meter on the export wall - not the Excess
-    # verdict. The verdict engages one trigger margin BELOW the limit, which is
-    # where this site's charge control deliberately parks export, and while it
-    # parks there the battery absorbs the surplus and nothing is thrown away.
-    # Gating on the verdict therefore skipped nearly every productive afternoon
-    # interval and left both arrays' accuracy Unknown for days (2026-09-07).
-    # The same flag serves the clipped-energy observer below, for the same
-    # reason: at the setpoint there is nothing being clipped to count.
-    constrained = (
-        battery_is_saturated(
-            -(site.battery_power or 0.0),
-            site.battery_max_charge_power,
-            battery_soc,
-            site.battery_soc_full,
-        )
-        if exports_nothing
-        else export_is_clamped(
-            site.total_export_power,
-            export_limit,
-            phase_export_w=[
-                (a or 0.0) * site.voltage for a in (
-                    site.export_current.a, site.export_current.b, site.export_current.c
-                )
-            ],
-            phase_limit_w=get_entry_value(hub_entry, CONF_GRID_EXPORT_LIMIT_PER_PHASE, 0),
-        )
-    )
-    # The observers learn from PUBLISHED production, not the calculation's:
-    # None wherever the figure is not a measurement (fleet.solar_is_assumed) -
-    # a dead sensor's 0 W, an off-grid output nothing splits from its battery.
-    production_w = (
-        None if fleet.solar_is_assumed(members)
-        else fleet.solar_total(members, site.voltage, grid)
-    )
-
-    for m in members:
-        if not m.forecast_device_ids:
-            continue
-        member_entities = configured_forecast_sensors(
-            hass, list(m.forecast_device_ids), held
-        )
-        member_series = merge_forecast_series(
-            [by_entity[e] for e in member_entities if e in by_entity]
-        )
-        observed = observe_gain(
-            hub_runtime,
-            m.entry_id,
-            local_day,
-            block_power_at(member_series, now_local),
-            fleet.member_solar_published(m, site.voltage, grid),
-            dt_hours,
-            constrained,
-            now_local=now_local,
-        )
-        observed["forecast_gain_applied"] = gains_applied.get(m.entry_id, 1.0)
-        per_inverter.setdefault(m.entry_id, {}).update(observed)
-
-    peakiness = observe_peakiness(
-        hub_runtime,
-        now_local,
-        local_day,
-        clip_threshold,
-        production_w,
-        dt_hours,
-    )
-    # SATURATION is the Excess verdict, not a second test of the same thing:
-    # "the export allowance is used up AND the battery is taking all it can" is
-    # precisely what that margin already decides, hysteresis and all. Reusing it
-    # means the clipped figure can never disagree with the verdict the rest of
-    # the integration acts on.
-    clipped = observe_clipped(
-        hub_runtime,
-        local_day,
-        block_power_at(raw_series, now_local),
-        production_w,
-        constrained,
-        dt_hours,
-    )
-
     _LOGGER.debug(
-        "Forecast advice: clip %.2f kWh / storable %.2f kWh above %dW"
-        " (export setpoint %dW) in window +%dd to %s"
-        " | max SOC %d%% (raw %.1f of destination %.1f%%) deficit %.2f kWh"
-        " | reserve %s (reserved %.1f%%, production from %s)"
-        " charge cap %s (battery %+.0fW, export %.0fW)",
-        fc.clipped_kwh,
-        fc.absorbable_kwh,
-        clip_threshold,
-        export_setpoint,
-        window,
-        until,
-        proposed,
-        max_soc,
+        "Charge advice: destination %.1f%%, SOC %s, cap %s (battery %+.0fW,"
+        " export %.0fW, setpoint %dW)",
         soc_target,
-        deficit,
-        "due" if due else "held at the destination",
-        reserved_soc,
-        production_at,
+        battery_soc,
         f"{charge_limit:.0f}W" if charge_limit is not None else "n/a",
         battery_charge_w,
         export_now_w,
+        export_setpoint,
     )
-
     return {
-        **peakiness,
-        **clipped,
-        # Which window the figures below describe: today's remaining peak, or
-        # tomorrow's once today's clip has integrated away (display only).
-        "forecast_window_tomorrow": bool(window),
-        "forecast_clipped_kwh": round(fc.clipped_kwh, 2),
-        "forecast_absorbable_kwh": round(fc.absorbable_kwh, 2),
-        "forecast_room_needed_kwh": round(room_needed, 2),
-        "forecast_battery_max_soc": published_soc,
-        "forecast_headroom_deficit_kwh": round(deficit, 2),
         "forecast_charge_limit_w": (
             round(charge_limit, 0) if charge_limit is not None else None
         ),
@@ -1211,8 +665,6 @@ def _build_hub_result(
         "hub_warnings": hub_warnings or [],
         # Per-inverter-entry data (for the inverter devices' own sensors)
         "inverters": inverters_data or {},
-        # Advisory battery headroom from the PV clipping forecast. Keys are
-        # present only while the feature is configured - the matching sensors
-        # are gated the same way.
-        **(forecast_advice or {}),
+        # The battery charge-rate advice; None while it is off.
+        **(forecast_advice or {"forecast_charge_limit_w": None}),
     }

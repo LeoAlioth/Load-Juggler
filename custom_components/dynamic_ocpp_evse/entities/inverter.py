@@ -44,16 +44,11 @@ from ..control.inverter import (
     INVERTER_RT_REGISTER,
     INVERTER_RT_SOC_DESIRED,
     INVERTER_RT_SOC_NORMAL,
-    INVERTER_RT_SOC_RECOMMENDED,
     INVERTER_RT_SOC_SLOTS,
     send_grid_charge_permit,
     send_inverter_charge_limit,
     send_inverter_soc_limit,
 )
-from homeassistant.helpers.restore_state import RestoreEntity, RestoredExtraData
-from homeassistant.util import dt as dt_util
-
-from ..engine.forecast_observers import gain_state, restore_gain_state
 from ..helpers import get_entry_value
 from .hub import DataSensorDescription
 from .mixins import (
@@ -92,18 +87,9 @@ INVERTER_SENSOR_DEFINITIONS = [
         decimals=0,
         requires_battery=True,
     ),
-    # PV clipping forecast advice for THIS battery: the fleet-uniform SOC
-    # ceiling, and this battery's share of the fleet charge limit (split by
-    # charge cap). The future write-control pushes these to the inverter.
-    DataSensorDescription(
-        key="forecast_battery_max_soc",
-        data_key="forecast_battery_max_soc",
-        native_unit_of_measurement="%",
-        device_class=SensorDeviceClass.BATTERY,
-        icon="mdi:battery-lock",
-        decimals=0,
-        requires_forecast=True,
-    ),
+    # This battery's share of the charge-rate advice: full rate below its
+    # destination (Normal SOC ceiling source), the surplus the site cannot
+    # place at or above it (engine/hub_result._compute_charge_advice).
     DataSensorDescription(
         key="forecast_charge_limit",
         data_key="forecast_charge_limit_w",
@@ -113,48 +99,17 @@ INVERTER_SENSOR_DEFINITIONS = [
         decimals=0,
         requires_forecast=True,
     ),
-    # OBSERVE-ONLY: how this array's forecast is actually performing, as
-    # measured actual ÷ forecast energy over today's unconstrained intervals.
-    # 100% means the forecast is exactly right. Nothing acts on it - it exists
-    # so a season of evidence can decide whether a learned gain is worth
-    # applying (see calculations/calibration.py and dev/TODO.md). No
-    # device_class: this is a ratio in percent, not a battery level, and
-    # SensorDeviceClass.BATTERY would put a battery icon on it everywhere.
-    # Gated on this inverter OWNING a forecast device, not on it having a
-    # battery: accuracy is a property of the array, and the engine's observer
-    # loop measures it for battery-less members too (a pure AC-coupled PV
-    # inverter is often the site's cleanest instrument).
-    DataSensorDescription(
-        key="forecast_accuracy",
-        data_key="forecast_accuracy_pct",
-        native_unit_of_measurement="%",
-        icon="mdi:target-variant",
-        decimals=1,
-        requires_forecast_device=True,
-        # This sensor carries the gain observer's 15-minute series across
-        # restarts (restore data, not attributes - the recorder must not copy
-        # a growing array on every state change) and publishes the learned
-        # gain, its hourly offsets and the series size as attributes.
-        restores_gain=True,
-    ),
 ]
 
 
 class LoadJugglerInverterDataSensor(
-    SiteCycleConsumerMixin, InverterEntityMixin, SensorEntity, RestoreEntity
+    SiteCycleConsumerMixin, InverterEntityMixin, SensorEntity
 ):
     """Generic per-inverter data sensor driven by a DataSensorDescription.
 
     A pure reader of the hub's published fleet aggregate, so it is pushed by
     the hub coordinator and available only while that publication is fresh.
     All of these are numeric instantaneous readings (W, %) - measurement.
-
-    One definition (``restores_gain``) also carries state: the forecast gain
-    observer's series of 15-minute forecast/actual energy pairs rides along in
-    this entity's RESTORE data, so a restart does not forget what the array's
-    forecast has been doing for the last two weeks. Restore data is written by
-    HA at shutdown and every 15 minutes, outside the recorder; the attributes
-    expose only the derived summary.
     """
 
     # HA composes the friendly name as "<device name> <entity name>", so
@@ -195,56 +150,6 @@ class LoadJugglerInverterDataSensor(
         value = own.get(self.entity_description.data_key)
         self._attr_native_value = (
             None if value is None else round(float(value), self.entity_description.decimals)
-        )
-
-    # --- The gain series: attributes out, restore data across restarts ------
-
-    def _hub_runtime(self) -> dict:
-        """The hub's runtime bucket - where the observers keep their state."""
-        hub_id = self._site_hub_entry_id
-        hubs = self.hass.data.setdefault(DOMAIN, {}).setdefault("hubs", {})
-        return hubs.setdefault(hub_id, {}) if hub_id else {}
-
-    @property
-    def extra_state_attributes(self):
-        if not self.entity_description.restores_gain:
-            return None
-        own = self._my_inverter_data()
-        if not own or "forecast_gain" not in own:
-            return None
-        return {
-            "gain": own.get("forecast_gain"),
-            # What the clip integral actually multiplies this array's forecast
-            # by: the gain once it spans enough days, exactly 1.0 before.
-            "gain_applied": own.get("forecast_gain_applied"),
-            "gain_hourly": own.get("forecast_gain_hourly") or {},
-            "gain_days": own.get("forecast_gain_days"),
-            "gain_blocks": own.get("forecast_gain_blocks"),
-            # Why the gain may not be moving: a gain of 1.0 over 0 days is
-            # what a fresh restart, a failed restore and a fully curtailed
-            # day all look like, and only this figure separates them.
-            "gain_skipped_pct": own.get("forecast_gain_skipped_pct"),
-        }
-
-    @property
-    def extra_restore_state_data(self):
-        if not self.entity_description.restores_gain:
-            return None
-        saved = gain_state(self._hub_runtime(), self.config_entry.entry_id)
-        return RestoredExtraData(saved) if saved else None
-
-    async def async_added_to_hass(self) -> None:
-        await super().async_added_to_hass()
-        if not self.entity_description.restores_gain:
-            return
-        last = await self.async_get_last_extra_data()
-        if last is None:
-            return
-        restore_gain_state(
-            self._hub_runtime(),
-            self.config_entry.entry_id,
-            last.as_dict(),
-            dt_util.now().date(),
         )
 
 
@@ -420,10 +325,8 @@ class LoadJugglerInverterSocControlSensor(
 ):
     """The battery SOC ceiling being enforced - and the loop that enforces it.
 
-    A percentage, matching the *Recommended Battery Max SOC* sensor's own device
-    class and unit so the two can be read against each other on one axis: the
-    recommendation, and what actually got enforced after the min() with the
-    normal ceiling. None (unknown) while the switch is off - nothing is being
+    A percentage: the normal ceiling (or full, during a lift) being written to
+    the slots. None (unknown) while the switch is off - nothing is being
     enforced then, and 100 would be a claim about the slots we are not making.
 
     Its own worker, not a passenger on the charge-control sensor's. The two
@@ -480,11 +383,8 @@ class LoadJugglerInverterSocControlSensor(
             "control_state": inverter_rt.get(
                 INVERTER_RT_SOC_STATUS, CONTROL_STATE_OFF
             ),
-            # What the slots idle at (the normal entity's live value, or 100),
-            # and what the clipping forecast is asking for. The state is the
-            # min() of the two.
+            # What the slots follow: the normal entity's live value, or 100.
             "normal_value": inverter_rt.get(INVERTER_RT_SOC_NORMAL),
-            "recommended_value": inverter_rt.get(INVERTER_RT_SOC_RECOMMENDED),
             # entity_id → last read-back, None where a slot is unreadable.
             "slot_values": dict(inverter_rt.get(INVERTER_RT_SOC_SLOTS) or {}),
             "normal_entity": get_entry_value(
@@ -501,20 +401,16 @@ class LoadJugglerInverterSocControlSensor(
         """Drive this cycle's SOC ceiling, then report what is being enforced.
 
         Called by the hub coordinator once per site cycle, after the result has
-        been published - the advice this consumes is part of that publication,
-        and it is the same number the *Recommended Battery Max SOC* sensor
-        beside us reports. None means the forecast has nothing to say, which for
-        this control is not a release but "track the normal ceiling".
+        been published (the full-charge lift is part of that publication). The
+        slots follow the *Normal SOC ceiling source*.
 
         The pacing and the per-slot deadband live in ``control/inverter.py`` and
         are wall-clock based, so how often this runs changes how often the
         *check* happens, not how often the slots are written.
         """
-        advice_soc = self._inverter_section(hub_data).get("forecast_battery_max_soc")
         await send_inverter_soc_limit(
             self.hass,
             self.config_entry,
-            advice_soc,
             time.monotonic(),
             # A planned outage is near or running: slots to full (JUG-23).
             lift=bool((hub_data or {}).get("outage_precharge")),

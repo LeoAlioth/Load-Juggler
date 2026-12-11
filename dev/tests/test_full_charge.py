@@ -147,8 +147,8 @@ async def test_due_raises_the_target_and_waits_for_the_sun(hass):
     assert result["battery_soc_target"] == 97  # full: Solar loads wait
     assert result["outage_precharge"] is False  # before 22:00: no lift
     assert result["hub_status"] == "Full charge due (last full 15 days ago)"
-    # the clipping advice is not stood down until the lift
-    assert result["forecast_battery_max_soc"] is not None
+    # the charge advice is not stood down until the lift
+    assert result["forecast_charge_limit_w"] is not None
 
 
 async def test_not_due_changes_nothing(hass):
@@ -169,8 +169,7 @@ async def test_from_the_start_hour_the_slots_lift_until_full(hass):
     result = run(_local(6, 22))
     assert result["outage_precharge"] is True  # the SOC write-control lifts
     assert result["hub_status"] == "Full charge running"
-    # the clipping advice stands down as for the outage pre-charge
-    assert result["forecast_battery_max_soc"] is None
+    # the charge advice stands down as for the outage pre-charge
     assert result["forecast_charge_limit_w"] is None
 
     # past midnight, before 22:00 again: it carries on

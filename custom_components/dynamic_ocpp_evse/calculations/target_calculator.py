@@ -1248,7 +1248,7 @@ def _reconstruct_placement(site: SiteContext, *, net: bool = False):
     verdict that engaged it. This is the part of that reconstruction that
     depends on the grid readings, split out because ``excess_margin`` is no
     longer its only consumer: the forecast's charge-limit advice steers on the
-    same reconstructed export (see ``engine/hub_result._compute_forecast_advice``).
+    same reconstructed export (see ``engine/hub_result._compute_charge_advice``).
 
     Off-grid there are no readings at all, so nothing is reconstructed from
     them: export is 0 and the managed draws are handed back wholesale.
@@ -1499,10 +1499,10 @@ def excess_figures(site: SiteContext, hysteresis: float = 0.0) -> tuple:
       PERMITTED to take, which is what ``site.battery_max_charge_power`` carries.
       Same principle as the full battery, one step short of it: while our own
       charge control holds an inverter's register at, say, 6.5 kW of a 10 kW
-      rating - the PV clipping forecast reserving room for the afternoon - the
-      missing 3.5 kW is not a place this site can put production either, and
-      counting it would make the sum unreachable for the whole clipping window,
-      which is precisely when the surplus Excess loads exist to soak up appears.
+      rating - the battery parked at its destination - the missing 3.5 kW is not
+      a place this site can put production either, and counting it would make
+      the sum unreachable for as long as the hold lasts, which is precisely when
+      the surplus Excess loads exist to soak up appears.
       Only actual enforcement narrows it; a battery merely *advised* a lower rate
       still charges at its rating. The engine assembles the number
       (``engine/fleet.charge_power_total``) - this stays one figure in watts.

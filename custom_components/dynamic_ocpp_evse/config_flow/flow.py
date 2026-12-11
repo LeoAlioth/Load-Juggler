@@ -27,7 +27,6 @@ from ..const import (
     CONF_BATTERY_SOC_ENTITY_ID,
     CONF_BATTERY_CAPACITY_ENTITY_ID,
     CONF_BATTERY_CAPACITY_KWH,
-    CONF_BATTERY_CHARGE_TARGET_ENTITY_ID,
     CONF_BATTERY_VOLTAGE_ENTITY_ID,
     CONF_CHARGER_ID,
     CONF_LOAD_PRIORITY,
@@ -51,7 +50,6 @@ from ..const import (
     CONF_SOC_LIMIT_ENTITY_IDS,
     CONF_GRID_CHARGE_ENTITY_IDS,
     CONF_SOC_LIMIT_NORMAL_ENTITY_ID,
-    CONF_SOLAR_FORECAST_DEVICE_IDS,
     CONF_SOLAR_PRODUCTION_ENTITY_ID,
     CONF_STATION_CHARGE_SPEED_ENTITY_ID,
     CONF_STATION_RESERVE_ENTITY_ID,
@@ -126,7 +124,6 @@ from .helpers import (
     _same_device_fill,
     _validate_entity_units,
     _write_control_unit_map,
-    _validate_forecast_devices,
     _validate_inverter_features,
     _validate_inverter_input,
 )
@@ -189,7 +186,7 @@ class LoadJugglerConfigFlow(SectionedFlowMixin, config_entries.ConfigFlow, domai
 
     GROUPS = CONFIG_GROUPS
     VERSION = 2
-    MINOR_VERSION = 11
+    MINOR_VERSION = 12
 
     def __init__(self):
         self._data = {}
@@ -804,7 +801,6 @@ class LoadJugglerConfigFlow(SectionedFlowMixin, config_entries.ConfigFlow, domai
         """Inverter step 1: name, capacity, output and input - and the PV
         sensors when the solar feature is declared."""
         errors: dict[str, str] = {}
-        bad_forecast_entity = None
         features = self._inverter_features()
 
         if user_input is not None:
@@ -817,8 +813,6 @@ class LoadJugglerConfigFlow(SectionedFlowMixin, config_entries.ConfigFlow, domai
                     else []
                 ),
             )
-            if INVERTER_FEATURE_SOLAR in features:
-                _normalize_list(user_input, CONF_SOLAR_FORECAST_DEVICE_IDS)
             _validate_entity_units(
                 self.hass,
                 user_input,
@@ -827,9 +821,6 @@ class LoadJugglerConfigFlow(SectionedFlowMixin, config_entries.ConfigFlow, domai
             )
             _validate_inverter_input(
                 self.hass, None, self._data.get(CONF_HUB_ENTRY_ID), user_input, errors
-            )
-            bad_forecast_entity = _validate_forecast_devices(
-                self.hass, user_input, errors
             )
             self._check_entity_id(user_input, errors)
             if not errors:
@@ -844,7 +835,7 @@ class LoadJugglerConfigFlow(SectionedFlowMixin, config_entries.ConfigFlow, domai
                 {
                     k: v
                     for k, v in suggested.items()
-                    if k in (CONF_SOLAR_PRODUCTION_ENTITY_ID, CONF_SOLAR_FORECAST_DEVICE_IDS)
+                    if k == CONF_SOLAR_PRODUCTION_ENTITY_ID
                 },
             )
         data_schema = vol.Schema(
@@ -860,9 +851,6 @@ class LoadJugglerConfigFlow(SectionedFlowMixin, config_entries.ConfigFlow, domai
             step_id="inverter_config",
             data_schema=data_schema,
             errors=errors,
-            description_placeholders=(
-                {"entity": bad_forecast_entity} if bad_forecast_entity else None
-            ),
             last_step=False,
         )
 
@@ -880,7 +868,6 @@ class LoadJugglerConfigFlow(SectionedFlowMixin, config_entries.ConfigFlow, domai
                     CONF_BATTERY_SOC_ENTITY_ID,
                     CONF_BATTERY_POWER_ENTITY_ID,
                     CONF_BATTERY_CAPACITY_ENTITY_ID,
-                    CONF_BATTERY_CHARGE_TARGET_ENTITY_ID,
                 ],
             )
             _validate_entity_units(self.hass, user_input, _BATTERY_UNIT_MAP, errors)
@@ -917,9 +904,9 @@ class LoadJugglerConfigFlow(SectionedFlowMixin, config_entries.ConfigFlow, domai
     ) -> config_entries.FlowResult:
         """Inverter step 3: optional battery write-control - creates the entry.
 
-        Skip it (submit empty) to keep the inverter advisory: the clipping
-        forecast still publishes its recommended charge limit and max SOC as
-        sensors, Load Juggler just doesn't write them anywhere.
+        Skip it (submit empty) to keep the inverter advisory: the recommended
+        charge limit is still published as a sensor, Load Juggler just doesn't
+        write it anywhere.
         """
         errors: dict[str, str] = {}
 

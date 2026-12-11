@@ -4,15 +4,14 @@ Machine-authored tests - not yet human-reviewed.
 
 Two controls, one contract each.
 
-The forecast's recommended **charge limit** only reaches the inverter when the
+The recommended **charge limit** only reaches the inverter when the
 user armed the control switch, the value moved by more than the deadband, and
 the write interval has elapsed. Releasing puts the normal value back exactly
 once.
 
-The recommended **max SOC** is fanned out across every configured time-of-use
-slot, each with its own deadband, and is always ``min(normal, recommendation)``
-- so it has no release event at all, and the "normal" side is a live entity that
-external automations keep owning. Its section is further down the file.
+The **SOC ceiling** - the live value of the Normal SOC ceiling source (Load
+Insights' Max SOC) - is fanned out across every configured time-of-use slot,
+each with its own deadband. Its section is further down the file.
 
 **Who calls this** changed and these tests did not have to: the control used to
 be ticked by the charge-control sensor's 10 s platform poll, and is now awaited
@@ -66,7 +65,6 @@ from custom_components.dynamic_ocpp_evse.control.inverter import (
     INVERTER_RT_REGISTER,
     INVERTER_RT_SOC_DESIRED,
     INVERTER_RT_SOC_NORMAL,
-    INVERTER_RT_SOC_RECOMMENDED,
     INVERTER_RT_DOWN_SAMPLES,
     INVERTER_RT_SOC_SLOTS,
     battery_voltage,
@@ -1559,11 +1557,10 @@ def test_the_gate_engaging_writes_over_a_write_the_register_has_not_shown():
 # The SOC twin of everything above, and structurally different in two ways that
 # these pin. It writes MANY entities (a Deye's SOC ceiling lives in its
 # time-of-use slots, one number entity each), and it never restores anything:
-# the value written is always min(normal, recommendation), so the advice climbing
-# back to 100 % through the afternoon hands the slots back by itself. The
-# "normal" side is a live entity the user's own automations keep owning - an
-# unconfigured one means a constant 100, an unreadable one means we write nothing
-# at all rather than invent their setting.
+# the value written is the normal side, a live entity the user's own automations
+# (Load Insights' Max SOC) keep owning - an unconfigured one means a constant
+# 100, an unreadable one means we write nothing at all rather than invent their
+# setting.
 
 SOC_SLOTS = [
     "number.deye_tou_soc_1",
@@ -1652,68 +1649,44 @@ def test_soc_targets_drops_blanks_and_accepts_a_bare_string():
 # --- The write path -----------------------------------------------------------
 
 
-def test_advice_below_the_normal_is_written_to_every_slot():
-    """The fan-out itself: one recommendation, N entities, one cycle."""
-    hass = _soc_hass()
-    entry = _soc_entry()
+def _normal_entry(options=None, targets=None):
+    return _soc_entry(
+        {CONF_SOC_LIMIT_NORMAL_ENTITY_ID: NORMAL_ENTITY, **(options or {})},
+        targets=targets,
+    )
+
+
+def test_the_normal_is_written_to_every_slot():
+    """The fan-out itself: one source value, N entities, one cycle."""
+    hass = _soc_hass(normal=70)
+    entry = _normal_entry()
     rt = _arm_soc(hass, entry)
 
-    asyncio.run(send_inverter_soc_limit(hass, entry, 70.0, 0.0))
+    asyncio.run(send_inverter_soc_limit(hass, entry, 0.0))
 
     assert _soc_writes(hass) == [(eid, 70.0) for eid in SOC_SLOTS]
     assert rt[INVERTER_RT_SOC_DESIRED] == 70.0
-    assert rt[INVERTER_RT_SOC_NORMAL] == 100.0
-    assert rt[INVERTER_RT_SOC_RECOMMENDED] == 70.0
-    assert rt[INVERTER_RT_SOC_STATUS] == CONTROL_STATE_LIMITING
-
-
-def test_advice_above_the_normal_writes_the_normal():
-    """min() in the write path, not just in the helper: an owner who asked for
-    80 gets 80, even while the forecast is happy with 95."""
-    hass = _soc_hass(slots={eid: 100 for eid in SOC_SLOTS}, normal=80)
-    entry = _soc_entry({CONF_SOC_LIMIT_NORMAL_ENTITY_ID: NORMAL_ENTITY})
-    rt = _arm_soc(hass, entry)
-
-    asyncio.run(send_inverter_soc_limit(hass, entry, 95.0, 0.0))
-
-    assert _soc_writes(hass) == [(eid, 80.0) for eid in SOC_SLOTS]
-    # Tracking the owner's own ceiling is not "limiting" - we are holding it
-    # exactly where they asked, which is the idle standing.
+    assert rt[INVERTER_RT_SOC_NORMAL] == 70.0
+    # Following the owner's own ceiling is the idle standing.
     assert rt[INVERTER_RT_SOC_STATUS] == CONTROL_STATE_IDLE
 
 
 def test_idle_tracking_propagates_a_change_of_the_normal_entity():
-    """With no advice at all the slots still follow the normal entity - that is
-    what 'external automations keep owning it' means in practice."""
+    """The slots follow the normal entity - that is what 'external automations
+    (Load Insights' Max SOC) keep owning it' means in practice."""
     hass = _soc_hass(normal=90)
-    entry = _soc_entry({CONF_SOC_LIMIT_NORMAL_ENTITY_ID: NORMAL_ENTITY})
+    entry = _normal_entry()
     _arm_soc(hass, entry)
 
-    asyncio.run(send_inverter_soc_limit(hass, entry, None, 0.0))
+    asyncio.run(send_inverter_soc_limit(hass, entry, 0.0))
     assert _soc_writes(hass) == [(eid, 90.0) for eid in SOC_SLOTS]
 
-    # The owner's automation moves its ceiling; the slots follow next cycle.
     for eid in SOC_SLOTS:
         hass.states.set(eid, 90)
     hass.states.set(NORMAL_ENTITY, 60)
-    asyncio.run(send_inverter_soc_limit(hass, entry, None, 10.0))
+    asyncio.run(send_inverter_soc_limit(hass, entry, 10.0))
 
     assert _soc_writes(hass)[-3:] == [(eid, 60.0) for eid in SOC_SLOTS]
-
-
-def test_the_advice_self_healing_to_full_hands_the_slots_back():
-    """There is no release event. As the peak passes, the advice climbs to 100
-    and the min() is the normal again - no marker, no once-only write."""
-    hass = _soc_hass()
-    entry = _soc_entry()
-    _arm_soc(hass, entry)
-
-    asyncio.run(send_inverter_soc_limit(hass, entry, 70.0, 0.0))
-    for eid in SOC_SLOTS:
-        hass.states.set(eid, 70)
-    asyncio.run(send_inverter_soc_limit(hass, entry, 100.0, 10.0))
-
-    assert _soc_writes(hass)[-3:] == [(eid, 100.0) for eid in SOC_SLOTS]
 
 
 def test_the_default_hundred_is_what_gets_enforced_without_a_normal_entity():
@@ -1721,7 +1694,7 @@ def test_the_default_hundred_is_what_gets_enforced_without_a_normal_entity():
     entry = _soc_entry()
     _arm_soc(hass, entry)
 
-    asyncio.run(send_inverter_soc_limit(hass, entry, None, 0.0))
+    asyncio.run(send_inverter_soc_limit(hass, entry, 0.0))
 
     assert _soc_writes(hass) == [(eid, 100.0) for eid in SOC_SLOTS]
 
@@ -1734,38 +1707,26 @@ def test_a_slot_already_at_the_ceiling_is_skipped_while_its_siblings_are_written
     them being right must not spend the others' write, and vice versa."""
     hass = _soc_hass(
         slots={
-            SOC_SLOTS[0]: 70.4,  # within 1.0 point of the desired 70 - spare it
+            SOC_SLOTS[0]: 70.4,  # within the deadband of the desired 70 - spare it
             SOC_SLOTS[1]: 100,
             SOC_SLOTS[2]: 85,
-        }
+        },
+        normal=70,
     )
-    entry = _soc_entry()
+    entry = _normal_entry()
     _arm_soc(hass, entry)
 
-    asyncio.run(send_inverter_soc_limit(hass, entry, 70.0, 0.0))
+    asyncio.run(send_inverter_soc_limit(hass, entry, 0.0))
 
     assert _soc_writes(hass) == [(SOC_SLOTS[1], 70.0), (SOC_SLOTS[2], 70.0)]
 
 
-def test_the_deadband_is_a_fixed_soc_point():
-    """Exactly one point, not a percentage of anything: 0.9 away is spared,
-    1.0 away is written."""
-    assert SOC_LIMIT_DEADBAND == 1.0
-    hass = _soc_hass(slots={SOC_SLOTS[0]: 70.9, SOC_SLOTS[1]: 71.0})
-    entry = _soc_entry(targets=SOC_SLOTS[:2])
-    _arm_soc(hass, entry)
-
-    asyncio.run(send_inverter_soc_limit(hass, entry, 70.0, 0.0))
-
-    assert _soc_writes(hass) == [(SOC_SLOTS[1], 70.0)]
-
-
 def test_every_slot_at_the_ceiling_writes_nothing_at_all():
-    hass = _soc_hass(slots={eid: 70 for eid in SOC_SLOTS})
-    entry = _soc_entry()
+    hass = _soc_hass(slots={eid: 70 for eid in SOC_SLOTS}, normal=70)
+    entry = _normal_entry()
     _arm_soc(hass, entry)
 
-    asyncio.run(send_inverter_soc_limit(hass, entry, 70.0, 0.0))
+    asyncio.run(send_inverter_soc_limit(hass, entry, 0.0))
 
     assert _soc_writes(hass) == []
 
@@ -1776,32 +1737,33 @@ def test_every_slot_at_the_ceiling_writes_nothing_at_all():
 def test_the_interval_gates_the_whole_fan_out():
     """One clock for the set: when the window opens every due slot goes, and the
     next window starts from there - not one clock per slot."""
-    hass = _soc_hass()
-    entry = _soc_entry({CONF_CHARGE_CONTROL_INTERVAL: 300})
+    hass = _soc_hass(normal=70)
+    entry = _normal_entry({CONF_CHARGE_CONTROL_INTERVAL: 300})
     rt = _arm_soc(hass, entry)
 
-    asyncio.run(send_inverter_soc_limit(hass, entry, 70.0, 1000.0))
+    asyncio.run(send_inverter_soc_limit(hass, entry, 1000.0))
     assert len(_soc_writes(hass)) == 3
     assert rt[INVERTER_RT_SOC_LAST_WRITE] == 1000.0
 
     # A much lower ceiling 60 s later: nothing, the window is not open.
-    asyncio.run(send_inverter_soc_limit(hass, entry, 40.0, 1060.0))
+    hass.states.set(NORMAL_ENTITY, 40)
+    asyncio.run(send_inverter_soc_limit(hass, entry, 1060.0))
     assert len(_soc_writes(hass)) == 3
 
     # Past the interval it resumes, and all three slots are due again.
-    asyncio.run(send_inverter_soc_limit(hass, entry, 40.0, 1400.0))
+    asyncio.run(send_inverter_soc_limit(hass, entry, 1400.0))
     assert _soc_writes(hass)[-3:] == [(eid, 40.0) for eid in SOC_SLOTS]
 
 
 def test_a_whole_interval_of_cycles_produces_one_fan_out():
     """150 site cycles at the 2 s default, all inside the first 300 s window."""
-    hass = _soc_hass()
-    entry = _soc_entry({CONF_CHARGE_CONTROL_INTERVAL: 300})
+    hass = _soc_hass(normal=70)
+    entry = _normal_entry({CONF_CHARGE_CONTROL_INTERVAL: 300})
     _arm_soc(hass, entry)
 
     now = 0.0
     while now < 298.0:
-        asyncio.run(send_inverter_soc_limit(hass, entry, 70.0, now))
+        asyncio.run(send_inverter_soc_limit(hass, entry, now))
         now += 2.0
 
     assert len(_soc_writes(hass)) == 3
@@ -1815,56 +1777,52 @@ def test_an_unreadable_normal_defers_every_write():
     they hold - the last thing either we or their owner deliberately put there."""
     hass = _soc_hass()
     hass.states.set(NORMAL_ENTITY, "unavailable")
-    entry = _soc_entry({CONF_SOC_LIMIT_NORMAL_ENTITY_ID: NORMAL_ENTITY})
+    entry = _normal_entry()
     rt = _arm_soc(hass, entry)
 
-    asyncio.run(send_inverter_soc_limit(hass, entry, 70.0, 0.0))
+    asyncio.run(send_inverter_soc_limit(hass, entry, 0.0))
 
     assert _soc_writes(hass) == []
     assert rt[INVERTER_RT_SOC_DESIRED] is None
     assert rt[INVERTER_RT_SOC_STATUS] == CONTROL_STATE_IDLE
-    # The read-backs are still recorded - the sensor keeps reporting the slots
-    # through a failure of the normal entity beside them.
     assert rt[INVERTER_RT_SOC_SLOTS] == {eid: 100.0 for eid in SOC_SLOTS}
     assert rt[INVERTER_RT_SOC_NORMAL] is None
 
 
 def test_an_unreadable_slot_is_skipped_and_the_others_proceed():
     """One dead entity degrades this to partial control, not to none."""
-    hass = _soc_hass()
+    hass = _soc_hass(normal=70)
     hass.states.set(SOC_SLOTS[1], "unknown")
-    entry = _soc_entry()
+    entry = _normal_entry()
     rt = _arm_soc(hass, entry)
 
-    asyncio.run(send_inverter_soc_limit(hass, entry, 70.0, 0.0))
+    asyncio.run(send_inverter_soc_limit(hass, entry, 0.0))
 
     assert _soc_writes(hass) == [(SOC_SLOTS[0], 70.0), (SOC_SLOTS[2], 70.0)]
     assert rt[INVERTER_RT_SOC_SLOTS][SOC_SLOTS[1]] is None
 
 
 def test_nothing_is_written_while_the_soc_switch_is_off():
-    hass = _soc_hass()
-    entry = _soc_entry()
+    hass = _soc_hass(normal=40)
+    entry = _normal_entry()
     rt = _arm_soc(hass, entry, enabled=False)
 
     for now in range(20):
-        asyncio.run(send_inverter_soc_limit(hass, entry, 40.0, float(now)))
+        asyncio.run(send_inverter_soc_limit(hass, entry, float(now)))
 
     assert _soc_writes(hass) == []
     assert rt[INVERTER_RT_SOC_STATUS] == CONTROL_STATE_OFF
     assert rt[INVERTER_RT_SOC_DESIRED] is None
-    # Still reading, though - that is the half of the graph the sensor would
-    # otherwise lose while the control is disarmed.
     assert rt[INVERTER_RT_SOC_SLOTS] == {eid: 100.0 for eid in SOC_SLOTS}
 
 
 def test_an_unarmed_control_is_off_even_before_the_switch_exists():
     """No runtime dict at all (before the switch has restored its state) must
     read as disarmed, not as armed-by-default."""
-    hass = _soc_hass()
-    entry = _soc_entry()
+    hass = _soc_hass(normal=40)
+    entry = _normal_entry()
 
-    asyncio.run(send_inverter_soc_limit(hass, entry, 40.0, 0.0))
+    asyncio.run(send_inverter_soc_limit(hass, entry, 0.0))
 
     assert _soc_writes(hass) == []
     rt = hass.data[DOMAIN]["inverters"][entry.entry_id]
@@ -1872,26 +1830,24 @@ def test_an_unarmed_control_is_off_even_before_the_switch_exists():
 
 
 def test_no_soc_targets_is_a_no_op():
-    """An inverter that only uses the charge-rate control must be untouched by
-    this one - including its runtime dict, which stays free of SOC keys."""
-    hass = _soc_hass()
-    entry = _soc_entry(targets=[])
+    """An inverter that only uses the charge-rate control writes nothing here."""
+    hass = _soc_hass(normal=40)
+    entry = _normal_entry(targets=[])
 
-    asyncio.run(send_inverter_soc_limit(hass, entry, 40.0, 0.0))
+    asyncio.run(send_inverter_soc_limit(hass, entry, 0.0))
 
     assert _soc_writes(hass) == []
-    assert hass.data[DOMAIN]["inverters"] == {}
 
 
 def test_an_input_number_target_is_written_through_its_own_service():
     """The slots may be input_numbers the user maintains, so the service domain
     follows the entity id rather than being hard-coded to `number`."""
     target = "input_number.tou_soc_1"
-    hass = _soc_hass(slots={target: 100})
-    entry = _soc_entry(targets=[target])
+    hass = _soc_hass(slots={target: 100}, normal=70)
+    entry = _normal_entry(targets=[target])
     _arm_soc(hass, entry)
 
-    asyncio.run(send_inverter_soc_limit(hass, entry, 70.0, 0.0))
+    asyncio.run(send_inverter_soc_limit(hass, entry, 0.0))
 
     assert hass.services.calls == [
         ("input_number", "set_value", {"entity_id": target, "value": 70.0})
@@ -1901,34 +1857,27 @@ def test_an_input_number_target_is_written_through_its_own_service():
 def test_the_slot_read_backs_are_taken_before_the_write():
     """The sensor's per-slot attribute must be what the inverter last reported,
     not an optimistic echo of what we just asked for."""
-    hass = _soc_hass()
-    entry = _soc_entry()
+    hass = _soc_hass(normal=70)
+    entry = _normal_entry()
     rt = _arm_soc(hass, entry)
 
-    asyncio.run(send_inverter_soc_limit(hass, entry, 70.0, 0.0))
+    asyncio.run(send_inverter_soc_limit(hass, entry, 0.0))
 
     assert rt[INVERTER_RT_SOC_SLOTS] == {eid: 100.0 for eid in SOC_SLOTS}
 
-    # The inverter takes the writes; the next call refreshes the read-backs even
-    # though the deadband now makes it write nothing.
     for eid in SOC_SLOTS:
         hass.states.set(eid, 70)
-    asyncio.run(send_inverter_soc_limit(hass, entry, 70.0, 10.0))
+    asyncio.run(send_inverter_soc_limit(hass, entry, 10.0))
 
     assert len(_soc_writes(hass)) == 3
     assert rt[INVERTER_RT_SOC_SLOTS] == {eid: 70.0 for eid in SOC_SLOTS}
 
 
-# --- Floor semantics: writes only in each state's safe direction ---------------
+# --- Floor semantics -----------------------------------------------------------
 #
-# On a Deye the slot SOC is a discharge floor plus grid-charge target, so the
-# ceiling fan-out's unconditional tracking is harm there: holding the slots at
-# the destination blocks overnight self-consumption and imports toward it
-# (observed live 2026-08-25). Under CONF_SOC_LIMIT_SEMANTICS = floor, a
-# reservation may only LOWER a slot (the pre-clip "the house may drain to
-# here" drop) and tracking the normal may only RAISE one back to the source -
-# which is also what makes the release memoryless: the restore is a plain
-# raise toward the live source value, needing no record of what we dropped.
+# On a Deye the slot SOC is a discharge floor plus grid-charge target. Under
+# CONF_SOC_LIMIT_SEMANTICS = floor the slots follow the source, but a slot the
+# owner raised by hand above it (a storm hold at 100) is never lowered.
 
 
 def _floor_entry(options=None, targets=None):
@@ -1942,55 +1891,25 @@ def _floor_entry(options=None, targets=None):
     )
 
 
-def test_floor_reservation_lowers_the_slots():
-    """The just-in-time drop reaches the hardware: floor slots at the owner's
-    everyday value are written down to the reserve."""
-    hass = _soc_hass(slots={eid: 90 for eid in SOC_SLOTS}, normal=90)
-    entry = _floor_entry()
-    rt = _arm_soc(hass, entry)
-
-    asyncio.run(send_inverter_soc_limit(hass, entry, 82.0, 0.0))
-
-    assert _soc_writes(hass) == [(eid, 82.0) for eid in SOC_SLOTS]
-    assert rt[INVERTER_RT_SOC_STATUS] == CONTROL_STATE_LIMITING
-
-
-def test_floor_reservation_never_raises_a_slot_already_below_the_reserve():
-    """A slot the owner keeps lower than the reserve already satisfies it -
-    raising it would defend charge nobody asked defended, and on a Deye
-    grid-charge toward it."""
-    slots = {SOC_SLOTS[0]: 90, SOC_SLOTS[1]: 70, SOC_SLOTS[2]: 90}
-    hass = _soc_hass(slots=slots, normal=90)
-    entry = _floor_entry()
-    _arm_soc(hass, entry)
-
-    asyncio.run(send_inverter_soc_limit(hass, entry, 82.0, 0.0))
-
-    assert _soc_writes(hass) == [(SOC_SLOTS[0], 82.0), (SOC_SLOTS[2], 82.0)]
-
-
-def test_floor_release_restores_the_source_with_no_memory():
-    """Slots we dropped overnight climb back to the live source value on
-    release - from a FRESH runtime dict, which is the restart-mid-window case:
-    nothing about the restore depends on remembering that we wrote the drop."""
+def test_floor_slots_below_the_source_are_raised_to_it():
+    """From a FRESH runtime dict - the restart case: raising toward the live
+    source needs no record of what was written before."""
     hass = _soc_hass(slots={eid: 82 for eid in SOC_SLOTS}, normal=90)
     entry = _floor_entry()
     rt = _arm_soc(hass, entry)
 
-    asyncio.run(send_inverter_soc_limit(hass, entry, None, 0.0))
+    asyncio.run(send_inverter_soc_limit(hass, entry, 0.0))
 
     assert _soc_writes(hass) == [(eid, 90.0) for eid in SOC_SLOTS]
     assert rt[INVERTER_RT_SOC_STATUS] == CONTROL_STATE_IDLE
 
 
 def test_floor_idle_never_lowers_an_owner_raised_slot():
-    """A slot the owner raised above the source (a storm hold at 100) keeps its
-    protection: tracking the normal only ever raises floor slots."""
     hass = _soc_hass(slots={eid: 100 for eid in SOC_SLOTS}, normal=90)
     entry = _floor_entry()
     _arm_soc(hass, entry)
 
-    asyncio.run(send_inverter_soc_limit(hass, entry, None, 0.0))
+    asyncio.run(send_inverter_soc_limit(hass, entry, 0.0))
 
     assert _soc_writes(hass) == []
 
@@ -2000,33 +1919,12 @@ def test_ceiling_semantics_keeps_the_unconditional_tracking():
     semantics are clamped down to the normal - that clamp IS the control on a
     register that means 'stop charging at'."""
     hass = _soc_hass(slots={eid: 100 for eid in SOC_SLOTS}, normal=90)
-    entry = _soc_entry(
-        {
-            CONF_SOC_LIMIT_NORMAL_ENTITY_ID: NORMAL_ENTITY,
-            CONF_SOC_LIMIT_SEMANTICS: SOC_LIMIT_SEMANTICS_CEILING,
-        }
-    )
+    entry = _normal_entry({CONF_SOC_LIMIT_SEMANTICS: SOC_LIMIT_SEMANTICS_CEILING})
     _arm_soc(hass, entry)
 
-    asyncio.run(send_inverter_soc_limit(hass, entry, None, 0.0))
+    asyncio.run(send_inverter_soc_limit(hass, entry, 0.0))
 
     assert _soc_writes(hass) == [(eid, 90.0) for eid in SOC_SLOTS]
-
-
-def test_floor_holds_dropped_slots_through_the_daytime_climb():
-    """As the clip burns, the advice climbs (82 → 84 → … → 90) but stays below
-    the normal. Raising the floor behind the climbing advice would re-defend
-    charge step by step, so dropped slots hold until the full release."""
-    hass = _soc_hass(slots={eid: 82 for eid in SOC_SLOTS}, normal=90)
-    entry = _floor_entry()
-    rt = _arm_soc(hass, entry)
-
-    asyncio.run(send_inverter_soc_limit(hass, entry, 84.0, 0.0))
-
-    assert _soc_writes(hass) == []
-    # Still the enforced intent - the sensor reports 84 while the slots hold 82.
-    assert rt[INVERTER_RT_SOC_DESIRED] == 84.0
-    assert rt[INVERTER_RT_SOC_STATUS] == CONTROL_STATE_LIMITING
 
 
 def test_floor_without_a_source_defers_all_writes():
@@ -2036,7 +1934,7 @@ def test_floor_without_a_source_defers_all_writes():
     entry = _soc_entry({CONF_SOC_LIMIT_SEMANTICS: SOC_LIMIT_SEMANTICS_FLOOR})
     rt = _arm_soc(hass, entry)
 
-    asyncio.run(send_inverter_soc_limit(hass, entry, 82.0, 0.0))
+    asyncio.run(send_inverter_soc_limit(hass, entry, 0.0))
 
     assert _soc_writes(hass) == []
     assert rt[INVERTER_RT_SOC_DESIRED] is None
@@ -2044,9 +1942,8 @@ def test_floor_without_a_source_defers_all_writes():
 
 
 def test_floor_source_among_the_managed_slots_defers_all_writes():
-    """Writing the reserve into the entity the destination is read from - and
-    the restore is anchored to - would ratchet both down to our own last limit.
-    A managed slot as the source is a misconfiguration, not a degraded mode."""
+    """A managed slot as the source would make every write land in the entity
+    the ceiling is read from - a misconfiguration, not a degraded mode."""
     hass = _soc_hass(slots={eid: 90 for eid in SOC_SLOTS})
     entry = _soc_entry(
         {
@@ -2056,7 +1953,7 @@ def test_floor_source_among_the_managed_slots_defers_all_writes():
     )
     rt = _arm_soc(hass, entry)
 
-    asyncio.run(send_inverter_soc_limit(hass, entry, 82.0, 0.0))
+    asyncio.run(send_inverter_soc_limit(hass, entry, 0.0))
 
     assert _soc_writes(hass) == []
     assert rt[INVERTER_RT_SOC_DESIRED] is None
@@ -2085,11 +1982,11 @@ def test_floor_slots_we_wrote_follow_a_falling_source():
     80 -> 60 and the slots we put at 80 must follow, or the inverter keeps
     grid-charging to 80."""
     hass, entry = _floor_rig(slots=25, normal=80)
-    asyncio.run(send_inverter_soc_limit(hass, entry, None, 0.0))
+    asyncio.run(send_inverter_soc_limit(hass, entry, 0.0))
     assert {v for _e, v in _soc_writes(hass)} == {80.0}
     _apply_writes(hass)
     hass.states.set(NORMAL_ENTITY, 60)
-    asyncio.run(send_inverter_soc_limit(hass, entry, None, 10.0))
+    asyncio.run(send_inverter_soc_limit(hass, entry, 10.0))
     assert {v for _e, v in _soc_writes(hass)} == {60.0}
     assert len(_soc_writes(hass)) == len(SOC_SLOTS)
 
@@ -2097,11 +1994,11 @@ def test_floor_slots_we_wrote_follow_a_falling_source():
 def test_floor_slot_set_by_hand_is_not_lowered():
     """A slot changed by hand since our write (a storm hold at 100) stays."""
     hass, entry = _floor_rig(slots=25, normal=80)
-    asyncio.run(send_inverter_soc_limit(hass, entry, None, 0.0))
+    asyncio.run(send_inverter_soc_limit(hass, entry, 0.0))
     _apply_writes(hass)
     hass.states.set(SOC_SLOTS[0], 100)
     hass.states.set(NORMAL_ENTITY, 60)
-    asyncio.run(send_inverter_soc_limit(hass, entry, None, 10.0))
+    asyncio.run(send_inverter_soc_limit(hass, entry, 10.0))
     assert SOC_SLOTS[0] not in {e for e, _v in _soc_writes(hass)}
     assert len(_soc_writes(hass)) == len(SOC_SLOTS) - 1
 
@@ -2109,13 +2006,13 @@ def test_floor_slot_set_by_hand_is_not_lowered():
 def test_a_source_move_under_three_points_writes_nothing():
     """The forecast target wobbles a point or two an hour: no Modbus writes."""
     hass, entry = _floor_rig(slots=25, normal=80)
-    asyncio.run(send_inverter_soc_limit(hass, entry, None, 0.0))
+    asyncio.run(send_inverter_soc_limit(hass, entry, 0.0))
     _apply_writes(hass)
     hass.states.set(NORMAL_ENTITY, 78)
-    asyncio.run(send_inverter_soc_limit(hass, entry, None, 10.0))
+    asyncio.run(send_inverter_soc_limit(hass, entry, 10.0))
     assert _soc_writes(hass) == []
     hass.states.set(NORMAL_ENTITY, 77)
-    asyncio.run(send_inverter_soc_limit(hass, entry, None, 20.0))
+    asyncio.run(send_inverter_soc_limit(hass, entry, 20.0))
     assert {v for _e, v in _soc_writes(hass)} == {77.0}
 
 
@@ -2124,10 +2021,10 @@ def test_after_a_restart_a_slot_near_the_source_counts_as_ours():
     is ours and follows it down; one far from it (set by hand) is not."""
     hass, entry = _floor_rig(slots=62, normal=60)
     hass.states.set(SOC_SLOTS[0], 100)
-    asyncio.run(send_inverter_soc_limit(hass, entry, None, 0.0))
+    asyncio.run(send_inverter_soc_limit(hass, entry, 0.0))
     assert _soc_writes(hass) == []
     hass.states.set(NORMAL_ENTITY, 55)
-    asyncio.run(send_inverter_soc_limit(hass, entry, None, 10.0))
+    asyncio.run(send_inverter_soc_limit(hass, entry, 10.0))
     written = dict(_soc_writes(hass))
     assert SOC_SLOTS[0] not in written
     assert set(written.values()) == {55.0} and len(written) == len(SOC_SLOTS) - 1
@@ -2138,13 +2035,13 @@ def test_slots_we_wrote_still_follow_after_a_restart_across_a_big_source_move():
     at 82 - the stored record says the slots are ours, so they follow down; a
     slot changed by hand meanwhile is still left alone."""
     hass, entry = _floor_rig(slots=25, normal=100)
-    asyncio.run(send_inverter_soc_limit(hass, entry, None, 0.0))
+    asyncio.run(send_inverter_soc_limit(hass, entry, 0.0))
     _apply_writes(hass)
     hass.data[DOMAIN]["inverters"].clear()  # the restart: runtime memory gone
     _arm_soc(hass, entry)                    # the control switch restores its state
     hass.states.set(SOC_SLOTS[0], 90)        # changed by hand meanwhile
     hass.states.set(NORMAL_ENTITY, 82)
-    asyncio.run(send_inverter_soc_limit(hass, entry, None, 0.0))
+    asyncio.run(send_inverter_soc_limit(hass, entry, 0.0))
     written = dict(_soc_writes(hass))
     assert SOC_SLOTS[0] not in written
     assert set(written.values()) == {82.0} and len(written) == len(SOC_SLOTS) - 1

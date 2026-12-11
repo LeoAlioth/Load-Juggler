@@ -21,7 +21,6 @@ import re
 import voluptuous as vol
 from homeassistant.components.energy.data import async_get_manager
 from homeassistant.helpers.device_registry import (
-    async_entries_for_config_entry as dr_async_entries_for_config_entry,
     async_get as async_get_device_registry,
 )
 from homeassistant.helpers.entity_registry import (
@@ -57,7 +56,6 @@ from ..const import (
     CONF_BATTERY_POWER_ENTITY_ID,
     CONF_BATTERY_SOC_ENTITY_ID,
     CONF_BATTERY_CAPACITY_ENTITY_ID,
-    CONF_BATTERY_CHARGE_TARGET_ENTITY_ID,
     CONF_BATTERY_VOLTAGE_ENTITY_ID,
     CONF_CHARGER_L1_PHASE,
     CONF_CHARGER_L2_PHASE,
@@ -81,7 +79,6 @@ from ..const import (
     CONF_EARLY_ROOM_ENTITY_ID,
     CONF_EARLY_RATE_ENTITY_ID,
     CONF_PACING_ENERGY_ENTITY_ID,
-    CONF_BASE_CONSUMPTION_ENTITY_ID,
     CONF_PACING_HORIZON_ENTITY_ID,
     CONF_FORECAST_EXCESS_FULL_ENTITY_ID,
     CONF_OUTAGE_ENTITY_ID,
@@ -93,7 +90,6 @@ from ..const import (
     CONF_PLUG_POWER_MONITOR_ENTITY_ID,
     CONF_PRIORITY_ORDER,
     CONF_SOC_LIMIT_NORMAL_ENTITY_ID,
-    CONF_SOLAR_FORECAST_DEVICE_IDS,
     CONF_SOLAR_PRODUCTION_ENTITY_ID,
     CONF_STATION_AC_INPUT_ENTITY_ID,
     CONF_STATION_AC_OUTPUT_ENTITY_ID,
@@ -171,7 +167,6 @@ _GRID_UNIT_MAP = {
     CONF_MAX_IMPORT_POWER_ENTITY_ID: _POWER_UNITS,
 }
 _PACING_UNIT_MAP = {
-    CONF_BASE_CONSUMPTION_ENTITY_ID: _POWER_UNITS,
     CONF_PACING_ENERGY_ENTITY_ID: _ENERGY_UNITS,
 }
 _INVERTER_AC_UNIT_MAP = {
@@ -190,7 +185,6 @@ _BATTERY_UNIT_MAP = {
     CONF_BATTERY_POWER_ENTITY_ID: _POWER_UNITS,
     CONF_BATTERY_SOC_ENTITY_ID: _SOC_UNITS,
     CONF_BATTERY_CAPACITY_ENTITY_ID: _ENERGY_UNITS,
-    CONF_BATTERY_CHARGE_TARGET_ENTITY_ID: _SOC_UNITS,
 }
 _WRITE_CONTROL_UNIT_MAP = {
     # The charge-limit register is NOT here: it is written in whatever unit the
@@ -234,39 +228,6 @@ def _validate_entity_units(
             errors[field_key] = "invalid_unit"
 
 
-def _validate_forecast_devices(hass, user_input: dict, errors: dict) -> str | None:
-    """Every selected solar forecast device must offer a ``watts`` sensor.
-
-    A forecast device (one Open-Meteo Solar Forecast config entry per PV
-    array) exposes several sensors; the clipping forecast reads the ``watts``
-    attribute (a mapping of block-start timestamps to average watts) from one
-    of them. A device with sensor entities but none of their states loaded
-    yet never blocks the user - mirroring _validate_entity_units - but a
-    device whose loaded sensors carry no watts mapping is the wrong device.
-
-    Returns the offending device's display name so the step can name it in
-    the form error via description_placeholders, or None when valid.
-    """
-    entity_registry = async_get_entity_registry(hass)
-    for device_id in user_input.get(CONF_SOLAR_FORECAST_DEVICE_IDS) or []:
-        sensors = [
-            e.entity_id
-            for e in er_async_entries_for_device(entity_registry, device_id)
-            if e.domain == "sensor"
-        ]
-        states = [s for s in (hass.states.get(eid) for eid in sensors) if s is not None]
-        if sensors and not states:
-            continue  # states not loaded yet - never block on missing state
-        if any(isinstance(s.attributes.get("watts"), dict) for s in states):
-            continue
-        errors[CONF_SOLAR_FORECAST_DEVICE_IDS] = "forecast_device_no_watts"
-        device = async_get_device_registry(hass).async_get(device_id)
-        if device:
-            return device.name_by_user or device.name or device_id
-        return device_id
-    return None
-
-
 def _normalize_inverter_power_caps(data: dict) -> None:
     """0 means "not configured" for the inverter power caps → store as None.
 
@@ -294,7 +255,6 @@ _BATTERY_ENTITY_KEYS = [
     CONF_BATTERY_SOC_ENTITY_ID,
     CONF_BATTERY_POWER_ENTITY_ID,
     CONF_BATTERY_CAPACITY_ENTITY_ID,
-    CONF_BATTERY_CHARGE_TARGET_ENTITY_ID,
 ]
 _INVERTER_INPUT_KEYS = [
     CONF_INVERTER_INPUT_PHASE_A_ENTITY_ID,
@@ -309,7 +269,6 @@ _INVERTER_ENTITY_KEYS = [
     *_INVERTER_INPUT_KEYS,
 ]
 _PACING_ENTITY_KEYS = [
-    CONF_BASE_CONSUMPTION_ENTITY_ID,
     CONF_PACING_ENERGY_ENTITY_ID,
     CONF_PACING_HORIZON_ENTITY_ID,
     CONF_FORECAST_EXCESS_FULL_ENTITY_ID,
@@ -594,7 +553,6 @@ def _same_device_fill(hass, entity_ids: list[str], pattern_sets: list[dict]) -> 
 # purpose. The dashboard's sign convention is Load Juggler's (positive =
 # import / discharge), so a sensor is offered as it is, never flipped.
 
-_FORECAST_DOMAIN = "open_meteo_solar_forecast"
 
 
 async def _energy_site(hass) -> SiteModel:
@@ -605,22 +563,6 @@ async def _energy_site(hass) -> SiteModel:
     except Exception as err:  # noqa: BLE001
         _LOGGER.debug("Energy dashboard preferences not readable: %s", err)
         return SiteModel()
-
-
-def _forecast_devices(hass, entry_ids) -> list[str]:
-    """The Open-Meteo Solar Forecast devices of the dashboard's forecast
-    config entries (its ``config_entry_solar_forecast`` holds entry ids, the
-    form takes device ids). Other providers have no ``watts`` series."""
-    device_registry = async_get_device_registry(hass)
-    devices: list[str] = []
-    for entry_id in entry_ids:
-        entry = hass.config_entries.async_get_entry(entry_id)
-        if entry is None or entry.domain != _FORECAST_DOMAIN:
-            continue
-        for device in dr_async_entries_for_config_entry(device_registry, entry_id):
-            if device.id not in devices:
-                devices.append(device.id)
-    return devices
 
 
 def _inverter_suggestions(hass, site: SiteModel, first: bool) -> dict:
@@ -647,8 +589,6 @@ def _inverter_suggestions(hass, site: SiteModel, first: bool) -> dict:
     # One total sensor only: several arrays would need a summing helper.
     if len(site.solar) == 1 and len(site.solar_power) == 1:
         out[CONF_SOLAR_PRODUCTION_ENTITY_ID] = known(site.solar_power[0])
-    if devices := _forecast_devices(hass, site.solar_forecast_entries):
-        out[CONF_SOLAR_FORECAST_DEVICE_IDS] = devices
     # The capacity sum and the SOC are per battery: exactly one.
     if len(site.battery_out) == 1:
         if len(site.battery_power) == 1:

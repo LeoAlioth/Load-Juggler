@@ -10,20 +10,14 @@
             "battery_power": {
                 "name": "Battery power"
             },
-            "forecast_battery_max_soc": {
-                "name": "Recommended battery max SOC"
-            },
             "forecast_charge_limit": {
-                "name": "Recommended battery charge limit"
+                "name": "Recommended battery charge rate limit"
             },
             "charge_control": {
                 "name": "Applied charge rate limit"
             },
             "soc_control": {
                 "name": "Applied charge level limit"
-            },
-            "forecast_accuracy": {
-                "name": "Forecast accuracy"
             }
         },
         "switch": {
@@ -115,12 +109,10 @@
                         "name": "Export limit",
                         "data": {
                             "grid_export_limit": "Grid export limit",
-                            "grid_export_limit_per_phase": "Grid export limit per phase (optional)",
                             "phase_billing": "Phases are billed"
                         },
                         "data_description": {
-                            "grid_export_limit": "The site's physical or contract ceiling on grid export. Excess mode triggers once export comes within the trigger margin of this limit, and with a battery capacity and solar forecast on the battery page it enables the PV clipping forecast. Leave it empty for no export limit: Excess never triggers on export and the forecast is off. 0 = zero export (nothing may leave the site, e.g. a zero-export inverter): Excess then reads the battery alone, as off-grid.",
-                            "grid_export_limit_per_phase": "Optional. A cap on what one phase may export, beside the total above - for an asymmetric inverter that can pass the total while one phase is over its own cap. Watts per phase; empty = none. It only tells the forecast's learning that the inverter is curtailing (the total at its limit, or any phase at this one); it does not enable the forecast or move the Excess trigger.",
+                            "grid_export_limit": "The site's physical or contract ceiling on grid export. Excess mode triggers once export comes within the trigger margin of this limit, and a battery at its destination charges only from what would exceed it. Leave it empty for no export limit: Excess never triggers on export. 0 = zero export (nothing may leave the site, e.g. a zero-export inverter): Excess then reads the battery alone, as off-grid.",
                             "phase_billing": "How your meter bills the three phases. Individually: each phase on its own, so export on one phase does not pay for import on another - a single-phase load may use only the surplus of its own phase. Sum of all phases: the meter adds the phases together, so export on one phase pays for import on another at the same moment, and Solar and Excess loads may use the surplus of all phases together (a single-phase charger can take three phases' worth of sun). Breakers, the import limit and the export limit still apply per phase either way."
                         }
                     },
@@ -159,27 +151,14 @@
                             "battery_soc_freeze_floor": "Off-grid only. Below the minimum SOC every hot water tank and heater falls back to its away temperature and may still draw the battery for that alone, down to this SOC; every other load stays off below the minimum. Below this floor the tanks and heaters get only what the sun gives too."
                         }
                     },
-                    "base": {
-                        "name": "Base consumption",
-                        "data": {
-                            "base_consumption": "Base house consumption",
-                            "base_consumption_entity_id": "Base consumption sensor (optional)"
-                        },
-                        "data_description": {
-                            "base_consumption": "Typical daytime MINIMUM house draw. Forecast production above export limit + this value counts as unplaceable - entering a peak figure disables the feature in practice.",
-                            "base_consumption_entity_id": "Advanced - read each cycle instead of the figure above. Watts or kilowatts, from a sensor or an input number; Load Insights publishes one (the daytime minimum of its whole-house forecast). While the sensor is unavailable its last reading is kept; if it has never read, the figure above is used. A Load Insights consumption forecast (it carries an hourly forecast) is read hour by hour instead: the PV clipping forecast takes each hour's forecast house draw off that hour's production - pick the unmetered one to leave out metered loads such as a charger."
-                        }
-                    },
                     "sources": {
                         "name": "Forecast sources",
                         "data": {
-                            "forecast_soc_floor": "Forecast SOC floor",
                             "pacing_energy_entity_id": "Excess energy (optional)",
                             "pacing_horizon_entity_id": "Sunset (optional)",
                             "forecast_excess_full_entity_id": "Next full charge (optional)"
                         },
                         "data_description": {
-                            "forecast_soc_floor": "The recommended max battery SOC never drops below this, however large the forecast surplus.",
                             "pacing_energy_entity_id": "kWh the paced loads may still use before sunset - for example a Load Insights planning sensor. Wh or kWh; a negative value counts as 0. Only loads with Pace until sunset ticked use it, and only together with the sunset sensor below.",
                             "pacing_horizon_entity_id": "Timestamp sensor for when that excess energy has to be used by - for example the end of the day's solar production. Less than 1 hour left counts as 1 hour.",
                             "forecast_excess_full_entity_id": "Timestamp sensor for when the battery is next full by the forecast - for example Load Insights' Next full charge. With it, each load starts early only once the time left lets its minimum power use the excess energy before then (the excess energy divided by the load's minimum power is how many hours it needs). Not set: the sunset sensor above is used."
@@ -189,13 +168,11 @@
                         "name": "Early start",
                         "data": {
                             "forecast_excess_enabled": "Early start on forecast excess",
-                            "forecast_clip_early_enabled": "Start Excess early on forecast clipping",
                             "forecast_excess_soc_source": "Minimum SOC for early start",
                             "forecast_excess_soc": "Fixed SOC for early start"
                         },
                         "data_description": {
                             "forecast_excess_enabled": "Starts Excess before the battery is full while the excess energy (above) is over 0 and the battery SOC is at or above the minimum SOC for early start (below) - the day's sun will overfill it anyway. Everything that follows the Excess verdict then starts early (tank boost, Excess loads and plugs), and Excess loads get the sun the battery is absorbing, at most the excess energy divided by the hours left until sunset. Needs both sensors above; Solar Priority and Solar Only loads are not changed. Off: Excess starts only with a full battery or on export.",
-                            "forecast_clip_early_enabled": "Starts Excess loads (tank boost, Excess loads and plugs) before the forecast clipping window opens when the battery cannot take all the clipped energy, so that surplus goes into them instead of being curtailed. Needs the PV clipping forecast (an export limit or off-grid, a battery capacity and a solar forecast). Each load starts as many hours before the window as its minimum power needs to use that energy - like the early start above, with the same checks, the same minimum SOC for early start and each load's Room to absorb today where set (otherwise its power times the length of the clipping). Independent of the early start above and of its sensors. Off: no change.",
                             "forecast_excess_soc_source": "The SOC from which Excess may start early: the minimum SOC, the target SOC or the fixed value below.",
                             "forecast_excess_soc": "Used when the SOC source above is the fixed value."
                         }
@@ -292,12 +269,10 @@
                     "solar": {
                         "name": "Solar (PV)",
                         "data": {
-                            "solar_production_entity_id": "Solar power production sensor",
-                            "solar_forecast_device_ids": "Solar forecast (one device per PV array)"
+                            "solar_production_entity_id": "Solar power production sensor"
                         },
                         "data_description": {
-                            "solar_production_entity_id": "Optional - if left empty, solar production is calculated from grid export + household consumption. Only set this if your inverter provides a direct solar power reading.",
-                            "solar_forecast_device_ids": "Forecast devices from the Open-Meteo Solar Forecast integration - it creates one device per PV array, so select each array's device. With the grid export limit and battery capacity set, enables advisory sensors recommending how full the battery may get before the midday production peak."
+                            "solar_production_entity_id": "Optional - if left empty, solar production is calculated from grid export + household consumption. Only set this if your inverter provides a direct solar power reading."
                         }
                     }
                 }
@@ -311,14 +286,12 @@
                         "data": {
                             "battery_soc_entity_id": "Battery state of charge (SOC) sensor",
                             "battery_power_entity_id": "Battery power sensor",
-                            "battery_capacity_entity_id": "Battery capacity sensor",
-                            "battery_charge_target_entity_id": "Battery charge target (optional)"
+                            "battery_capacity_entity_id": "Battery capacity sensor"
                         },
                         "data_description": {
                             "battery_soc_entity_id": "The battery's state-of-charge percentage. This is what the SOC-gated operating modes decide on: how far each mode may drain the stored solar buffer, and when a battery counts as full.",
                             "battery_power_entity_id": "Must read a POSITIVE number while the battery is discharging (supplying power) and negative while charging. If your sensor is inverted, wrap it in a template sensor to flip the sign.",
-                            "battery_capacity_entity_id": "Optional. A sensor (Wh or kWh) reporting the usable capacity - for example installed Ah x state of health x nominal voltage from the BMS, so the size follows the pack's ageing. While it reads, it replaces Battery capacity; when it is unavailable, its last reading is kept.",
-                            "battery_charge_target_entity_id": "Optional. Where this battery is meant to end the day, in percent (a sensor, number or input number) - the level the clipping reserve is carved below. While it reads, it is the destination, and the Normal SOC ceiling source keeps only its write job (the value the slots are restored to), so dropping the slots for a cheap-tariff night does not drag the destination down. Not set: the destination is the Normal SOC ceiling source, as before. When it is unavailable, its last reading is kept."
+                            "battery_capacity_entity_id": "Optional. A sensor (Wh or kWh) reporting the usable capacity - for example installed Ah x state of health x nominal voltage from the BMS, so the size follows the pack's ageing. While it reads, it replaces Battery capacity; when it is unavailable, its last reading is kept."
                         }
                     },
                     "capacity": {
@@ -331,14 +304,14 @@
                         "data_description": {
                             "battery_max_charge_power": "The fastest this battery may be charged. Used as the charge sink in the Excess trigger - while the battery can still absorb this much, the site has somewhere to put its production and Excess loads stay off.",
                             "battery_max_discharge_power": "The fastest this battery may be discharged. Caps how much stored energy the engine counts on when deciding what the inverter can deliver to a load.",
-                            "battery_capacity_kwh": "The kWh this battery's SOC percentage spans (usable capacity). Used for the fleet SOC weighting and the PV clipping forecast."
+                            "battery_capacity_kwh": "The kWh this battery's SOC percentage spans (usable capacity). Weights the fleet SOC when several inverters have a battery."
                         }
                     }
                 }
             },
             "inverter_control": {
                 "title": "Battery Charge Management",
-                "description": "Optional, and two independent controls. Both let the PV clipping forecast keep room for the midday peak on days it would otherwise be clipped at the export limit - one by slowing this battery's charging, the other by holding its SOC below a ceiling. Configure either, both, or neither: each adds a switch of its own, and nothing is ever written to your inverter until you turn that switch on.",
+                "description": "Optional, and two independent controls: slowing this battery's charging once it reaches its destination, and holding its SOC slots at the ceiling source. Configure either, both, or neither: each adds a switch of its own, and nothing is ever written to your inverter until you turn that switch on.",
                 "sections": {
                     "limit": {
                         "name": "Charge limit",
@@ -351,10 +324,10 @@
                             "inverter_charge_control_deadband_w": "Write deadband"
                         },
                         "data_description": {
-                            "inverter_charge_limit_entity_id": "The inverter's own maximum battery charge current/power number entity (Deye: 'Battery Max Charge Current'). Leave empty to keep this inverter advisory - the forecast still publishes its recommendation as a sensor, nothing is written. Setting it adds a Battery Charge Control switch, which must be turned on before anything is written.",
+                            "inverter_charge_limit_entity_id": "The inverter's own maximum battery charge current/power number entity (Deye: 'Battery Max Charge Current'). Leave empty to keep this inverter advisory - the recommendation is still published as a sensor, nothing is written. Setting it adds a Battery Charge Control switch, which must be turned on before anything is written.",
                             "inverter_charge_limit_unit": "Deye and most hybrids take DC amps at battery voltage; some inverters take watts. The recommendation is computed in watts and converted.",
-                            "inverter_charge_limit_normal": "Written back when the forecast releases the limit, in the same unit as the target entity. 0 restores the entity's own maximum, which is where an unmanaged inverter sits.",
-                            "inverter_charge_limit_minimum": "Lowest limit ever written while the forecast is restricting charging, in the register's own unit. A small floor (a couple of amps) lets the battery keep up with the house draw at the reserved ceiling instead of slowly cycling below it. 0 applies the recommendation as-is.",
+                            "inverter_charge_limit_normal": "Written back when the limit is released (the battery below its destination), in the same unit as the target entity. 0 restores the entity's own maximum, which is where an unmanaged inverter sits.",
+                            "inverter_charge_limit_minimum": "Lowest limit ever written while charging is restricted, in the register's own unit. A small floor (a couple of amps) lets the battery keep up with the house draw at its destination instead of slowly cycling below it. 0 applies the recommendation as-is.",
                             "inverter_charge_control_interval": "A LOWER charge limit is written only once every sample in this window agrees on it, so a kettle, a passing cloud or a car plugging in costs no register write; a HIGHER limit is written as soon as it is due, and the cap engaging is written at once. Also the minimum time between writes while a limit is being released, and for the SOC ceiling. 300 s suits every site - these registers go over Modbus and some firmwares write them to EEPROM.",
                             "inverter_charge_control_deadband_w": "In watts. A new recommendation closer than this to what the register already holds is not written - these registers go over Modbus and some firmwares put them in EEPROM. Watts rather than the register's own unit, so the setting means the same thing whether it counts DC amps or watts. Coming DOWN uses this figure; going UP uses a third of one Excess trigger margin or this, whichever is smaller, because a rise permits absorption and the approach ends itself once export reaches its setpoint."
                         }
@@ -378,9 +351,9 @@
                             "inverter_soc_limit_semantics": "SOC limit meaning"
                         },
                         "data_description": {
-                            "inverter_soc_limit_entity_ids": "The entities holding this battery's 'charge up to %' ceiling. On a Deye that is not one register but one entity per time-of-use slot, so select every slot the battery may charge in - the recommended max SOC is written to all of them together. Leave empty to keep the recommendation advisory. Selecting slots adds a Battery SOC Control switch, which must be turned on before anything is written.",
-                            "inverter_soc_limit_normal_entity_id": "Where the everyday ceiling comes from: the slots track this entity, and the forecast may only push them below it, never above, so your own automations keep owning it. Without it, the everyday ceiling is 100%. If it is set but unavailable, nothing is written that cycle rather than a ceiling being guessed.",
-                            "inverter_soc_limit_semantics": "What writing to the SOC entities above means. **Charge ceiling** - “stop charging at”; the entities continuously track the lower of the source value and the recommendation. **Discharge floor** - the value says how low the pack may go before the inverter defends it from the grid (Deye TOU). Writes then happen only in the safe direction: lowered to the recommendation the night before a forecast clip, so the house drains the battery to the reserve, and raised back to the source value once the reservation ends - a manually raised value is never lowered and nothing is ever raised above the source. Reading is unchanged: the charge destination comes from the Battery charge target when that is set, else from the source when it is set."
+                            "inverter_soc_limit_entity_ids": "The entities holding this battery's 'charge up to %' ceiling. On a Deye that is not one register but one entity per time-of-use slot, so select every slot the battery may charge in - the source value below is written to all of them together. Selecting slots adds a Battery SOC Control switch, which must be turned on before anything is written.",
+                            "inverter_soc_limit_normal_entity_id": "Where the ceiling comes from - Load Insights' Max SOC on a site that runs it. The slots follow this entity, and the battery charge limit holds the pack here, charging above it only from surplus that could not be exported. Without it the ceiling is 100%. If it is set but unavailable, nothing is written that cycle rather than a ceiling being guessed.",
+                            "inverter_soc_limit_semantics": "What writing to the SOC entities above means. **Charge ceiling** - “stop charging at”; the entities follow the source value. **Discharge floor** - the value says how low the pack may go before the inverter defends it from the grid (Deye TOU). A slot you raised by hand above the source is then never lowered, and the control writes nothing while the source is one of the slots themselves."
                         }
                     },
                     "grid_charge": {
@@ -1053,7 +1026,6 @@
         },
         "error": {
             "station_max_below_min": "Minimum charge power cannot exceed maximum charge power.",
-            "forecast_device_no_watts": "{entity} provides no 'watts' forecast data - pick the per-array devices created by the Open-Meteo Solar Forecast integration.",
             "no_hub_configured": "No hub configured. Please set up a Home Electrical Hub first.",
             "no_ocpp_chargers_found": "No OCPP chargers found. Make sure you have the OCPP integration installed and configured with at least one charger.",
             "charger_not_found": "The selected charger is no longer available. It may have been removed from the OCPP integration. Please try again.",
@@ -1082,7 +1054,6 @@
     "options": {
         "error": {
             "station_max_below_min": "Minimum charge power cannot exceed maximum charge power.",
-            "forecast_device_no_watts": "{entity} provides no 'watts' forecast data - pick the per-array devices created by the Open-Meteo Solar Forecast integration.",
             "no_members_selected": "Please select at least one load for this circuit group.",
             "invalid_current": "Charge current values must be greater than zero.",
             "min_exceeds_max": "Minimum charge current cannot exceed maximum charge current.",
@@ -1203,12 +1174,10 @@
                         "name": "Export limit",
                         "data": {
                             "grid_export_limit": "Grid export limit",
-                            "grid_export_limit_per_phase": "Grid export limit per phase (optional)",
                             "phase_billing": "Phases are billed"
                         },
                         "data_description": {
-                            "grid_export_limit": "The site's physical or contract ceiling on grid export. Excess mode triggers once export comes within the trigger margin of this limit, and with a battery capacity and solar forecast on the battery page it enables the PV clipping forecast. Leave it empty for no export limit: Excess never triggers on export and the forecast is off. 0 = zero export (nothing may leave the site, e.g. a zero-export inverter): Excess then reads the battery alone, as off-grid.",
-                            "grid_export_limit_per_phase": "Optional. A cap on what one phase may export, beside the total above - for an asymmetric inverter that can pass the total while one phase is over its own cap. Watts per phase; empty = none. It only tells the forecast's learning that the inverter is curtailing (the total at its limit, or any phase at this one); it does not enable the forecast or move the Excess trigger.",
+                            "grid_export_limit": "The site's physical or contract ceiling on grid export. Excess mode triggers once export comes within the trigger margin of this limit, and a battery at its destination charges only from what would exceed it. Leave it empty for no export limit: Excess never triggers on export. 0 = zero export (nothing may leave the site, e.g. a zero-export inverter): Excess then reads the battery alone, as off-grid.",
                             "phase_billing": "How your meter bills the three phases. Individually: each phase on its own, so export on one phase does not pay for import on another - a single-phase load may use only the surplus of its own phase. Sum of all phases: the meter adds the phases together, so export on one phase pays for import on another at the same moment, and Solar and Excess loads may use the surplus of all phases together (a single-phase charger can take three phases' worth of sun). Breakers, the import limit and the export limit still apply per phase either way."
                         }
                     },
@@ -1240,27 +1209,14 @@
                             "battery_soc_freeze_floor": "Off-grid only. Below the minimum SOC every hot water tank and heater falls back to its away temperature and may still draw the battery for that alone, down to this SOC; every other load stays off below the minimum. Below this floor the tanks and heaters get only what the sun gives too."
                         }
                     },
-                    "base": {
-                        "name": "Base consumption",
-                        "data": {
-                            "base_consumption": "Base house consumption",
-                            "base_consumption_entity_id": "Base consumption sensor (optional)"
-                        },
-                        "data_description": {
-                            "base_consumption": "Typical daytime MINIMUM house draw. Forecast production above export limit + this value counts as unplaceable - entering a peak figure disables the feature in practice.",
-                            "base_consumption_entity_id": "Advanced - read each cycle instead of the figure above. Watts or kilowatts, from a sensor or an input number; Load Insights publishes one (the daytime minimum of its whole-house forecast). While the sensor is unavailable its last reading is kept; if it has never read, the figure above is used. A Load Insights consumption forecast (it carries an hourly forecast) is read hour by hour instead: the PV clipping forecast takes each hour's forecast house draw off that hour's production - pick the unmetered one to leave out metered loads such as a charger."
-                        }
-                    },
                     "sources": {
                         "name": "Forecast sources",
                         "data": {
-                            "forecast_soc_floor": "Forecast SOC floor",
                             "pacing_energy_entity_id": "Excess energy (optional)",
                             "pacing_horizon_entity_id": "Sunset (optional)",
                             "forecast_excess_full_entity_id": "Next full charge (optional)"
                         },
                         "data_description": {
-                            "forecast_soc_floor": "The recommended max battery SOC never drops below this, however large the forecast surplus.",
                             "pacing_energy_entity_id": "kWh the paced loads may still use before sunset - for example a Load Insights planning sensor. Wh or kWh; a negative value counts as 0. Only loads with Pace until sunset ticked use it, and only together with the sunset sensor below.",
                             "pacing_horizon_entity_id": "Timestamp sensor for when that excess energy has to be used by - for example the end of the day's solar production. Less than 1 hour left counts as 1 hour.",
                             "forecast_excess_full_entity_id": "Timestamp sensor for when the battery is next full by the forecast - for example Load Insights' Next full charge. With it, each load starts early only once the time left lets its minimum power use the excess energy before then (the excess energy divided by the load's minimum power is how many hours it needs). Not set: the sunset sensor above is used."
@@ -1270,13 +1226,11 @@
                         "name": "Early start",
                         "data": {
                             "forecast_excess_enabled": "Early start on forecast excess",
-                            "forecast_clip_early_enabled": "Start Excess early on forecast clipping",
                             "forecast_excess_soc_source": "Minimum SOC for early start",
                             "forecast_excess_soc": "Fixed SOC for early start"
                         },
                         "data_description": {
                             "forecast_excess_enabled": "Starts Excess before the battery is full while the excess energy (above) is over 0 and the battery SOC is at or above the minimum SOC for early start (below) - the day's sun will overfill it anyway. Everything that follows the Excess verdict then starts early (tank boost, Excess loads and plugs), and Excess loads get the sun the battery is absorbing, at most the excess energy divided by the hours left until sunset. Needs both sensors above; Solar Priority and Solar Only loads are not changed. Off: Excess starts only with a full battery or on export.",
-                            "forecast_clip_early_enabled": "Starts Excess loads (tank boost, Excess loads and plugs) before the forecast clipping window opens when the battery cannot take all the clipped energy, so that surplus goes into them instead of being curtailed. Needs the PV clipping forecast (an export limit or off-grid, a battery capacity and a solar forecast). Each load starts as many hours before the window as its minimum power needs to use that energy - like the early start above, with the same checks, the same minimum SOC for early start and each load's Room to absorb today where set (otherwise its power times the length of the clipping). Independent of the early start above and of its sensors. Off: no change.",
                             "forecast_excess_soc_source": "The SOC from which Excess may start early: the minimum SOC, the target SOC or the fixed value below.",
                             "forecast_excess_soc": "Used when the SOC source above is the fixed value."
                         }
@@ -1419,12 +1373,10 @@
                 "title": "PV",
                 "description": "The PV array behind this inverter.",
                 "data": {
-                    "solar_production_entity_id": "Solar power production sensor",
-                    "solar_forecast_device_ids": "Solar forecast (one device per PV array)"
+                    "solar_production_entity_id": "Solar power production sensor"
                 },
                 "data_description": {
-                    "solar_production_entity_id": "Optional - if left empty, solar production is calculated from grid export + household consumption. Only set this if your inverter provides a direct solar power reading.",
-                    "solar_forecast_device_ids": "Forecast devices from the Open-Meteo Solar Forecast integration - it creates one device per PV array, so select each array's device. With the grid export limit and battery capacity set, enables advisory sensors recommending how full the battery may get before the midday production peak."
+                    "solar_production_entity_id": "Optional - if left empty, solar production is calculated from grid export + household consumption. Only set this if your inverter provides a direct solar power reading."
                 }
             },
             "inverter_battery": {
@@ -1436,14 +1388,12 @@
                         "data": {
                             "battery_soc_entity_id": "Battery state of charge (SOC) sensor",
                             "battery_power_entity_id": "Battery power sensor",
-                            "battery_capacity_entity_id": "Battery capacity sensor",
-                            "battery_charge_target_entity_id": "Battery charge target (optional)"
+                            "battery_capacity_entity_id": "Battery capacity sensor"
                         },
                         "data_description": {
                             "battery_soc_entity_id": "The battery's state-of-charge percentage. This is what the SOC-gated operating modes decide on: how far each mode may drain the stored solar buffer, and when a battery counts as full.",
                             "battery_power_entity_id": "Must read a POSITIVE number while the battery is discharging and negative while charging.",
-                            "battery_capacity_entity_id": "Optional. A sensor (Wh or kWh) reporting the usable capacity - for example installed Ah x state of health x nominal voltage from the BMS, so the size follows the pack's ageing. While it reads, it replaces Battery capacity; when it is unavailable, its last reading is kept.",
-                            "battery_charge_target_entity_id": "Optional. Where this battery is meant to end the day, in percent (a sensor, number or input number) - the level the clipping reserve is carved below. While it reads, it is the destination, and the Normal SOC ceiling source keeps only its write job (the value the slots are restored to), so dropping the slots for a cheap-tariff night does not drag the destination down. Not set: the destination is the Normal SOC ceiling source, as before. When it is unavailable, its last reading is kept."
+                            "battery_capacity_entity_id": "Optional. A sensor (Wh or kWh) reporting the usable capacity - for example installed Ah x state of health x nominal voltage from the BMS, so the size follows the pack's ageing. While it reads, it replaces Battery capacity; when it is unavailable, its last reading is kept."
                         }
                     },
                     "capacity": {
@@ -1456,7 +1406,7 @@
                         "data_description": {
                             "battery_max_charge_power": "The fastest this battery may be charged. Used as the charge sink in the Excess trigger - while the battery can still absorb this much, the site has somewhere to put its production and Excess loads stay off.",
                             "battery_max_discharge_power": "The fastest this battery may be discharged. Caps how much stored energy the engine counts on when deciding what the inverter can deliver to a load.",
-                            "battery_capacity_kwh": "The kWh this battery's SOC percentage spans (usable capacity)."
+                            "battery_capacity_kwh": "The kWh this battery's SOC percentage spans (usable capacity). Weights the fleet SOC when several inverters have a battery."
                         }
                     }
                 }
@@ -1476,10 +1426,10 @@
                             "inverter_charge_control_deadband_w": "Write deadband"
                         },
                         "data_description": {
-                            "inverter_charge_limit_entity_id": "The inverter's own maximum battery charge current/power number entity (Deye: 'Battery Max Charge Current'). Leave empty to keep this inverter advisory - the forecast still publishes its recommendation as a sensor, nothing is written. Setting it adds a Battery Charge Control switch, which must be turned on before anything is written.",
+                            "inverter_charge_limit_entity_id": "The inverter's own maximum battery charge current/power number entity (Deye: 'Battery Max Charge Current'). Leave empty to keep this inverter advisory - the recommendation is still published as a sensor, nothing is written. Setting it adds a Battery Charge Control switch, which must be turned on before anything is written.",
                             "inverter_charge_limit_unit": "Deye and most hybrids take DC amps at battery voltage; some inverters take watts. The recommendation is computed in watts and converted.",
-                            "inverter_charge_limit_normal": "Written back when the forecast releases the limit, in the same unit as the target entity. 0 restores the entity's own maximum, which is where an unmanaged inverter sits.",
-                            "inverter_charge_limit_minimum": "Lowest limit ever written while the forecast is restricting charging, in the register's own unit. A small floor (a couple of amps) lets the battery keep up with the house draw at the reserved ceiling instead of slowly cycling below it. 0 applies the recommendation as-is.",
+                            "inverter_charge_limit_normal": "Written back when the limit is released (the battery below its destination), in the same unit as the target entity. 0 restores the entity's own maximum, which is where an unmanaged inverter sits.",
+                            "inverter_charge_limit_minimum": "Lowest limit ever written while charging is restricted, in the register's own unit. A small floor (a couple of amps) lets the battery keep up with the house draw at its destination instead of slowly cycling below it. 0 applies the recommendation as-is.",
                             "inverter_charge_control_interval": "A LOWER charge limit is written only once every sample in this window agrees on it, so a kettle, a passing cloud or a car plugging in costs no register write; a HIGHER limit is written as soon as it is due, and the cap engaging is written at once. Also the minimum time between writes while a limit is being released, and for the SOC ceiling. 300 s suits every site - these registers go over Modbus and some firmwares write them to EEPROM.",
                             "inverter_charge_control_deadband_w": "In watts. A new recommendation closer than this to what the register already holds is not written - these registers go over Modbus and some firmwares put them in EEPROM. Watts rather than the register's own unit, so the setting means the same thing whether it counts DC amps or watts. Coming DOWN uses this figure; going UP uses a third of one Excess trigger margin or this, whichever is smaller, because a rise permits absorption and the approach ends itself once export reaches its setpoint."
                         }
@@ -1503,9 +1453,9 @@
                             "inverter_soc_limit_semantics": "SOC limit meaning"
                         },
                         "data_description": {
-                            "inverter_soc_limit_entity_ids": "The entities holding this battery's 'charge up to %' ceiling. On a Deye that is not one register but one entity per time-of-use slot, so select every slot the battery may charge in - the recommended max SOC is written to all of them together. Leave empty to keep the recommendation advisory. Selecting slots adds a Battery SOC Control switch, which must be turned on before anything is written.",
-                            "inverter_soc_limit_normal_entity_id": "Where the everyday ceiling comes from: the slots track this entity, and the forecast may only push them below it, never above, so your own automations keep owning it. Without it, the everyday ceiling is 100%. If it is set but unavailable, nothing is written that cycle rather than a ceiling being guessed.",
-                            "inverter_soc_limit_semantics": "What writing to the SOC entities above means. **Charge ceiling** - “stop charging at”; the entities continuously track the lower of the source value and the recommendation. **Discharge floor** - the value says how low the pack may go before the inverter defends it from the grid (Deye TOU). Writes then happen only in the safe direction: lowered to the recommendation the night before a forecast clip, so the house drains the battery to the reserve, and raised back to the source value once the reservation ends - a manually raised value is never lowered and nothing is ever raised above the source. Reading is unchanged: the charge destination comes from the Battery charge target when that is set, else from the source when it is set."
+                            "inverter_soc_limit_entity_ids": "The entities holding this battery's 'charge up to %' ceiling. On a Deye that is not one register but one entity per time-of-use slot, so select every slot the battery may charge in - the source value below is written to all of them together. Selecting slots adds a Battery SOC Control switch, which must be turned on before anything is written.",
+                            "inverter_soc_limit_normal_entity_id": "Where the ceiling comes from - Load Insights' Max SOC on a site that runs it. The slots follow this entity, and the battery charge limit holds the pack here, charging above it only from surplus that could not be exported. Without it the ceiling is 100%. If it is set but unavailable, nothing is written that cycle rather than a ceiling being guessed.",
+                            "inverter_soc_limit_semantics": "What writing to the SOC entities above means. **Charge ceiling** - “stop charging at”; the entities follow the source value. **Discharge floor** - the value says how low the pack may go before the inverter defends it from the grid (Deye TOU). A slot you raised by hand above the source is then never lowered, and the control writes nothing while the source is one of the slots themselves."
                         }
                     },
                     "grid_charge": {
@@ -2243,6 +2193,10 @@
         "charger_limited": {
             "title": "{name}: the charger's own current setting is {limit} A",
             "description": "{name} offers only {limit} A although Load Juggler allows {allowed} A: the charger's own current setting (Station-MaxCurrent, on a go-eCharger its current in the app) caps it. Raise it in the charger's app; Load Juggler sends no resets for it, and this goes away once the charger follows the allowance again."
+        },
+        "soc_source_missing": {
+            "title": "{name}: the Normal SOC ceiling source {entity} does not exist",
+            "description": "The battery slots of {name} follow {entity}, which is not in Home Assistant. Load Juggler 2.1.8 removed the Recommended Battery Max SOC sensor, and Load Insights renamed its SOC target to Max SOC. Point the Normal SOC ceiling source at Load Insights' Max SOC (the inverter's Configure > Battery charge control page). Until then the slots keep what they hold."
         }
     }
 }

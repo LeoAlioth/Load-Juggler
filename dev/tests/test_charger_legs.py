@@ -351,7 +351,7 @@ async def test_migration_turns_repeated_legs_into_unused(
 
     assert await async_migrate_entry(hass, entry)
 
-    assert entry.minor_version == 11
+    assert entry.minor_version == 12
     got = (entry.options[L1], entry.options[L2], entry.options[L3])
     assert got == (expected or stored)
     # behaviour preserved: the same set of phases (hence mask and permit)
@@ -393,6 +393,6 @@ async def test_migration_leaves_other_entries_alone(hass: HomeAssistant):
     )
     plug.add_to_hass(hass)
     assert await async_migrate_entry(hass, plug)
-    assert plug.minor_version == 11
+    assert plug.minor_version == 12
     assert dict(plug.data) == {ENTRY_TYPE: ENTRY_TYPE_LOAD, CONF_NAME: "Plug"}
     assert dict(plug.options) == {}

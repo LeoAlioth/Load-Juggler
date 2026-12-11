@@ -20,11 +20,9 @@ from .sections import SectionedFlowMixin
 from ..const import (
     DEVICE_TYPE_ROOM_THERMOSTAT,
     CONF_GRID_EXPORT_LIMIT,
-    CONF_GRID_EXPORT_LIMIT_PER_PHASE,
     CONF_BATTERY_POWER_ENTITY_ID,
     CONF_BATTERY_SOC_ENTITY_ID,
     CONF_BATTERY_CAPACITY_ENTITY_ID,
-    CONF_BATTERY_CHARGE_TARGET_ENTITY_ID,
     CONF_BATTERY_VOLTAGE_ENTITY_ID,
     CONF_LOAD_PRIORITY,
     CONF_CHARGE_LIMIT_ENTITY_ID,
@@ -35,7 +33,6 @@ from ..const import (
     CONF_OCPP_DEVICE_ID,
     CONF_PRIORITY_ORDER,
     CONF_SOC_LIMIT_NORMAL_ENTITY_ID,
-    CONF_SOLAR_FORECAST_DEVICE_IDS,
     CONF_SOLAR_PRODUCTION_ENTITY_ID,
     CONF_SOC_LIMIT_ENTITY_IDS,
     CONF_GRID_CHARGE_ENTITY_IDS,
@@ -93,7 +90,6 @@ from .helpers import (
     _priority_order_schema,
     _validate_entity_units,
     _write_control_unit_map,
-    _validate_forecast_devices,
     _validate_inverter_features,
     _validate_inverter_input,
 )
@@ -417,7 +413,7 @@ class LoadJugglerOptionsFlow(SectionedFlowMixin, config_entries.OptionsFlow):
     async def async_step_inverter_solar(
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.FlowResult:
-        """The PV array behind this inverter: production sensor, forecast."""
+        """The PV array behind this inverter: its production sensor."""
         return await self._async_edit_page(
             user_input,
             step_id="inverter_solar",
@@ -425,12 +421,7 @@ class LoadJugglerOptionsFlow(SectionedFlowMixin, config_entries.OptionsFlow):
                 dict(_build_inverter_solar_schema(self.hass, defaults))
             ),
             entity_keys=[CONF_SOLAR_PRODUCTION_ENTITY_ID],
-            list_keys=(CONF_SOLAR_FORECAST_DEVICE_IDS,),
             unit_map=_SOLAR_UNIT_MAP,
-            # Returns a bad forecast device's name for the ``entity`` placeholder.
-            validate=lambda data, errors: _validate_forecast_devices(
-                self.hass, data, errors
-            ),
         )
 
     async def async_step_inverter_battery(
@@ -447,7 +438,6 @@ class LoadJugglerOptionsFlow(SectionedFlowMixin, config_entries.OptionsFlow):
                 CONF_BATTERY_SOC_ENTITY_ID,
                 CONF_BATTERY_POWER_ENTITY_ID,
                 CONF_BATTERY_CAPACITY_ENTITY_ID,
-                CONF_BATTERY_CHARGE_TARGET_ENTITY_ID,
             ],
             unit_map=_BATTERY_UNIT_MAP,
         )
@@ -508,7 +498,7 @@ class LoadJugglerOptionsFlow(SectionedFlowMixin, config_entries.OptionsFlow):
             ),
             # Not entities, but optional the same way: a cleared limit is None
             # (no limit), never the stored value kept.
-            entity_keys=[CONF_GRID_EXPORT_LIMIT, CONF_GRID_EXPORT_LIMIT_PER_PHASE],
+            entity_keys=[CONF_GRID_EXPORT_LIMIT],
         )
 
     async def async_step_hub_policy(

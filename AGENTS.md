@@ -20,7 +20,7 @@ Load Juggler is a Home Assistant custom component for intelligent load managemen
 
 **Versioning** - `manifest.json` carries the version being worked on, not the last one released: the first change after a release opens its `RELEASE_NOTES.md` section and bumps the manifest to match in the same commit, so every pre-release built from `dev` is named after the release it leads to (`2.1.4-dev.<timestamp>`, never `2.1.3-dev` after 2.1.3 shipped). A merge to `main` then releases that version (2026-09-25).
 
-**Backwards compatibility** - stored config entries migrate via the step chain in `async_migrate_entry` (`__init__.py`, currently minor version 11); any change to stored keys/values needs a new idempotent step there plus a bump of `MINOR_VERSION` in `config_flow/flow.py`, covered by tests in `test_config_flow_e2e.py`. Published entity ids, unique_ids, attribute names and service fields are user-facing API - keep them stable unless a break is deliberate and called out in `RELEASE_NOTES.md`.
+**Backwards compatibility** - stored config entries migrate via the step chain in `async_migrate_entry` (`__init__.py`, currently minor version 12); any change to stored keys/values needs a new idempotent step there plus a bump of `MINOR_VERSION` in `config_flow/flow.py`, covered by tests in `test_config_flow_e2e.py`. Published entity ids, unique_ids, attribute names and service fields are user-facing API - keep them stable unless a break is deliberate and called out in `RELEASE_NOTES.md`.
 
 **Improvement Ideas** `dev/IMPROVEMENTS.md` List of ideas for future imporovements and changes. Developer will prompt Claude to discuss and refine them.
 
@@ -81,10 +81,9 @@ custom_components/dynamic_ocpp_evse/
 │   │                              #   The same assumption, with no verdict, while the reading was
 │   │                              #   last reported before the limit in force last changed (the
 │   │                              #   connector entering Charging, or a command that moved it)
-│   ├── hub_result.py              # _compute_forecast_advice(), _build_hub_result() (the published dict)
+│   ├── hub_result.py              # _compute_charge_advice() (the battery charge-rate advice), _build_hub_result() (the published dict)
 │   ├── fleet.py                   # Multi-inverter fleet aggregation (solar_total, weighted_soc, inverter_limits)
-│   ├── auto_detect.py             # Grid CT inversion + phase mapping auto-detection
-│   └── forecast_reader.py         # Solar forecast sensor reading
+│   └── auto_detect.py             # Grid CT inversion + phase mapping auto-detection
 ├── calculations/                  # Core calculation logic (PURE PYTHON - no HA dependencies)
 │   ├── models.py                  # Data models (SiteContext, LoadContext, CircuitGroup, PhaseConstraints, PhaseValues)
 │   ├── target_calculator.py       # Main calculation engine
@@ -94,19 +93,14 @@ custom_components/dynamic_ocpp_evse/
 │   │                              #   energy > 0.2 kWh, paced rate); the engine latches it, the calculator reads it
 │   │                              #   The early-start group starts at 1.1 x and holds to 0.9 x its power, and a due
 │   │                              #   group's fixed-power loads keep their permit (owner, 2026-10-20)
-│   │                              #   The early-start group rule (``early_group``/``early_blocker``) has two energy
-│   │                              #   sources, both latched in engine/hub_calculation._apply_forecast_excess: the
-│   │                              #   planned energy counted back from the next full charge, and (hub option
-│   │                              #   ``forecast_clip_early_enabled``) the forecast clip the battery cannot take counted
-│   │                              #   back from the clipping window - published into hub_runtime["_clip_early"] by
-│   │                              #   engine/hub_result._compute_forecast_advice, read the NEXT cycle; per-load energy:
-│   │                              #   ``clip_load_room_kwh``
+│   │                              #   The early-start group rule (``early_group``/``early_blocker``): the planned
+│   │                              #   energy counted back from the next full charge, latched in
+│   │                              #   engine/hub_calculation._apply_forecast_excess
 │   ├── sg_ready.py                # SG Ready heat pump state machine (JUG-24): Block / Normal / Recommended / Force, the
 │   │                              #   10-minute rule, Block limits (rolling 24 h), release rule; engine/hub_calculation.
 │   │                              #   _apply_sg_ready feeds it (grant + Excess latch -> Force, early-start source,
 │   │                              #   SOC, target_calculator.grid_headroom_w -> Block; the optional LI house forecast
-│   │                              #   + nominal power over grid_supply_w within 2 h -> Block "forecast peak", row 2). FOLLOW_CLIP_EARLY is the one flag
-│   │                              #   for following the PV-clipping early start
+│   │                              #   + nominal power over grid_supply_w within 2 h -> Block "forecast peak", row 2)
 │   ├── variable_load.py           # Variable Load (JUG-30), pure: bounds in amps from the setpoint unit, the
 │   │                              #   setpoint for an allowance (bias, entity step/min/max), the published allowance
 │   │                              #   figures, the phase advice (thresholds, hysteresis, minimum time between changes)
@@ -114,7 +108,7 @@ custom_components/dynamic_ocpp_evse/
 │   │                              #   binary_sensor state + attributes (lead time, hold after, memory returned for
 │   │                              #   hub_runtime["_outage_hold"]); on, the engine (hub_calculation._apply_outage_
 │   │                              #   precharge) raises the SOC target to full (``precharge_target``), hub_result
-│   │                              #   stands the clipping ceiling/charge cap down, the early starts and catch-up stand
+│   │                              #   stands the charge cap down, the early starts and catch-up stand
 │   │                              #   down, and control/inverter.send_inverter_soc_limit(lift=True) puts the slots at
 │   │                              #   full (hub_data["outage_precharge"]). Grid-tied + battery only; never touches
 │   │                              #   a Storm Reserve switch
@@ -136,10 +130,9 @@ custom_components/dynamic_ocpp_evse/
 │   ├── catch_up.py                # Per-load catch-up: a Solar Only / Solar Priority load may start below the target
 │                                  #   SOC when its max power can't keep up with the pacing energy (rate >= max W,
 │                                  #   latched per load); the engine sets LoadContext.catch_up_active
-│   ├── forecast.py                # Forecast-based charging advice (+ ``clip_window_span`` and ``unavoidable_clip_kwh``,
-│   │                              #   what the early start on forecast clipping reads, JUG-18)
-│   ├── calibration.py             # Forecast calibration (level-bias gain - ``applied_gain`` / ``scale_series`` bias each array's
-│                                  #   series for the clip integral in hub_result, never first_production_at - and peakiness, observe-only)
+│   ├── charge_advice.py           # The battery charge-rate advice: full rate below the destination (the Normal SOC
+│   │                              #   ceiling source - Load Insights' Max SOC), at or above it only the surplus beyond the
+│   │                              #   export setpoint, Excess loads first (``recommended_charge_limit``, ``yields_to_excess``)
 │   └── utils.py                   # Utility functions (is_number, household_per_phase)
 ├── control/                       # Actuation layer (imports only const/helpers/units - never entities or engine)
 │   ├── ocpp.py                    # OCPP charging-profile service calls
@@ -460,7 +453,7 @@ pytest run as everything else. The one local way to run it is the uv venv in `de
 
 - `docs/live-sites.md`: the live sites, their settings that differ from defaults, and measured behaviour (dated). Read it before interpreting live behaviour.
 - `docs/design-decisions.md`: deliberate behaviour that looks like a bug (solar modes, Solar Only from the battery above target, config flag meaning).
-- `docs/reference.md`: what the README leaves out - Variable Load, off-grid, several inverters, the battery and PV clipping forecast, every setting, services, troubleshooting. The README stays a short front page (2026-11-02): put new detail there, not in the README.
+- `docs/reference.md`: what the README leaves out - Variable Load, off-grid, several inverters, the battery charge advice, every setting, services, troubleshooting. The README stays a short front page (2026-11-02): put new detail there, not in the README.
 - Charging Modes Guide: `CHARGE_MODES_GUIDE.md`
 - Distribution Modes Guide: `DISTRIBUTION_MODES_GUIDE.md`
 - Release notes: `RELEASE_NOTES.md`

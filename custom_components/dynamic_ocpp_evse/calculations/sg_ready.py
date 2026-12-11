@@ -63,11 +63,6 @@ BREAKER_HOLD_S = 10.0
 # A MAX IMPORT POWER overload (the 15-minute-block limit) must have held this long
 # (owner, 2026-10-19): a short peak inside the block costs nothing, a sustained one does.
 IMPORT_HOLD_S = 120.0
-# Open question for the owner (JUG-24 point 4): should the pump also go to
-# Recommended on the PV-clipping early start (hub option
-# forecast_clip_early_enabled)? Following it is this one flag; the default
-# follows the forecast-excess early start only.
-FOLLOW_CLIP_EARLY = False
 # How far ahead a forecast peak holds a Block (owner, 2026-12-02).
 FORECAST_PEAK_HORIZON_S = 2 * 3600.0
 

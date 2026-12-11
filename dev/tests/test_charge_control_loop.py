@@ -3,7 +3,7 @@
 Machine-authored tests - not yet human-reviewed.
 
 Everything else about this controller is tested a piece at a time: the value in
-``test_forecast_clipping.py``, the engine wiring in ``test_sensor_update.py``,
+``test_charge_advice.py``, the engine wiring in ``test_sensor_update.py``,
 the register rules in ``test_inverter_control.py``. What none of those can show
 is the behaviour that only exists when the loop is closed - the advice moving
 the register, the register moving the battery, the battery moving the meter, and
@@ -32,11 +32,9 @@ import math
 
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from .conftest import forecast_device
 
 from custom_components.dynamic_ocpp_evse.control import inverter as control
 from custom_components.dynamic_ocpp_evse.const import (
-    CONF_BASE_CONSUMPTION,
     CONF_BATTERY_CAPACITY_KWH,
     CONF_BATTERY_MAX_CHARGE_POWER,
     CONF_BATTERY_MAX_DISCHARGE_POWER,
@@ -47,7 +45,6 @@ from custom_components.dynamic_ocpp_evse.const import (
     CONF_CHARGE_LIMIT_ENTITY_ID,
     CONF_CHARGE_LIMIT_UNIT,
     CONF_ENTITY_ID,
-    CONF_FORECAST_SOC_FLOOR,
     CONF_GRID_EXPORT_LIMIT,
     CONF_HUB_ENTRY_ID,
     CONF_MAIN_BREAKER_RATING,
@@ -55,7 +52,6 @@ from custom_components.dynamic_ocpp_evse.const import (
     CONF_PHASE_A_CURRENT_ENTITY_ID,
     CONF_PHASE_VOLTAGE,
     CONF_SOC_LIMIT_NORMAL_ENTITY_ID,
-    CONF_SOLAR_FORECAST_DEVICE_IDS,
     CONF_SOLAR_PRODUCTION_ENTITY_ID,
     DOMAIN,
     ENTRY_TYPE,
@@ -68,7 +64,7 @@ from .closed_loop import evse_entry
 
 LIMIT = 5000.0          # export limit, and the wall the inverter enforces
 MARGIN = 500.0          # Excess trigger margin - the register's slew step too
-BASE = 300.0            # configured base consumption (the ENERGY threshold's)
+BASE = 300.0            # the house's steady draw
 SETPOINT = LIMIT - MARGIN          # 4500 W at the meter
 FULL_RATE = 4500.0                 # the battery's charge rating
 PACK_V = 51.2                      # the register counts DC amps at this voltage
@@ -90,8 +86,6 @@ def _hub(slug):
             CONF_MAIN_BREAKER_RATING: 40,
             CONF_PHASE_VOLTAGE: 230,
             CONF_GRID_EXPORT_LIMIT: int(LIMIT),
-            CONF_BASE_CONSUMPTION: int(BASE),
-            CONF_FORECAST_SOC_FLOOR: 30,
         },
     )
 
@@ -113,9 +107,6 @@ def _inverter(hass, hub, slug, interval=None):
             CONF_BATTERY_NOMINAL_VOLTAGE: PACK_V,
             CONF_SOC_LIMIT_NORMAL_ENTITY_ID: "number.loop_normal",
             CONF_SOLAR_PRODUCTION_ENTITY_ID: "sensor.loop_solar",
-            CONF_SOLAR_FORECAST_DEVICE_IDS: [
-                forecast_device(hass, "sensor.loop_forecast")
-            ],
             CONF_CHARGE_LIMIT_ENTITY_ID: REGISTER,
             CONF_CHARGE_LIMIT_UNIT: "A",
             **({} if interval is None
@@ -124,7 +115,7 @@ def _inverter(hass, hub, slug, interval=None):
     )
 
 
-async def _rig(hass, slug, soc, clip=False, interval=None, writes=None,
+async def _rig(hass, slug, soc, interval=None, writes=None,
                with_evse=False):
     hub = _hub(slug)
     inverter = _inverter(hass, hub, slug, interval=interval)
@@ -167,17 +158,10 @@ async def _rig(hass, slug, soc, clip=False, interval=None, writes=None,
     hass.states.async_set("sensor.loop_evse_current", "0",
                           {"device_class": "current",
                            "unit_of_measurement": "A"})
-    # With a clip forecast the reservation gate is in play; without one the only
-    # gate is the destination hold (absorbable_kwh == 0 → full rate below it).
-    watts = ({"2026-08-14T10:00:00+00:00": 7300,
-              "2026-08-14T11:00:00+00:00": 0} if clip else
-             {"2026-08-14T10:00:00+00:00": 1000,
-              "2026-08-14T11:00:00+00:00": 0})
-    hass.states.async_set("sensor.loop_forecast", "1.0", {"watts": watts})
     return hub, inverter, load
 
 
-async def _loop(hass, slug, potential, house, soc0, cycles, clip=False,
+async def _loop(hass, slug, potential, house, soc0, cycles,
                 load=None, plant_wh=None, interval=None, writes=None,
                 with_evse=False):
     """Close the loop through the real engine and the real control layer.
@@ -193,7 +177,7 @@ async def _loop(hass, slug, potential, house, soc0, cycles, clip=False,
     )
 
     hub, inverter, evse = await _rig(
-        hass, slug, soc0, clip=clip, interval=interval, writes=writes,
+        hass, slug, soc0, interval=interval, writes=writes,
         with_evse=with_evse or load is not None,
     )
     trace = []
