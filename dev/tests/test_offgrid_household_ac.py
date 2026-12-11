@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 from custom_components.dynamic_ocpp_evse.calculations.models import PhaseValues
 from custom_components.dynamic_ocpp_evse.engine import hub_calculation as hc
+from custom_components.dynamic_ocpp_evse.engine import hub_result as hr
 
 
 def _site():
@@ -35,3 +36,19 @@ def test_off_grid_without_an_output_sensor_keeps_solar_plus_battery():
     site = _site()
     _apply(site, None)                                       # nothing reads the AC side
     assert abs(site.household_consumption_total - 120.0) < 0.5, site.household_consumption_total
+
+
+def test_the_published_household_is_the_ac_side_too():
+    """Kozolec 2026-12-11: the engine used 35 W (the AC side) but the hub
+    published 396 W - solar 4868 W less 4472 W charging - because the published
+    figure took the measured-solar identity first. Off-grid with the AC side
+    read, the published household is that figure."""
+    site = SimpleNamespace(is_off_grid=True, solar_is_derived=False, solar_production_total=4868.0,
+                           household_consumption=PhaseValues(35.0 / 230.0, None, None))
+    assert hr._published_household(site, identity_w=396.0, voltage=230.0) == (35.0, False)
+
+
+def test_grid_tied_with_measured_solar_keeps_the_identity():
+    site = SimpleNamespace(is_off_grid=False, solar_is_derived=False, solar_production_total=4868.0,
+                           household_consumption=PhaseValues(35.0 / 230.0, None, None))
+    assert hr._published_household(site, identity_w=396.0, voltage=230.0) == (396.0, True)

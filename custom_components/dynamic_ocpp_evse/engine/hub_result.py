@@ -181,6 +181,32 @@ def _draw_is_unknown(load, booked):
     return bool(load.draw_assumed) and ((booked or 0) > 0 or not load.reports_idle)
 
 
+def _published_household(site, identity_w, voltage):
+    """The published household (W) and whether it came from a solar figure.
+
+    Off-grid with the inverters' AC output read, it is that AC side (the per-phase
+    household summed), as the engine's own total is (JUG-10/11): solar + battery
+    also holds the inverter's losses and DC consumers - Kozolec published 396 W
+    against 35 W on the Multi's AC out (2026-12-11). Otherwise a measured solar
+    figure makes the site-bus identity exact, and the per-phase household is the
+    fallback; the identity with derived solar is the last resort.
+    ``household_from_solar`` is True for the identity forms, which carry a solar
+    figure into the result; the per-phase form is grid and inverter output alone.
+    """
+    hh = getattr(site, "household_consumption", None)
+    per_phase = (
+        None if hh is None
+        else round(sum(v for v in (hh.a, hh.b, hh.c) if v is not None) * voltage, 0)
+    )
+    if per_phase is not None and site.is_off_grid:
+        return per_phase, False
+    if not site.solar_is_derived and site.solar_production_total:
+        return round(identity_w, 0), True
+    if per_phase is not None:
+        return per_phase, False
+    return round(identity_w, 0), True
+
+
 def _build_hub_result(
     site,
     auto_detect_notifications=None,
@@ -349,12 +375,7 @@ def _build_hub_result(
     #   net grid + solar + battery discharge − managed draw
     # (battery power is positive when discharging, so the signed value also
     # handles charging; export shows up as negative net grid).
-    #  1. Measured solar: the identity is exact.
-    #  2. Derived solar with inverter output entities: use the engine's
-    #     per-phase household (grid + Σ(output − input) − draws),
-    #     since derived solar is itself built from these terms.
-    #  3. Last resort: the identity with derived solar - best effort.
-    hh_phases = getattr(site, "household_consumption", None)
+    # Which form is published: _published_household.
     # The production as published: sun_power, which from the meter alone
     # takes the batteries' discharge back off the engine's solar - built on
     # the engine's figure, the house the identity below gives read 4992 W by
@@ -370,22 +391,9 @@ def _build_hub_result(
         + (battery_power or 0)
         - total_evse_power,
     )
-    # ``household_from_solar`` records which of the three it was, because only
-    # the two identity forms carry a fabricated solar figure into the household
-    # result - form 2 is built from grid and inverter output alone.
-    if not site.solar_is_derived and site.solar_production_total:
-        household_power = round(_identity_household, 0)
-        household_from_solar = True
-    elif hh_phases is not None:
-        household_power = round(
-            sum(v for v in (hh_phases.a, hh_phases.b, hh_phases.c) if v is not None)
-            * voltage,
-            0,
-        )
-        household_from_solar = False
-    else:
-        household_power = round(_identity_household, 0)
-        household_from_solar = True
+    household_power, household_from_solar = _published_household(
+        site, _identity_household, voltage
+    )
 
     # Battery power still spare for managed loads = rated discharge minus the
     # discharge already serving the household.
