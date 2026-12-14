@@ -292,6 +292,25 @@ def _move_entities(hass, old, entry, part, was_disabled) -> None:
             ents.async_update_entity(entity_id, disabled_by=None)
 
 
+def _device_part(hass, device, old, keys, part_of) -> str:
+    """The Insights part a Load Insights device goes to: Forecasts if it holds any forecast entity (the site device,
+    and a dashboard device's forecast device - keyed "load_<label>" like a named load's in 0.5.x, stage 0
+    2026-12-14), else Detection if it holds a detection entity; by its key only when it holds none. A part may
+    remove a device it does not know, and that takes the entities on it along."""
+    parts = set()
+    for e in er.async_entries_for_device(er.async_get(hass), device.id, include_disabled_entities=True):
+        if e.config_entry_id == old.entry_id:
+            parts.add(part_of(_suffix(e.unique_id, old.entry_id)))
+        else:
+            other = hass.config_entries.async_get_entry(e.config_entry_id or "")
+            if other is not None and other.data.get(ENTRY_TYPE) in (ENTRY_TYPE_DETECTION, ENTRY_TYPE_FORECASTS):
+                parts.add(other.data[ENTRY_TYPE])
+    if parts:
+        return ENTRY_TYPE_FORECASTS if ENTRY_TYPE_FORECASTS in parts else ENTRY_TYPE_DETECTION
+    suffix = _suffix(keys[0], old.entry_id) if keys else ""
+    return part_of(suffix) if suffix else ENTRY_TYPE_FORECASTS
+
+
 def _move_devices(hass, old, entry, part, was_disabled) -> None:
     from homeassistant.helpers import device_registry as dr
 
@@ -300,11 +319,8 @@ def _move_devices(hass, old, entry, part, was_disabled) -> None:
     devs = dr.async_get(hass)
     for d in dr.async_entries_for_config_entry(devs, old.entry_id):
         keys = [k for dom, k in d.identifiers if dom == old.domain]
-        if part is not None:
-            suffix = _suffix(keys[0], old.entry_id) if keys else ""
-            # the site device (no key) is the forecasts part's; a load's / base load's the detection part's
-            if (part_of(suffix) if suffix else "forecasts") != part:
-                continue
+        if part is not None and _device_part(hass, d, old, keys, part_of) != part:
+            continue
         ids = {(DOMAIN, k.replace(old.entry_id, entry.entry_id, 1)) if dom == old.domain else (dom, k)
                for dom, k in d.identifiers}
         devs.async_update_device(d.id, add_config_entry_id=entry.entry_id, new_identifiers=ids)

@@ -231,9 +231,16 @@ async def async_setup(hass: HomeAssistant, config: dict):
     from .migration import legacy_entries
 
     if legacy_entries(hass)[0]:
-        from .migration import async_import_all
+        from homeassistant.helpers.start import async_at_started
 
-        hass.async_create_task(async_import_all(hass), "load_juggler import of the 2.x entries")
+        from . import migration
+
+        # once Home Assistant has started: old code still installed loads its entries at the same start, and an
+        # entry disabled in the middle of its setup is never unloaded (stage 0, 2026-12-14)
+        async def _start(_hass) -> None:
+            await migration.async_import_all(hass)
+
+        async_at_started(hass, _start)
 
     async def handle_reset_service(call):
         """Handle the reset service call."""

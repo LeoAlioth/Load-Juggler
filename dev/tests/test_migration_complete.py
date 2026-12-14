@@ -239,3 +239,22 @@ async def test_a_stop_halfway_finishes_at_the_next_try(hass, site, hass_storage)
     assert ir.async_get(hass).async_get_issue(DOMAIN, f"migration_failed_{new_hub.entry_id}") is None
     assert hass_storage[f"{DOMAIN}.{new_hub.entry_id}.ocpp_refused"]["data"] == {"r": 1}
     assert hass.config_entries.async_get_entry(hub.entry_id) is None
+
+
+async def test_a_forecast_only_load_device_goes_to_forecasts_with_its_entities(hass):
+    """0.5.x keyed a dashboard device's forecast device "load_<label>", like a named load's; the forecast
+    entities on it must move to Forecasts with the device, not be lost with it (stage 0, 2026-12-14)."""
+    from homeassistant.helpers import device_registry as dr
+
+    li = _old(hass, "load_insights", {"name": "Home"})
+    dev = dr.async_get(hass).async_get_or_create(config_entry_id=li.entry_id,
+                                                 identifiers={("load_insights", f"{li.entry_id}_load_Pond pump")},
+                                                 name="Pond pump")
+    er.async_get(hass).async_get_or_create("sensor", "load_insights", f"{li.entry_id}_device_sensor_pond_pump_power",
+                                           config_entry=li, device_id=dev.id, suggested_object_id="pond_pump_forecast")
+    await _run(hass)
+    forecasts = next(e for e in hass.config_entries.async_entries(DOMAIN) if e.data.get("entry_type") == "forecasts")
+    ent = er.async_get(hass).async_get("sensor.pond_pump_forecast")
+    assert ent is not None and ent.config_entry_id == forecasts.entry_id
+    moved = dr.async_get(hass).async_get(dev.id)
+    assert moved is not None and forecasts.entry_id in moved.config_entries

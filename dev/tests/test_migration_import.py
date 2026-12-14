@@ -180,3 +180,22 @@ async def test_same_point_inverters_merge(hass):
                                                                    "voltage_a": "sensor.v"}]}, version=1, minor=1)
     await migration.async_import_all(hass)
     assert "insights_readings" not in _inverter(hass).options
+
+
+async def test_the_import_waits_until_home_assistant_has_started(hass):
+    """Old code still installed loads its entries at the same start; disabling one mid-setup fails to unload it
+    and its setup re-creates its device (stage 0, 2026-12-14). The import starts once Home Assistant has started."""
+    from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
+    from homeassistant.core import CoreState
+    from homeassistant.setup import async_setup_component
+
+    _old(hass, OLD, {"entry_type": "hub", "name": "A", "entity_id": "a"})
+    hass.set_state(CoreState.starting)
+    with patch.object(migration, "async_import_all") as run:
+        assert await async_setup_component(hass, DOMAIN, {})
+        await hass.async_block_till_done()
+        assert not run.called
+        hass.set_state(CoreState.running)
+        hass.bus.async_fire(EVENT_HOMEASSISTANT_STARTED)
+        await hass.async_block_till_done()
+        assert run.called
