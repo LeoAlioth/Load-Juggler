@@ -10,3 +10,10 @@ dev/tests/debug.log
 /.venv
 .vscode/
 CLAUDE.md
+
+# Load Insights' bench data (history CSVs, tokens, scorecards) - a local symlink, never committed
+/data
+data/
+*.parquet
+*.pkl
+*.joblib

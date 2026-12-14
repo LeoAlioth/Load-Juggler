@@ -896,6 +896,8 @@ def test_the_unavailable_membership_lives_only_in_units_py():
     for path in sorted(COMPONENT.rglob("*.py")):
         if "__pycache__" in str(path):
             continue
+        if path.relative_to(COMPONENT).parts[0] == "insights":
+            continue  # Load Insights' code keeps its own reading rules (its pure core cannot import units.py)
         key = str(path.relative_to(COMPONENT))
         if key == "units.py":
             continue  # the definition itself

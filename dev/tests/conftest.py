@@ -7,6 +7,10 @@ from homeassistant.core import HomeAssistant
 from homeassistant.config_entries import ConfigEntries
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+# Load Insights' tests (dev/tests/insights/) are plain scripts run by dev/tests/insights/run_all.py,
+# not pytest tests: keep pytest from collecting them.
+collect_ignore_glob = ["insights/*"]
+
 from custom_components.load_juggler.const import (
     DOMAIN,
     ENTRY_TYPE,

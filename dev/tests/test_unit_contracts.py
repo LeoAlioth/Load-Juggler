@@ -151,6 +151,8 @@ def test_no_new_hand_rolled_state_parsing():
     for path in sorted(_COMPONENT.rglob("*.py")):
         if "__pycache__" in str(path):
             continue
+        if path.relative_to(_COMPONENT).parts[0] == "insights":
+            continue  # Load Insights' code keeps its own reading rules (its pure core cannot import units.py)
         key = str(path.relative_to(_COMPONENT))
         # Chain-aware on purpose: the likeliest new offender is
         # float(hass.states.get(x).state), which a pattern anchored on a plain
