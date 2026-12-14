@@ -18,6 +18,7 @@ write in flight.
 import logging
 import time
 
+from ..insights.link import linked_entity
 from homeassistant.components.sensor import (
     SensorDeviceClass,
     SensorEntity,
@@ -387,9 +388,7 @@ class LoadJugglerInverterSocControlSensor(
             "normal_value": inverter_rt.get(INVERTER_RT_SOC_NORMAL),
             # entity_id → last read-back, None where a slot is unreadable.
             "slot_values": dict(inverter_rt.get(INVERTER_RT_SOC_SLOTS) or {}),
-            "normal_entity": get_entry_value(
-                self.config_entry, CONF_SOC_LIMIT_NORMAL_ENTITY_ID, None
-            ),
+            "normal_entity": linked_entity(self.hass, self.config_entry, CONF_SOC_LIMIT_NORMAL_ENTITY_ID),
             # Monotonic seconds mean nothing outside this process, so report the
             # age. None until this control has written at all.
             "seconds_since_write": (

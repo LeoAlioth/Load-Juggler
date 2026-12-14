@@ -8,6 +8,7 @@ All core calculation logic has been refactored into the calculations/ directory.
 import logging
 import math
 import time
+from ..insights.link import linked_entity
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
@@ -1631,7 +1632,7 @@ def _apply_sg_ready(hass, hub_runtime, site, excess_on, now):
         early = grouped and hub_runtime.get("_early_planned_on", False)
         noted = mem.allowance_noted
         peak = sg_ready.forecast_peak(
-            _house_forecast_peak_w(hass, get_entry_value(rt["entry"], CONF_SG_HOUSE_FORECAST_ENTITY_ID, None)),
+            _house_forecast_peak_w(hass, linked_entity(hass, rt["entry"], CONF_SG_HOUSE_FORECAST_ENTITY_ID)),
             float(get_entry_value(rt["entry"], CONF_SG_NOMINAL_POWER, DEFAULT_SG_NOMINAL_POWER) or 0),
             supply,
         )

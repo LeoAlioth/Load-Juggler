@@ -14,6 +14,7 @@ defining them.
 import logging
 import math
 import time
+from ..insights.link import linked_entity
 from datetime import datetime, timezone
 from functools import partial
 
@@ -1735,12 +1736,12 @@ def _add_loads_to_site(hass, site, hub_entry_id, load_entries=None,
 
         # What it can still absorb today (Load Insights' "Room to absorb today"),
         # for the early-start group. Unset, unreadable or not a number: not known.
-        room_entity = get_entry_value(entry, CONF_EARLY_ROOM_ENTITY_ID, None)
+        room_entity = linked_entity(hass, entry, CONF_EARLY_ROOM_ENTITY_ID)
         if room_entity:
             room = _read_entity(hass, room_entity, None, unit=units.DOMAIN_KWH)
             load.early_room_kwh = None if room is _UNAVAILABLE else float(room)
         # What it really pulls (Load Insights' "Absorption rate"), for the group's power.
-        rate_entity = get_entry_value(entry, CONF_EARLY_RATE_ENTITY_ID, None)
+        rate_entity = linked_entity(hass, entry, CONF_EARLY_RATE_ENTITY_ID)
         if rate_entity:
             rate = _read_entity(hass, rate_entity, None, unit=units.DOMAIN_WATTS)
             load.early_rate_w = None if rate is _UNAVAILABLE or float(rate) <= 0 else float(rate)

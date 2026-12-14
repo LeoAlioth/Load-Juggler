@@ -1,4 +1,5 @@
 import logging
+from ..insights.link import linked_entity
 from .. import units
 from ..const import (
     CONF_PLUG_FINISH_BELOW_W,
@@ -40,7 +41,7 @@ def _draw_w(sensor, entry) -> float:
     absorption-rate sensor Load Insights keeps, else the plug's rated power; any draw over
     PLUG_NO_DRAW_W when neither is known."""
     regular = units.read_number(
-        sensor.hass, get_entry_value(entry, CONF_EARLY_RATE_ENTITY_ID, None), units.DOMAIN_WATTS
+        sensor.hass, linked_entity(sensor.hass, entry, CONF_EARLY_RATE_ENTITY_ID), units.DOMAIN_WATTS
     ) or float(get_entry_value(entry, CONF_PLUG_POWER_RATING, 0) or 0)
     return max(PLUG_RESTART_DRAW_SHARE * regular, PLUG_NO_DRAW_W)
 

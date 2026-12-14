@@ -117,6 +117,7 @@ that source must not itself be one of the managed slots (every write would land 
 import logging
 import math
 
+from ..insights.link import linked_entity
 from ..const import (
     DOMAIN,
     CONF_EXCESS_TRIGGER_MARGIN,
@@ -828,7 +829,7 @@ def resolve_normal_soc(hass, entry):
     * None when an entity IS configured but cannot be read right now. That is
       not a value, so the caller defers every write rather than guessing one.
     """
-    normal_entity = get_entry_value(entry, CONF_SOC_LIMIT_NORMAL_ENTITY_ID, None)
+    normal_entity = linked_entity(hass, entry, CONF_SOC_LIMIT_NORMAL_ENTITY_ID)
     if not normal_entity:
         return DEFAULT_SOC_LIMIT_NORMAL
     return units.read_number(hass, normal_entity)
@@ -897,7 +898,7 @@ async def send_inverter_soc_limit(hass, entry, now_mono, lift=False) -> None:
         #   own last reserve with nothing left to climb back to. Point the
         #   source at a helper (an input_number holding the everyday value)
         #   instead.
-        normal_entity = get_entry_value(entry, CONF_SOC_LIMIT_NORMAL_ENTITY_ID, None)
+        normal_entity = linked_entity(hass, entry, CONF_SOC_LIMIT_NORMAL_ENTITY_ID)
         if not normal_entity or normal_entity in targets:
             inverter_rt[INVERTER_RT_SOC_STATUS] = CONTROL_STATE_IDLE
             inverter_rt[INVERTER_RT_SOC_DESIRED] = None
@@ -1047,7 +1048,7 @@ def _report_missing_source(hass, entry, inverter_rt, now_mono) -> None:
     from homeassistant.helpers import issue_registry as ir
 
     issue_id = f"soc_source_missing_{entry.entry_id}"
-    source = get_entry_value(entry, CONF_SOC_LIMIT_NORMAL_ENTITY_ID, None)
+    source = linked_entity(hass, entry, CONF_SOC_LIMIT_NORMAL_ENTITY_ID)
     if not source or hass.states.get(source) is not None:
         if inverter_rt.pop("_soc_source_missing_since", None) is not None:
             ir.async_delete_issue(hass, DOMAIN, issue_id)
@@ -1071,7 +1072,7 @@ def _warn_unreadable_normal(entry, inverter_rt, now_mono) -> None:
         "%s: normal battery SOC ceiling entity %s is unavailable - deferring SOC "
         "writes rather than guessing a ceiling",
         entry.title,
-        get_entry_value(entry, CONF_SOC_LIMIT_NORMAL_ENTITY_ID, None),
+        get_entry_value(entry, CONF_SOC_LIMIT_NORMAL_ENTITY_ID, None) or "Load Insights Max SOC",
     )
 
 

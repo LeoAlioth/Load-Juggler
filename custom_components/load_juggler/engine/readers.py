@@ -16,6 +16,7 @@ import logging
 import math
 import re
 import time
+from ..insights.link import linked_entity
 from datetime import datetime, timezone
 
 from homeassistant.util import dt as dt_util
@@ -398,7 +399,7 @@ def _unavailable_entities(hass, entry, checks) -> list:
     pairs - that ``entry`` configures and that cannot be read right now."""
     found = []
     for label, conf_key in checks:
-        entity_id = get_entry_value(entry, conf_key, None)
+        entity_id = linked_entity(hass, entry, conf_key)
         if entity_id and units.is_unavailable(hass.states.get(entity_id)):
             found.append((label, entity_id))
     return found
@@ -433,7 +434,7 @@ def _check_entity_availability(hass, hub_entry, members) -> list:
     # Unknown is an answer for this one, not a dropout: the forecast never
     # reaches a full pack (_no_full_in_sight), and the early start is simply
     # off. Unavailable still warns.
-    full = get_entry_value(hub_entry, CONF_FORECAST_EXCESS_FULL_ENTITY_ID, None)
+    full = linked_entity(hass, hub_entry, CONF_FORECAST_EXCESS_FULL_ENTITY_ID)
     if full and units.is_unavailable(hass.states.get(full)) and not _no_full_in_sight(hass.states.get(full)):
         unavailable.append(("Next full charge sensor", full))
     # Per-inverter entries: their output and battery sensors feed the fleet
@@ -790,7 +791,7 @@ def _read_fleet_member(hass, entry, hub_runtime, ema_inputs, voltage):
     # write-control idles its slots at; the charge advice holds the pack there
     # (hub_result._compute_charge_advice). HELD while unreadable - a setpoint, not
     # a measurement. None while none is configured or it has never read.
-    soc_target_entity = get_entry_value(entry, CONF_SOC_LIMIT_NORMAL_ENTITY_ID, None)
+    soc_target_entity = linked_entity(hass, entry, CONF_SOC_LIMIT_NORMAL_ENTITY_ID)
     soc_target = None
     if soc_target_entity:
         held = hub_runtime.setdefault("_soc_target_hold", {})
@@ -904,8 +905,8 @@ def _read_pacing(hass, hub_entry, hub_runtime, now: datetime | None = None):
     every other input (``_stale_guard``). ``hours_left`` is the time to the
     horizon, 0 once it has passed; pacing.pace_cap_current floors it.
     """
-    energy_entity = get_entry_value(hub_entry, CONF_PACING_ENERGY_ENTITY_ID, None)
-    horizon_entity = get_entry_value(hub_entry, CONF_PACING_HORIZON_ENTITY_ID, None)
+    energy_entity = linked_entity(hass, hub_entry, CONF_PACING_ENERGY_ENTITY_ID)
+    horizon_entity = linked_entity(hass, hub_entry, CONF_PACING_HORIZON_ENTITY_ID)
     if not energy_entity or not horizon_entity:
         return None
     held = hub_runtime.setdefault("_pacing_hold", {})
@@ -949,7 +950,7 @@ def _read_full_hours(hass, hub_entry, hub_runtime, pacing, now: datetime | None 
     pack full, _no_full_in_sight), or when it is configured but unreadable past
     INPUT_STALE_TIMEOUT, like the pacing entities.
     """
-    entity = get_entry_value(hub_entry, CONF_FORECAST_EXCESS_FULL_ENTITY_ID, None)
+    entity = linked_entity(hass, hub_entry, CONF_FORECAST_EXCESS_FULL_ENTITY_ID)
     if not entity:
         return pacing[1] if pacing is not None else None
     held = hub_runtime.setdefault("_full_hold", {})
