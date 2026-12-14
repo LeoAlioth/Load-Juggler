@@ -98,7 +98,7 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry, asyn
             phases = 1 + bool(conf(CONF_PHASE_B_CURRENT_ENTITY_ID, None)) + bool(conf(CONF_PHASE_C_CURRENT_ENTITY_ID, None))
             breaker_power = round(
                 conf(CONF_PHASE_VOLTAGE, DEFAULT_PHASE_VOLTAGE)
-                * conf(CONF_MAIN_BREAKER_RATING, DEFAULT_MAIN_BREAKER_RATING)
+                * (conf(CONF_MAIN_BREAKER_RATING, None) or DEFAULT_MAIN_BREAKER_RATING)  # its starting value only
                 * phases / 100
             ) * 100
             rows.append(

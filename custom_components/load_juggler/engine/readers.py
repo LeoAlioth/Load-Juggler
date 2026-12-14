@@ -472,6 +472,19 @@ def _fv2(raw, smoothed):
     return f"{_fv(smoothed)}({_fv(raw)})"
 
 
+def phases_from_total(power_w: float, voltage: float, phase_count: int) -> PhaseValues:
+    """A grid meter's total power as per-phase amps, for a hub without per-phase readings.
+
+    Import is taken as all of it on every one of the site's phases (``P / V`` each): exact on a
+    one-phase site and the safe side for a breaker on three, where the total could all be on one
+    phase. Export is spread evenly (``P / (n V)`` each), so the surplus adds up to the true total
+    instead of n times it. Phases the site does not have read 0.
+    """
+    n = max(1, min(3, int(phase_count)))
+    each = power_w / voltage if power_w >= 0 else power_w / (n * voltage)
+    return PhaseValues(*(each if i < n else 0.0 for i in range(3)))
+
+
 def _read_grid_phases(hass, hub_entry, voltage=DEFAULT_PHASE_VOLTAGE):
     """Read per-phase grid current and apply inversion.
 
@@ -569,7 +582,8 @@ def _resolve_grid_phases(raw_phases, ema_inputs, main_breaker_rating):
         if not units.is_unusable_number(raw):
             continue  # Usable signed reading
         held = ema_inputs.get(f"grid_{i}")
-        resolved[i] = main_breaker_rating if held is None else held
+        # No history: the worst case, the breaker in full (0 A while no breaker is set - no grid share then anyway)
+        resolved[i] = (main_breaker_rating or 0.0) if held is None else held
         assumed[i] = held is None
         any_stale = True
     return resolved, any_stale, tuple(assumed)

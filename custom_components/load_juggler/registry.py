@@ -123,3 +123,17 @@ def follow_renames(value, renames: dict):
     if isinstance(value, dict):
         return {follow_renames(k, renames): follow_renames(v, renames) for k, v in value.items()}
     return value
+
+
+def hub_has_control(hass: HomeAssistant, hub_entry_id: str) -> bool:
+    """Whether the hub has anything to control (3.0.0): a load, or an inverter whose battery it
+    controls. Without one it is a site entry only - no control cycle, no control entities."""
+    from .const import CONF_INVERTER_FEATURES, ENTRY_TYPE_LOAD, INVERTER_FEATURE_BATTERY_CONTROL
+    from .helpers import get_entry_value
+
+    if _children_of_hub(hass, hub_entry_id, ENTRY_TYPE_LOAD):
+        return True
+    return any(
+        INVERTER_FEATURE_BATTERY_CONTROL in (get_entry_value(inv, CONF_INVERTER_FEATURES, None) or [])
+        for inv in get_inverters_for_hub(hass, hub_entry_id)
+    )

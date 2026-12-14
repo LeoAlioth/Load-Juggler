@@ -285,7 +285,7 @@ class SiteContext:
     """Site-wide electrical system state and configuration."""
     # Grid/Power configuration
     voltage: float = 230
-    main_breaker_rating: float = 63
+    main_breaker_rating: float | None = 63  # None: not set yet, no grid share
 
     # Per-phase readings from site meter (Amps)
     grid_current: PhaseValues = field(default_factory=PhaseValues)     # raw meter (+ import, - export)

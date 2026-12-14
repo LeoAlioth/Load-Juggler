@@ -448,6 +448,10 @@ def _grid_basis(site: SiteContext):
     """``(rating, consumption)`` the grid half is sized from, or None when the
     site has no grid supply at all (off-grid without a connected generator)."""
     rating, consumption = site.main_breaker_rating, site.consumption
+    if not site.is_off_grid and rating is None:
+        # No breaker rating yet (a new hub starts empty, 3.0.0): the grid gives the loads nothing until
+        # it is set - they run on solar and the battery only, as off-grid.
+        return None
     if site.is_off_grid:
         if site.generator_rating <= 0 or site.generator_current is None:
             return None

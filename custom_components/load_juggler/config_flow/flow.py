@@ -378,13 +378,13 @@ class LoadJugglerConfigFlow(SectionedFlowMixin, config_entries.ConfigFlow, domai
             # The Energy dashboard names the grid meter: its device's readings,
             # and whether the dashboard declares them inverted, win over the
             # guess; without a usable meter the detection stands.
-            defaults = _grid_meter_suggestion(
-                self.hass, await _energy_site(self.hass)
-            ) or {
-                CONF_PHASE_A_CURRENT_ENTITY_ID: ct_detected["phase_a"],
-                CONF_PHASE_B_CURRENT_ENTITY_ID: ct_detected["phase_b"],
-                CONF_PHASE_C_CURRENT_ENTITY_ID: ct_detected["phase_c"],
-            }
+            defaults = _grid_meter_suggestion(self.hass, await _energy_site(self.hass))
+            if CONF_PHASE_A_CURRENT_ENTITY_ID not in defaults:
+                defaults.update({
+                    CONF_PHASE_A_CURRENT_ENTITY_ID: ct_detected["phase_a"],
+                    CONF_PHASE_B_CURRENT_ENTITY_ID: ct_detected["phase_b"],
+                    CONF_PHASE_C_CURRENT_ENTITY_ID: ct_detected["phase_c"],
+                })
             data_schema = _hub_grid_schema(self.hass, defaults)
 
         except Exception as e:

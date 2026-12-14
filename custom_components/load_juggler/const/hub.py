@@ -6,6 +6,18 @@ CONF_PHASE_B_CURRENT_ENTITY_ID = "phase_b_current_entity_id"
 CONF_PHASE_C_CURRENT_ENTITY_ID = "phase_c_current_entity_id"
 CONF_MAIN_BREAKER_RATING = "main_breaker_rating"
 CONF_INVERT_PHASES = "invert_phases"
+# The hub is the site (3.0.0). Grid-tied or off-grid is a setting, no longer inferred from
+# missing grid current sensors; unset (an entry from before 3.0) keeps the old inference.
+CONF_SITE_TYPE = "site_type"
+SITE_TYPE_GRID_TIED = "grid_tied"
+SITE_TYPE_OFF_GRID = "off_grid"
+SITE_TYPE_OPTIONS = [SITE_TYPE_GRID_TIED, SITE_TYPE_OFF_GRID]
+# The site's grid meter (a device id), filled from the Energy dashboard: Insights reads its
+# power, power factor, voltage and current; Load Juggler's per-phase fields are filled from it.
+CONF_GRID_METER_DEVICE = "grid_meter_device"
+# The grid meter's total power (W, import positive), for a grid-tied hub without per-phase
+# readings: import counts on every phase, export is spread (engine/readers.phases_from_total).
+CONF_GRID_TOTAL_POWER_ENTITY_ID = "grid_total_power_entity_id"
 # The "grid" sensors read what a backup generator feeds into the inverter's AC input
 # (JUG-13): the site is off-grid, the generator is one more supply capped at its own
 # per-phase rating, and nothing can be exported to it.

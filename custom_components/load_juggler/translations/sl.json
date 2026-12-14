@@ -88,7 +88,7 @@
                             "max_import_power_entity_id": "Senzor za največjo odjemno moč (neobvezno - nadomesti drsnik)"
                         },
                         "data_description": {
-                            "main_breaker_rating": "Nazivni tok (v amperih), natisnjen na vašem glavnem odklopniku. Uporablja se za izračun maksimalne varne porabe moči na fazo.",
+                            "main_breaker_rating": "Nazivni tok (v amperih), natisnjen na vašem glavnem odklopniku. Uporablja se za izračun maksimalne varne porabe moči na fazo. Neobvezno. Če je prazno, porabniki iz omrežja ne dobijo moči, dokler je ne nastaviš.",
                             "phase_voltage": "Običajno 230 V v Evropi, 120 V v Severni Ameriki.",
                             "enable_max_import_power": "Ko je omogočeno, ustvari drsnik za omejitev skupne uvozne moči (privzeto = varovalka x faze x napetost). Odznačite, da drsnik odstranite - vendar pozor: senzor za preglasitev spodaj, če je nastavljen, še vedno velja; ima prednost pred drsnikom in pred to nastavitvijo.",
                             "max_import_power_entity_id": "Napredno - uporabite predlogo senzorja ali input_number namesto vgrajenega drsnika. Ko je nastavljen, ima prednost pred drsnikom."
@@ -205,6 +205,19 @@
                             "full_charge_end_hour": "Ura dneva (0-23), ob kateri se polnjenje iz omrežja ustavi in počaka na naslednjo uro začetka, polno polnjenje pa ostane na vrsti - npr. 6 z začetkom ob 22 ga omeji na nočno tarifo. Enaka ura kot začetek: brez konca, polni, dokler baterija ni polna.",
                             "full_charge_hold_minutes": "Koliko minut mora baterija ostati polna, preden polno polnjenje šteje za končano, da BMS izravna celice na vrhu. Do takrat ostane zgornja meja napolnjenosti na polno; padec pod polno začne čakanje znova. 0: končano takoj, ko je polna.",
                             "full_charge_finish_power": "Baterija šteje za polno šele, ko je tudi njena moč polnjenja pod toliko vati: paket, ki pri 100 % še jemlje nekaj sto vatov, še absorbira in izravnava celice. Z možnostjo *Zadrži polno* je polnjenje končano, ko oboje drži toliko časa. 0 ali brez senzorja moči baterije: samo napolnjenost."
+                        }
+                    },
+                    "site": {
+                        "name": "Lokacija",
+                        "data": {
+                            "site_type": "Vrsta lokacije",
+                            "grid_meter_device": "Števec omrežja (neobvezno)",
+                            "grid_total_power_entity_id": "Senzor skupne moči omrežja (neobvezno)"
+                        },
+                        "data_description": {
+                            "site_type": "Na omrežju: lokacija ima priključek na omrežje. Brez omrežja: vsa moč pride iz razsmernikov (in agregata, če je).",
+                            "grid_meter_device": "Naprava, ki meri priključek na omrežje. Izpolnjeno iz nadzorne plošče Energija.",
+                            "grid_total_power_entity_id": "Skupna moč omrežja (W, odjem pozitiven). Uporabi se, ko ni meritev po fazah: odjem šteje v celoti na vsaki fazi, oddaja se razdeli po fazah."
                         }
                     }
                 }
@@ -1147,7 +1160,7 @@
                             "max_import_power_entity_id": "Senzor za največjo odjemno moč (neobvezno - nadomesti drsnik)"
                         },
                         "data_description": {
-                            "main_breaker_rating": "Nazivni tok (v amperih), natisnjen na vašem glavnem odklopniku. Uporablja se za izračun maksimalne varne porabe moči na fazo.",
+                            "main_breaker_rating": "Nazivni tok (v amperih), natisnjen na vašem glavnem odklopniku. Uporablja se za izračun maksimalne varne porabe moči na fazo. Neobvezno. Če je prazno, porabniki iz omrežja ne dobijo moči, dokler je ne nastaviš.",
                             "phase_voltage": "Običajno 230 V v Evropi, 120 V v Severni Ameriki.",
                             "enable_max_import_power": "Ko je omogočeno, ustvari drsnik za omejitev skupne uvozne moči (privzeto = varovalka x faze x napetost). Odznačite, da drsnik odstranite - vendar pozor: senzor za preglasitev spodaj, če je nastavljen, še vedno velja; ima prednost pred drsnikom in pred to nastavitvijo.",
                             "max_import_power_entity_id": "Napredno - uporabite predlogo senzorja ali input_number namesto vgrajenega drsnika. Ko je nastavljen, ima prednost pred drsnikom."
@@ -1162,6 +1175,19 @@
                         "data_description": {
                             "grid_input_is_generator": "Obkljukajte, če zgornji fazni senzorji merijo rezervni agregat, priključen na izmenični vhod razsmernika, ne omrežja. Objekt ostane brez omrežja: agregat je le še en vir, izvoza vanj ni, dokler njegovi senzorji niso na voljo (agregat izklopljen), pa ne šteje nič.",
                             "generator_rating": "Največji tok, ki ga agregat sme dati na fazo - pri Victronu omejitev toka izmeničnega vhoda. Ko je zgornje polje obkljukano, se uporablja namesto nazivnega toka glavnega odklopnika."
+                        }
+                    },
+                    "site": {
+                        "name": "Lokacija",
+                        "data": {
+                            "site_type": "Vrsta lokacije",
+                            "grid_meter_device": "Števec omrežja (neobvezno)",
+                            "grid_total_power_entity_id": "Senzor skupne moči omrežja (neobvezno)"
+                        },
+                        "data_description": {
+                            "site_type": "Na omrežju: lokacija ima priključek na omrežje. Brez omrežja: vsa moč pride iz razsmernikov (in agregata, če je).",
+                            "grid_meter_device": "Naprava, ki meri priključek na omrežje. Izpolnjeno iz nadzorne plošče Energija.",
+                            "grid_total_power_entity_id": "Skupna moč omrežja (W, odjem pozitiven). Uporabi se, ko ni meritev po fazah: odjem šteje v celoti na vsaki fazi, oddaja se razdeli po fazah."
                         }
                     }
                 }
@@ -2183,6 +2209,12 @@
                 "always": "Vedno - začni polnjenje ob vsakem priklopu",
                 "never": "Nikoli - postaja sama začne polnjenje"
             }
+        },
+        "site_type": {
+            "options": {
+                "grid_tied": "Na omrežju",
+                "off_grid": "Brez omrežja"
+            }
         }
     },
     "issues": {
@@ -2197,6 +2229,10 @@
         "soc_source_missing": {
             "title": "{name}: vir običajne zgornje meje SOC {entity} ne obstaja",
             "description": "Reže baterije {name} sledijo entiteti {entity}, ki je v Home Assistantu ni. Load Juggler 2.1.8 je odstranil senzor Priporočeni največji SOC baterije, Load Insights pa je svoj ciljni SOC preimenoval v največji SOC. Vir običajne zgornje meje SOC usmeri na največji SOC iz Load Insights (Nastavi > Upravljanje polnjenja baterije na razsmerniku). Do takrat reže obdržijo, kar imajo."
+        },
+        "breaker_rating_missing": {
+            "title": "Na {hub} ni nastavljene glavne varovalke",
+            "description": "{hub} ima porabnike za upravljanje, nima pa nastavljene glavne varovalke, zato jim iz omrežja ne da moči: delujejo le na PV in baterijo. Nastavi glavno varovalko v nastavitvah huba."
         }
     }
 }

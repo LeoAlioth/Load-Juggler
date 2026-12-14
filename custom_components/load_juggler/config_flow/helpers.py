@@ -30,6 +30,7 @@ from homeassistant.helpers.entity_registry import (
 from homeassistant.helpers.selector import selector
 from .. import units
 from ..const import (
+    CONF_MAIN_BREAKER_RATING,
     CONF_EVSE_DC_OFF_CURRENT,
     EVSE_DC_OFF_MAX,
     CONF_EVSE_MAXIMUM_CHARGE_CURRENT,
@@ -83,6 +84,12 @@ from ..const import (
     CONF_FORECAST_EXCESS_FULL_ENTITY_ID,
     CONF_OUTAGE_ENTITY_ID,
     CONF_GRID_PRESENT_ENTITY_ID,
+    CONF_GRID_METER_DEVICE,
+    CONF_GRID_TOTAL_POWER_ENTITY_ID,
+    CONF_SITE_TYPE,
+    SITE_TYPE_GRID_TIED,
+    SITE_TYPE_OFF_GRID,
+    SITE_TYPE_OPTIONS,
     CONF_NAME,
     CONF_PHASE_A_CURRENT_ENTITY_ID,
     CONF_PHASE_B_CURRENT_ENTITY_ID,
@@ -249,6 +256,9 @@ _GRID_ENTITY_KEYS = [
     CONF_PHASE_C_CURRENT_ENTITY_ID,
     CONF_MAX_IMPORT_POWER_ENTITY_ID,
     CONF_GRID_PRESENT_ENTITY_ID,
+    CONF_GRID_METER_DEVICE,
+    CONF_GRID_TOTAL_POWER_ENTITY_ID,
+    CONF_MAIN_BREAKER_RATING,
 ]
 _BATTERY_ENTITY_KEYS = [
     CONF_SOLAR_PRODUCTION_ENTITY_ID,
@@ -607,10 +617,16 @@ def _grid_meter_suggestion(hass, site: SiteModel) -> dict:
     watts (a meter's per-phase amps are import-positive whatever its watts
     do). ``{}`` unless there is exactly one grid power source with a device
     that yields at least one phase."""
+    # 3.0.0, the hub is the site: off-grid only when the dashboard has no grid source at all.
+    has_grid = bool(site.grid_import or site.grid_export or site.grid_power)
+    out: dict = {CONF_SITE_TYPE: SITE_TYPE_GRID_TIED if has_grid else SITE_TYPE_OFF_GRID}
     try:
         if len(site.grid_power) != 1:
-            return {}
+            return out
         spec = site.grid_power[0]
+        # The dashboard's own signed reading (import positive) is the hub's total.
+        if spec.rate:
+            out[CONF_GRID_TOTAL_POWER_ENTITY_ID] = spec.rate
         registry = async_get_entity_registry(hass)
         # Never ``stat_rate`` itself when a raw sensor exists: it is HA's own
         # or a template's derived sensor, without a device.
@@ -618,10 +634,12 @@ def _grid_meter_suggestion(hass, site: SiteModel) -> dict:
             entry = registry.async_get(entity_id) if entity_id else None
             if entry is None or entry.device_id is None:
                 continue
+            out[CONF_GRID_METER_DEVICE] = entry.device_id
             kind, triple = _meter_triple(hass, entry.device_id)
             if not _count(triple):
-                return {}
+                return out
             return {
+                **out,
                 CONF_PHASE_A_CURRENT_ENTITY_ID: triple["phase_a"],
                 CONF_PHASE_B_CURRENT_ENTITY_ID: triple["phase_b"],
                 CONF_PHASE_C_CURRENT_ENTITY_ID: triple["phase_c"],
@@ -629,7 +647,7 @@ def _grid_meter_suggestion(hass, site: SiteModel) -> dict:
             }
     except Exception as err:  # noqa: BLE001
         _LOGGER.debug("Grid meter suggestion failed: %s", err)
-    return {}
+    return out
 
 
 def _fill_empty(defaults: dict, suggestions: dict) -> dict:

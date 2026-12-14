@@ -46,6 +46,9 @@ from ..calculations import phase_switch
 from homeassistant.util import dt as dt_util
 
 from ..const import (
+    CONF_GRID_TOTAL_POWER_ENTITY_ID,
+    CONF_SITE_TYPE,
+    SITE_TYPE_OFF_GRID,
     BEHAVIOR_BINARY_EXCESS,
     BEHAVIOR_EXCESS,
     CONF_AUTO_DETECT_PHASE_MAPPING,
@@ -192,8 +195,11 @@ from .readers import (
     _fv,
     _fv2,
     _read_fleet_members,
+    _UNAVAILABLE,
+    _read_entity,
     _read_grid_phases,
     _read_full_hours,
+    phases_from_total,
     _read_pacing,
     _resolve_grid_phases,
     _smooth,
@@ -442,8 +448,11 @@ def _read_hub_config(hub_entry):
     )
     if voltage <= 0:
         voltage = DEFAULT_PHASE_VOLTAGE
+    # A 3.0 hub (it has a site type) may leave the breaker empty: no grid share until it is set.
+    # An older entry without one keeps the old default.
     main_breaker_rating = get_entry_value(
-        hub_entry, CONF_MAIN_BREAKER_RATING, DEFAULT_MAIN_BREAKER_RATING
+        hub_entry, CONF_MAIN_BREAKER_RATING,
+        None if get_entry_value(hub_entry, CONF_SITE_TYPE, None) else DEFAULT_MAIN_BREAKER_RATING,
     )
     # Excess trigger, derived from the physical export limit: engage once
     # export is within the trigger margin of the limit (an inverter curtails
@@ -505,8 +514,22 @@ def _read_site_phases(hass, hub_entry, voltage):
     raw_phases = _read_grid_phases(hass, hub_entry, voltage)
     # A generator on the grid input (JUG-13) is not a grid: its reading never
     # makes the site grid-tied (``_read_generator`` takes it separately).
-    if get_entry_value(hub_entry, CONF_GRID_INPUT_IS_GENERATOR, False):
+    site_type = get_entry_value(hub_entry, CONF_SITE_TYPE, None)
+    if get_entry_value(hub_entry, CONF_GRID_INPUT_IS_GENERATOR, False) or site_type == SITE_TYPE_OFF_GRID:
         raw_phases = [None, None, None]
+    elif all(r is None for r in raw_phases) and get_entry_value(hub_entry, CONF_GRID_TOTAL_POWER_ENTITY_ID, None):
+        # A grid-tied hub with only a total grid reading (3.0.0): import on every phase, export spread.
+        total = _read_entity(hass, get_entry_value(hub_entry, CONF_GRID_TOTAL_POWER_ENTITY_ID), None, "W", voltage)
+        count = sum(
+            1 for conf in (CONF_INVERTER_OUTPUT_PHASE_A_ENTITY_ID, CONF_INVERTER_OUTPUT_PHASE_B_ENTITY_ID,
+                           CONF_INVERTER_OUTPUT_PHASE_C_ENTITY_ID)
+            if any(get_entry_value(inv, conf, None) for inv in get_inverters_for_hub(hass, hub_entry.entry_id))
+        ) or 3
+        if units.is_unusable_number(total):
+            raw_phases = [_UNAVAILABLE] * count + [None] * (3 - count)
+        else:
+            per = phases_from_total(float(total), voltage, count)
+            raw_phases = [v if i < count else None for i, v in enumerate((per.a, per.b, per.c))]
     has_grid_cts = any(r is not None for r in raw_phases)
 
     # A site phase exists if it has EITHER a grid CT or an inverter output

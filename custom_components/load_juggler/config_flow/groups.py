@@ -70,6 +70,7 @@ _CHARGER_TIMING = [
 ]
 
 _HUB = [
+    ("site", ("site_type", "grid_meter_device", "grid_total_power_entity_id"), False),
     ("grid", ("phase_a_current_entity_id", "phase_b_current_entity_id", "phase_c_current_entity_id", "invert_phases",
               "grid_present_entity_id"), False),
     ("limits", ("main_breaker_rating", "phase_voltage", "enable_max_import_power", "max_import_power_entity_id"), False),

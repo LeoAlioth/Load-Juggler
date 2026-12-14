@@ -322,6 +322,31 @@ async def test_hub_grid_without_a_dashboard_grid_meter_keeps_the_detection(hass:
     assert _default(result, CONF_INVERT_PHASES) is False
 
 
+async def test_new_hub_takes_site_type_and_grid_meter_from_the_dashboard(hass: HomeAssistant, energy):
+    """3.0.0: the hub is the site - grid-tied, its grid meter's device and total power from the
+    dashboard, the breaker left empty; no grid source at all makes it off-grid."""
+    from custom_components.load_juggler.const import (
+        CONF_GRID_METER_DEVICE, CONF_GRID_TOTAL_POWER_ENTITY_ID, CONF_MAIN_BREAKER_RATING, CONF_SITE_TYPE,
+        SITE_TYPE_GRID_TIED, SITE_TYPE_OFF_GRID,
+    )
+
+    energy["prefs"] = _grid_prefs("sensor.m1_ac_power")
+    _meter(hass, "M1", [("m1_ac_power", "W"), *_phases("m1", "A", "current")])
+    result = await _hub_grid(hass)
+    device = next(d for d in dr.async_get(hass).devices if d.name == "M1")
+    assert _default(result, CONF_SITE_TYPE) == SITE_TYPE_GRID_TIED
+    assert _suggested(result, CONF_GRID_METER_DEVICE) == device.id
+    assert _suggested(result, CONF_GRID_TOTAL_POWER_ENTITY_ID) == "sensor.m1_ac_power_inverted"
+    import voluptuous as vol
+
+    assert _suggested(result, CONF_MAIN_BREAKER_RATING) is None
+    assert _default(result, CONF_MAIN_BREAKER_RATING) is vol.UNDEFINED
+
+    energy["prefs"] = {"energy_sources": [{"type": "solar", "stat_energy_from": "sensor.pv"}]}
+    result = await _hub_grid(hass)
+    assert _default(result, CONF_SITE_TYPE) == SITE_TYPE_OFF_GRID
+
+
 # ── Never on a Configure page; never when the dashboard cannot be read ──
 
 

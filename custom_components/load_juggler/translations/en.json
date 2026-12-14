@@ -88,7 +88,7 @@
                             "max_import_power_entity_id": "Sensor for maximum import power (optional override)"
                         },
                         "data_description": {
-                            "main_breaker_rating": "The amperage rating printed on your main circuit breaker. Used to calculate maximum safe power draw per phase.",
+                            "main_breaker_rating": "The amperage rating printed on your main circuit breaker. Used to calculate maximum safe power draw per phase. Optional. Left empty, the loads get no power from the grid until it is set.",
                             "phase_voltage": "Typically 230V in Europe, 120V in North America.",
                             "enable_max_import_power": "When enabled, creates a slider to limit total import power (default = breaker x phases x voltage). Uncheck to remove the slider - but note that an override sensor below, if set, still applies: it takes precedence over both the slider and this checkbox.",
                             "max_import_power_entity_id": "Advanced - use a template sensor or input_number instead of the built-in slider. When set, takes precedence over the slider."
@@ -205,6 +205,19 @@
                             "full_charge_end_hour": "Hour of the day (0-23) the grid top-up stops and waits for the next start hour, still due - for example 06 with a start at 22 keeps it to the night tariff. The same hour as the start: no end, it runs until the battery is full.",
                             "full_charge_hold_minutes": "Minutes the battery stays at full before the full charge counts as done, so the BMS has time to balance the cells at the top. The SOC ceiling stays at full until then; a drop below full starts the wait again. 0: done as soon as it reaches full.",
                             "full_charge_finish_power": "The battery counts as full only while its charge power is also under this many watts: a pack still taking a few hundred watts at 100 % is absorbing and balancing the cells. With *Hold at full*, the charge is done once both have held that long. 0, or no battery power sensor: the SOC alone."
+                        }
+                    },
+                    "site": {
+                        "name": "Site",
+                        "data": {
+                            "site_type": "Site type",
+                            "grid_meter_device": "Grid meter (optional)",
+                            "grid_total_power_entity_id": "Grid total power sensor (optional)"
+                        },
+                        "data_description": {
+                            "site_type": "Grid-tied: the site has a grid connection. Off-grid: all power comes from the inverters (and a generator, if any).",
+                            "grid_meter_device": "The device that meters the grid connection. Filled from the Energy dashboard.",
+                            "grid_total_power_entity_id": "The grid's total power (W, import positive). Used when there are no per-phase readings: an import counts in full on every phase, an export is spread over the phases."
                         }
                     }
                 }
@@ -1147,7 +1160,7 @@
                             "max_import_power_entity_id": "Sensor for maximum import power (optional override)"
                         },
                         "data_description": {
-                            "main_breaker_rating": "The amperage rating printed on your main circuit breaker. Used to calculate maximum safe power draw per phase.",
+                            "main_breaker_rating": "The amperage rating printed on your main circuit breaker. Used to calculate maximum safe power draw per phase. Optional. Left empty, the loads get no power from the grid until it is set.",
                             "phase_voltage": "Typically 230V in Europe, 120V in North America.",
                             "enable_max_import_power": "When enabled, creates a slider to limit total import power (default = breaker x phases x voltage). Uncheck to remove the slider - but note that an override sensor below, if set, still applies: it takes precedence over both the slider and this checkbox.",
                             "max_import_power_entity_id": "Advanced - use a template sensor or input_number instead of the built-in slider. When set, takes precedence over the slider."
@@ -1162,6 +1175,19 @@
                         "data_description": {
                             "grid_input_is_generator": "Tick if the phase sensors above read a backup generator feeding the inverter's AC input, not the grid. The site then stays off-grid: the generator is one more supply, nothing can be exported to it, and while its sensors are unavailable (generator off) it counts for nothing.",
                             "generator_rating": "The most current the generator may deliver per phase - on a Victron, the AC input current limit. Used instead of the main breaker rating when the box above is ticked."
+                        }
+                    },
+                    "site": {
+                        "name": "Site",
+                        "data": {
+                            "site_type": "Site type",
+                            "grid_meter_device": "Grid meter (optional)",
+                            "grid_total_power_entity_id": "Grid total power sensor (optional)"
+                        },
+                        "data_description": {
+                            "site_type": "Grid-tied: the site has a grid connection. Off-grid: all power comes from the inverters (and a generator, if any).",
+                            "grid_meter_device": "The device that meters the grid connection. Filled from the Energy dashboard.",
+                            "grid_total_power_entity_id": "The grid's total power (W, import positive). Used when there are no per-phase readings: an import counts in full on every phase, an export is spread over the phases."
                         }
                     }
                 }
@@ -2183,6 +2209,12 @@
                 "always": "Always - start a session at every plug-in",
                 "never": "Never - the charger starts its own sessions"
             }
+        },
+        "site_type": {
+            "options": {
+                "grid_tied": "Grid-tied",
+                "off_grid": "Off-grid"
+            }
         }
     },
     "issues": {
@@ -2197,6 +2229,10 @@
         "soc_source_missing": {
             "title": "{name}: the Normal SOC ceiling source {entity} does not exist",
             "description": "The battery slots of {name} follow {entity}, which is not in Home Assistant. Load Juggler 2.1.8 removed the Recommended Battery Max SOC sensor, and Load Insights renamed its SOC target to Max SOC. Point the Normal SOC ceiling source at Load Insights' Max SOC (the inverter's Configure > Battery charge control page). Until then the slots keep what they hold."
+        },
+        "breaker_rating_missing": {
+            "title": "Main breaker rating not set on {hub}",
+            "description": "{hub} has loads to control but no main breaker rating, so it gives them no power from the grid: they run on solar and the battery only. Set the main breaker rating in the hub's settings."
         }
     }
 }

@@ -85,6 +85,9 @@ from .const import (
     ENTRY_TYPE_LOAD,
     ENTRY_TYPE_GROUP,
     ENTRY_TYPE_HUB,
+    CONF_SITE_TYPE,
+    SITE_TYPE_GRID_TIED,
+    CONF_MAIN_BREAKER_RATING,
     ENTRY_TYPE_INVERTER,
     EVSE_RT_CLEAR_PAUSE,
     EVSE_RT_COMMANDED_LIMIT,
@@ -107,7 +110,7 @@ from .control.ocpp import baseline_profile, read_charger_setting, told_phases
 from .control.sg_ready import release_relays
 from .control.variable_load import write_fallback
 from .ocpp_discovery import repair_ocpp_device_id, scan_ocpp_chargers
-from .registry import follow_renames, own_entity_id
+from .registry import follow_renames, hub_has_control, own_entity_id
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -965,7 +968,28 @@ async def _setup_hub_entry(hass: HomeAssistant, entry: ConfigEntry):
     # Check if entities need migration
     await _migrate_hub_entities_if_needed(hass, entry)
     
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS[ENTRY_TYPE_HUB])
+    # The hub is the site (3.0.0): with nothing to control it runs no cycle and has no control
+    # entities, until its first load or battery-control inverter reloads it (_reload_hub_on_first_control).
+    # A hub from before 3.0 (no site type) keeps its platforms either way.
+    has_control = not get_entry_value(entry, CONF_SITE_TYPE, None) or hub_has_control(hass, entry.entry_id)
+    hass.data[DOMAIN]["hubs"][entry.entry_id]["has_control"] = has_control
+    # A grid-tied hub with something to control but no breaker rating gives its loads no grid share.
+    from homeassistant.helpers import issue_registry as ir
+
+    issue_id = f"breaker_rating_missing_{entry.entry_id}"
+    if (
+        has_control
+        and get_entry_value(entry, CONF_SITE_TYPE, None) == SITE_TYPE_GRID_TIED
+        and get_entry_value(entry, CONF_MAIN_BREAKER_RATING, None) is None
+    ):
+        ir.async_create_issue(
+            hass, DOMAIN, issue_id, is_fixable=False, severity=ir.IssueSeverity.WARNING,
+            translation_key="breaker_rating_missing", translation_placeholders={"hub": entry.title},
+        )
+    else:
+        ir.async_delete_issue(hass, DOMAIN, issue_id)
+    if has_control:
+        await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS[ENTRY_TYPE_HUB])
 
     # Trigger discovery for unconfigured OCPP chargers
     await _discover_and_notify_chargers(hass, entry.entry_id)
@@ -1006,8 +1030,17 @@ async def _setup_load_entry(hass: HomeAssistant, entry: ConfigEntry):
     hass.data[DOMAIN]["load_allocations"][entry.entry_id] = 0
     
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS[ENTRY_TYPE_LOAD])
-    
+    _reload_hub_on_first_control(hass, hub_entry_id)
+
     return True
+
+
+def _reload_hub_on_first_control(hass: HomeAssistant, hub_entry_id) -> None:
+    """A site-only hub that now has something to control reloads, so its cycle and entities start."""
+    hub_data = hass.data[DOMAIN]["hubs"].get(hub_entry_id)
+    if hub_data and hub_data.get("has_control") is False and hub_has_control(hass, hub_entry_id):
+        hub_data["has_control"] = None  # one reload, not one per child
+        hass.config_entries.async_schedule_reload(hub_entry_id)
 
 
 async def _setup_group_entry(hass: HomeAssistant, entry: ConfigEntry):
@@ -1031,6 +1064,7 @@ async def _setup_inverter_entry(hass: HomeAssistant, entry: ConfigEntry):
     }
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS[ENTRY_TYPE_INVERTER])
+    _reload_hub_on_first_control(hass, hub_entry_id)
 
     return True
 
@@ -1102,7 +1136,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry):
         if coordinator is not None:
             await coordinator.async_shutdown()
 
-    await hass.config_entries.async_unload_platforms(entry, PLATFORMS.get(entry_type, []))
+    if entry_type != ENTRY_TYPE_HUB or domain_data["hubs"].get(entry.entry_id, {}).get("has_control", True) is not False:
+        await hass.config_entries.async_unload_platforms(entry, PLATFORMS.get(entry_type, []))
 
     if entry_type == ENTRY_TYPE_HUB:
         # The hub's load_processors bucket is deliberately left in place: its

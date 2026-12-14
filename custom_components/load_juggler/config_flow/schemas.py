@@ -150,6 +150,12 @@ from ..const import (
     CONF_FULL_CHARGE_HOLD_MINUTES,
     CONF_FULL_CHARGE_FINISH_POWER,
     CONF_GRID_PRESENT_ENTITY_ID,
+    CONF_GRID_METER_DEVICE,
+    CONF_GRID_TOTAL_POWER_ENTITY_ID,
+    CONF_SITE_TYPE,
+    SITE_TYPE_GRID_TIED,
+    SITE_TYPE_OFF_GRID,
+    SITE_TYPE_OPTIONS,
     CONF_PACE_OVER_HORIZON,
     CONF_CATCH_UP_ENABLED,
     CONF_EARLY_ROOM_ENTITY_ID,
@@ -426,7 +432,23 @@ def _build_hub_grid_schema(hass, defaults: dict | None = None) -> list[tuple]:
     current_power = _entity_sel(
         hass, {None, "current", "power"}, _CURRENT_UNITS | _POWER_UNITS
     )
+    # The hub is the site (3.0.0). An old hub without a site type shows what it is treated as.
+    site_type = defaults.get(CONF_SITE_TYPE) or (
+        SITE_TYPE_GRID_TIED
+        if any(defaults.get(k) for k in (CONF_PHASE_A_CURRENT_ENTITY_ID, CONF_PHASE_B_CURRENT_ENTITY_ID,
+                                         CONF_PHASE_C_CURRENT_ENTITY_ID, CONF_GRID_TOTAL_POWER_ENTITY_ID))
+        else SITE_TYPE_OFF_GRID
+    )
     return [
+        (
+            vol.Required(CONF_SITE_TYPE, default=site_type),
+            selector({"select": {"options": SITE_TYPE_OPTIONS, "translation_key": "site_type"}}),
+        ),
+        (_optional_entity_field(CONF_GRID_METER_DEVICE, defaults), selector({"device": {}})),
+        (
+            _optional_entity_field(CONF_GRID_TOTAL_POWER_ENTITY_ID, defaults),
+            _entity_sel(hass, {None, "power"}, _POWER_UNITS),
+        ),
         *(
             (_optional_entity_field(key, defaults), current_power)
             for key in (
@@ -435,10 +457,8 @@ def _build_hub_grid_schema(hass, defaults: dict | None = None) -> list[tuple]:
                 CONF_PHASE_C_CURRENT_ENTITY_ID,
             )
         ),
-        _num(
-            CONF_MAIN_BREAKER_RATING, defaults, DEFAULT_MAIN_BREAKER_RATING,
-            1, 200, 1, "A", required=True,
-        ),
+        # Empty on a new hub: no grid share for the loads until it is set (breaker_rating_missing).
+        _opt_num(CONF_MAIN_BREAKER_RATING, defaults, 1, 200, 1, "A"),
         (
             vol.Required(
                 CONF_INVERT_PHASES, default=defaults.get(CONF_INVERT_PHASES, False)
@@ -958,6 +978,9 @@ def _hub_grid_schema(hass, defaults: dict | None = None) -> vol.Schema:
 # Excess trigger sit, the fleet-wide battery/forecast policy, and the engine's
 # timing. The setup wizard keeps the one page (_hub_grid_schema).
 HUB_CONNECTION_KEYS = (
+    CONF_SITE_TYPE,
+    CONF_GRID_METER_DEVICE,
+    CONF_GRID_TOTAL_POWER_ENTITY_ID,
     CONF_PHASE_A_CURRENT_ENTITY_ID,
     CONF_PHASE_B_CURRENT_ENTITY_ID,
     CONF_PHASE_C_CURRENT_ENTITY_ID,
