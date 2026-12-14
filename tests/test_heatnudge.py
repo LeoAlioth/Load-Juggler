@@ -390,5 +390,21 @@ def test_the_room_model_forecast_gets_the_station_offset_once():
     assert H.station_forecast(fc, None) == fc
 
 
+def test_a_scored_day_is_not_downgraded_once_its_activity_history_is_gone():
+    """Andrej (2026-12-14): the activity entity's states last ~10 days, so every re-score of an older day came
+    back "modelled" and replaced its activity card - the scorecard never held more than 10 scored days."""
+    act = {"basis": "activity", "gap": 2.0}
+    mod = {"basis": "modelled", "gap": 0.5}
+    assert H.keep_scored(act, mod) is act
+    assert H.keep_scored({"basis": "measured"}, mod)["basis"] == "measured"
+    assert H.keep_scored(None, mod) is mod                          # a new day is stored as it comes
+    assert H.keep_scored(mod, act) is act                           # an upgrade always wins
+    newer = {"basis": "activity", "gap": 2.5}
+    assert H.keep_scored(act, newer) is newer                       # same basis: the fresh score
+    assert H.keep_scored(mod, {"basis": "modelled", "gap": 0.7})["gap"] == 0.7
+    src = (BASE / "coordinator.py").read_text(encoding="utf-8")
+    assert "heatnudge.keep_scored(card_days.get(d.isoformat()), card)" in src
+
+
 if __name__ == "__main__":
     run_main(globals())

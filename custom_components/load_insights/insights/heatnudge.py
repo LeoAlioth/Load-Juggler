@@ -510,6 +510,16 @@ def summarize(days: Dict[str, dict]) -> dict:
             "mean_extra_peak_kw": mean("extra_peak_kw", w, measured)}
 
 
+def keep_scored(old: Optional[dict], new: dict) -> dict:
+    """The card to store for a day scored again. A day's hours come from the activity entity only while
+    the recorder still holds its states (about ten days), so a re-score past that falls back to
+    "modelled": the stored card scored on its own hours is kept then, or the scorecard could never hold
+    more days than the recorder keeps (Andrej's heat pump, 2026-12-14: never past 10 of the 20 needed)."""
+    if old is not None and new.get("basis") == "modelled" and old.get("basis") not in (None, "modelled"):
+        return old
+    return new
+
+
 def prune(days: Dict[str, dict], keep: int = KEEP_DAYS) -> Dict[str, dict]:
     return {k: days[k] for k in sorted(days)[-keep:]}
 

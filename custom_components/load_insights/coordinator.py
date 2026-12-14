@@ -624,7 +624,7 @@ class InsightsCoordinator(DataUpdateCoordinator):
                 card = heatnudge.scorecard_day(e, ts, target, dev["kind"], shift, rate, by_day.get(d, basis), tf, tb)
                 past.append((e, sum(e), sum(known) / len(known), tb))
                 if card is not None:
-                    card_days[d.isoformat()] = card
+                    card_days[d.isoformat()] = heatnudge.keep_scored(card_days.get(d.isoformat()), card)
             state["days"][dev["id"]] = card_days = heatnudge.prune(card_days)
             # days whose sun hours had no reference say little about a day's mean: used only while there is nothing better
             past = [p for p in past if p[3] == "corrected"] or past
