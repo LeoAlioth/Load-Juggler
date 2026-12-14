@@ -539,6 +539,10 @@ def consume_plug_mode_migration(hass: HomeAssistant, entry_id: str) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
     """Set up Load Juggler from a config entry."""
+    # 3.0.0: an imported entry first takes over the old entry's registry rows, devices and stores (spec 6.2 4-8)
+    from .migration import async_complete_import
+
+    await async_complete_import(hass, entry)
     hass.data.setdefault(DOMAIN, {
         "hubs": {},
         "loads": {},

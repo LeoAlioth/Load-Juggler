@@ -3052,6 +3052,10 @@
         "import_failed": {
             "title": "{title} was not imported",
             "description": "Importing {title} into Load Juggler 3.0 failed: {error}. It is left as it was; the import tries again at the next start."
+        },
+        "migration_failed": {
+            "title": "Finishing the import of {title} failed",
+            "description": "Moving {title} into Load Juggler 3.0 stopped at {step}: {error}. Nothing was lost; it tries again when the entry is reloaded or Home Assistant restarts."
         }
     },
     "exceptions": {

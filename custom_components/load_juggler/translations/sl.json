@@ -3052,6 +3052,10 @@
         "import_failed": {
             "title": "{title} ni bil uvožen",
             "description": "Uvoz {title} v Load Juggler 3.0 ni uspel: {error}. Ostal je, kot je bil; uvoz se ponovi ob naslednjem zagonu."
+        },
+        "migration_failed": {
+            "title": "Uvoz {title} se ni končal",
+            "description": "Prenos {title} v Load Juggler 3.0 se je ustavil pri koraku {step}: {error}. Nič ni izgubljeno; ponovi se ob ponovnem nalaganju vnosa ali zagonu Home Assistanta."
         }
     },
     "exceptions": {

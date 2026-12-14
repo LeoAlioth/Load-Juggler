@@ -244,3 +244,162 @@ async def _import_all(hass) -> dict:
                                   severity=ir.IssueSeverity.ERROR, translation_key="import_failed",
                                   translation_placeholders={"title": old.title, "error": str(err)})
     return idmap
+
+
+# --- steps 4-8, in the new entry's setup before its platforms (spec 6.2) -------------------------------------
+
+JUGGLER_STORES = ("ocpp_refused", "soc_written")
+PART_STORES = {"detection": ("autoname", "detection.history"),
+               "forecasts": ("scoring", "roomrows", "heatnudge", "solarfrozen")}
+RENAMES = {"soc_target": "max_soc", "soc_minimum": "min_soc"}
+GONE_STORES = {"detection": ("detection.steps",)}
+
+
+def _suffix(key: str, old_id: str) -> str:
+    return key[len(old_id) + 1:] if key.startswith(f"{old_id}_") else ("" if key == old_id else key)
+
+
+def _move_entities(hass, old, entry, part, was_disabled) -> None:
+    from .insights.parts import part_of
+
+    ents = er.async_get(hass)
+    rows = er.async_entries_for_config_entry(ents, old.entry_id)
+    suffixes = {_suffix(e.unique_id, old.entry_id) for e in rows}
+    for e in rows:
+        uid, entity_id = e.unique_id, e.entity_id
+        if part is not None:
+            suffix = _suffix(uid, old.entry_id)
+            if part_of(suffix) != part:
+                continue
+            # Load Insights' 2026-12-11 renames, for a stable 0.5.2 entry that never had them; an entity id the
+            # user chose is kept
+            renamed = RENAMES.get(suffix)
+            if renamed and renamed not in suffixes:
+                if entity_id.endswith(f"_{suffix}"):
+                    new_id = entity_id[: -len(suffix)] + renamed
+                    if ents.async_get(new_id) is None:
+                        ents.async_update_entity(entity_id, new_entity_id=new_id)
+                        entity_id = new_id
+                suffix = renamed
+            uid = f"{entry.entry_id}_{suffix}"
+        ents.async_update_entity_platform(entity_id, DOMAIN, new_config_entry_id=entry.entry_id,
+                                          **({"new_unique_id": uid} if uid != e.unique_id else {}))
+        if e.disabled_by == er.RegistryEntryDisabler.CONFIG_ENTRY and not was_disabled:
+            ents.async_update_entity(entity_id, disabled_by=None)
+
+
+def _move_devices(hass, old, entry, part, was_disabled) -> None:
+    from homeassistant.helpers import device_registry as dr
+
+    from .insights.parts import part_of
+
+    devs = dr.async_get(hass)
+    for d in dr.async_entries_for_config_entry(devs, old.entry_id):
+        keys = [k for dom, k in d.identifiers if dom == old.domain]
+        if part is not None:
+            suffix = _suffix(keys[0], old.entry_id) if keys else ""
+            # the site device (no key) is the forecasts part's; a load's / base load's the detection part's
+            if (part_of(suffix) if suffix else "forecasts") != part:
+                continue
+        ids = {(DOMAIN, k.replace(old.entry_id, entry.entry_id, 1)) if dom == old.domain else (dom, k)
+               for dom, k in d.identifiers}
+        devs.async_update_device(d.id, add_config_entry_id=entry.entry_id, new_identifiers=ids)
+        devs.async_update_device(d.id, remove_config_entry_id=old.entry_id)
+        if d.disabled_by == dr.DeviceEntryDisabler.CONFIG_ENTRY and not was_disabled:
+            devs.async_update_device(d.id, disabled_by=None)
+
+
+async def _move_stores(hass, old, entry, part) -> None:
+    import os
+
+    from homeassistant.helpers.storage import STORAGE_DIR, Store
+
+    names = PART_STORES[part] if part else JUGGLER_STORES
+    for name in names:
+        src = Store(hass, 1, f"{old.domain}.{old.entry_id}.{name}")
+        data = await src.async_load()
+        if data is not None:
+            await Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.{name}").async_save(data)
+        await src.async_remove()
+    for name in GONE_STORES.get(part, ()):
+        await Store(hass, 1, f"{old.domain}.{old.entry_id}.{name}").async_remove()
+    if part == "detection":
+        # the raw detection file (DetectionRunner writes it itself, not through a Store): renamed on disk
+        src = hass.config.path(STORAGE_DIR, f"{old.domain}.{old.entry_id}.detection")
+        dst = hass.config.path(STORAGE_DIR, f"{DOMAIN}.{entry.entry_id}.detection")
+
+        def _rename():
+            if os.path.exists(src):
+                os.replace(src, dst)
+
+        await hass.async_add_executor_job(_rename)
+
+
+async def _async_point_energy(hass, old_id: str, new_id: str) -> None:
+    """The Energy dashboard's solar sources that named the old entry's forecast name the forecasts part's."""
+    from homeassistant.components.energy.data import async_get_manager
+
+    manager = await async_get_manager(hass)
+    sources, changed = [], False
+    for s in (manager.data or {}).get("energy_sources") or []:
+        ids = s.get("config_entry_solar_forecast")
+        if ids and old_id in ids:
+            s, changed = {**s, "config_entry_solar_forecast": [new_id if i == old_id else i for i in ids]}, True
+        sources.append(s)
+    if changed:
+        await manager.async_update({"energy_sources": sources})
+
+
+def _drop_issues(hass, old) -> None:
+    reg = ir.async_get(hass)
+    for domain, issue_id in list(reg.issues):
+        if domain == old.domain and old.entry_id in issue_id:
+            ir.async_delete_issue(hass, domain, issue_id)
+
+
+def _still_named(hass, old_id: str, entry_id: str) -> bool:
+    """Something still belongs to the old entry: an entity, a device, or a new entry not yet finished."""
+    from homeassistant.helpers import device_registry as dr
+
+    return bool(er.async_entries_for_config_entry(er.async_get(hass), old_id)
+                or dr.async_entries_for_config_entry(dr.async_get(hass), old_id)
+                or any((e.data.get(MIGRATED_FROM) or {}).get("entry_id") == old_id and e.entry_id != entry_id
+                       for e in hass.config_entries.async_entries(DOMAIN)))
+
+
+async def async_complete_import(hass, entry) -> None:
+    """Steps 4-8 for an imported entry; each skips what is done, so a stop halfway finishes at the next start.
+    A failure raises the migration_failed repair and ConfigEntryNotReady (the entry retries)."""
+    from homeassistant.exceptions import ConfigEntryNotReady
+
+    marker = entry.data.get(MIGRATED_FROM)
+    if not isinstance(marker, dict):
+        return
+    old = hass.config_entries.async_get_entry(marker.get("entry_id", ""))
+    kind = entry.data.get(ENTRY_TYPE)
+    part = kind if kind in (ENTRY_TYPE_DETECTION, ENTRY_TYPE_FORECASTS) else None
+    was_disabled = bool(marker.get("was_disabled"))
+    step = "entities"
+    try:
+        if old is not None:
+            _move_entities(hass, old, entry, part, was_disabled)
+            step = "devices"
+            _move_devices(hass, old, entry, part, was_disabled)
+            step = "stores"
+            await _move_stores(hass, old, entry, part)
+            if part == ENTRY_TYPE_FORECASTS:
+                step = "energy dashboard"
+                await _async_point_energy(hass, old.entry_id, entry.entry_id)
+            step = "repairs"
+            _drop_issues(hass, old)
+        step = "removing the old entry"
+        hass.config_entries.async_update_entry(entry, data={k: v for k, v in entry.data.items() if k != MIGRATED_FROM})
+        if old is not None and not _still_named(hass, old.entry_id, entry.entry_id):
+            await hass.config_entries.async_remove(old.entry_id)
+    except Exception as err:
+        ir.async_create_issue(hass, DOMAIN, f"migration_failed_{entry.entry_id}", is_fixable=False,
+                              severity=ir.IssueSeverity.ERROR, translation_key="migration_failed",
+                              translation_placeholders={"title": old.title if old else entry.title, "step": step,
+                                                        "error": str(err)})
+        raise ConfigEntryNotReady(f"finishing the import of {entry.title} failed at {step}: {err}") from err
+    ir.async_delete_issue(hass, DOMAIN, f"migration_failed_{entry.entry_id}")
