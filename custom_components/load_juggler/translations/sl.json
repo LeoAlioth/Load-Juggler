@@ -1105,7 +1105,8 @@
                     "hub_timing": "Časovni intervali",
                     "hub_filters": "Filtri",
                     "priority": "Vrstni red prioritet naprav",
-                    "change_type": "Zamenjaj vrsto naprave"
+                    "change_type": "Zamenjaj vrsto naprave",
+                    "inverter_readings": "Meritve razsmernika (izberi ene)"
                 }
             },
             "overview": {
@@ -2089,6 +2090,13 @@
                         }
                     }
                 }
+            },
+            "inverter_readings": {
+                "title": "Meritve razsmernika",
+                "description": "Load Juggler in Load Insights opisujeta ta razsmernik z različnimi senzorji, ob združitvi pa se njune meritve niso ujemale. Obdrži enega: Load Jugglerjevega (ki ga zdaj bere upravljanje porabnikov) ali Load Insightsovega ({insights}).",
+                "data": {
+                    "keep": "Obdrži"
+                }
             }
         }
     },
@@ -2215,6 +2223,12 @@
                 "grid_tied": "Na omrežju",
                 "off_grid": "Brez omrežja"
             }
+        },
+        "inverter_readings_keep": {
+            "options": {
+                "load_juggler": "Meritve Load Jugglerja",
+                "insights": "Meritve Load Insightsa"
+            }
         }
     },
     "issues": {
@@ -2233,6 +2247,10 @@
         "breaker_rating_missing": {
             "title": "Na {hub} ni nastavljene glavne varovalke",
             "description": "{hub} ima porabnike za upravljanje, nima pa nastavljene glavne varovalke, zato jim iz omrežja ne da moči: delujejo le na PV in baterijo. Nastavi glavno varovalko v nastavitvah huba."
+        },
+        "inverter_readings_differ": {
+            "title": "Dva opisa razsmernika",
+            "description": "Load Juggler in Load Insights bereta ta razsmernik z različnih senzorjev in njune vrednosti se niso ujemale. Odpri nastavitve razsmernika in pod Meritve razsmernika izberi enega."
         }
     }
 }

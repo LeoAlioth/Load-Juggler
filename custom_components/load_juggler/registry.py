@@ -94,13 +94,22 @@ def _children_of_hub(hass: HomeAssistant, hub_entry_id: str, entry_type: str) ->
     )
 
 
-def get_inverters_for_hub(hass: HomeAssistant, hub_entry_id: str) -> list[ConfigEntry]:
+def get_inverters_for_hub(
+    hass: HomeAssistant, hub_entry_id: str, include_readings_only: bool = False
+) -> list[ConfigEntry]:
     """Get all inverter config entries for a hub, in a deterministic order.
 
     Sorted by entry_id - per-inverter runtime keys (EMA smoothing state,
-    result attribution) rely on a stable iteration order.
+    result attribution) rely on a stable iteration order. A readings-only
+    inverter (3.0.0) is Load Insights' alone: load control never sees it.
     """
-    return _children_of_hub(hass, hub_entry_id, ENTRY_TYPE_INVERTER)
+    from .const import CONF_INVERTER_READINGS_ONLY
+    from .helpers import get_entry_value
+
+    return [
+        inv for inv in _children_of_hub(hass, hub_entry_id, ENTRY_TYPE_INVERTER)
+        if include_readings_only or not get_entry_value(inv, CONF_INVERTER_READINGS_ONLY, False)
+    ]
 
 
 def get_groups_for_hub(hass: HomeAssistant, hub_entry_id: str) -> list[ConfigEntry]:

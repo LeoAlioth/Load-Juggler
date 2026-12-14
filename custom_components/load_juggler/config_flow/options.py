@@ -48,6 +48,12 @@ from ..const import (
     ENTRY_TYPE_GROUP,
     ENTRY_TYPE_HUB,
     ENTRY_TYPE_INVERTER,
+    CONF_INSIGHTS_READINGS,
+    DOMAIN,
+    CONF_INVERTER_INPUT_IS_GRID,
+    CONF_INVERTER_OUTPUT_PHASE_A_ENTITY_ID,
+    CONF_INVERTER_OUTPUT_PHASE_B_ENTITY_ID,
+    CONF_INVERTER_OUTPUT_PHASE_C_ENTITY_ID,
     FIELD_OCPP_DEVICE,
     CONF_INVERTER_FEATURES,
     INVERTER_FEATURE_BATTERY,
@@ -267,6 +273,8 @@ class LoadJugglerOptionsFlow(SectionedFlowMixin, config_entries.OptionsFlow):
                 menu_options.append("inverter_battery")
             if INVERTER_FEATURE_BATTERY_CONTROL in features:
                 menu_options.append("inverter_control")
+            if get_entry_value(self.config_entry, CONF_INSIGHTS_READINGS, None):
+                menu_options.append("inverter_readings")
             menu_options.append("overview")
             return self.async_show_menu(step_id="init", menu_options=menu_options)
         if entry_type == ENTRY_TYPE_HUB:
@@ -440,6 +448,31 @@ class LoadJugglerOptionsFlow(SectionedFlowMixin, config_entries.OptionsFlow):
                 CONF_BATTERY_CAPACITY_ENTITY_ID,
             ],
             unit_map=_BATTERY_UNIT_MAP,
+        )
+
+    async def async_step_inverter_readings(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.FlowResult:
+        """Load Juggler and Load Insights described this inverter differently (3.0.0 import, the readings
+        did not agree): keep one description. Load Insights' becomes the entry's output and topology."""
+        from homeassistant.helpers import issue_registry as ir
+
+        own = dict(get_entry_value(self.config_entry, CONF_INSIGHTS_READINGS, None) or {})
+        if user_input is not None:
+            options = {k: v for k, v in self.config_entry.options.items() if k != CONF_INSIGHTS_READINGS}
+            if user_input["keep"] == "insights":
+                for phase, conf in zip("abc", (CONF_INVERTER_OUTPUT_PHASE_A_ENTITY_ID,
+                                               CONF_INVERTER_OUTPUT_PHASE_B_ENTITY_ID,
+                                               CONF_INVERTER_OUTPUT_PHASE_C_ENTITY_ID)):
+                    options[conf] = own.get(f"power_{phase}") or own.get(f"current_{phase}")
+                options[CONF_INVERTER_INPUT_IS_GRID] = own.get("topology") == "series"
+            ir.async_delete_issue(self.hass, DOMAIN, f"inverter_readings_differ_{self.config_entry.entry_id}")
+            return self.async_create_entry(data=options)
+        return self.async_show_form(
+            step_id="inverter_readings",
+            data_schema=vol.Schema({vol.Required("keep", default="load_juggler"): selector(
+                {"select": {"options": ["load_juggler", "insights"], "translation_key": "inverter_readings_keep"}})}),
+            description_placeholders={"insights": ", ".join(f"{k}: {v}" for k, v in own.items())},
         )
 
     async def async_step_inverter_control(

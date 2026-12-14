@@ -28,6 +28,11 @@ entry stays advisory - exactly as before write-control existed.
 # Entries from before the list existed get it inferred from what they had
 # configured (helpers.infer_inverter_features, in the 2.7 migration).
 CONF_INVERTER_FEATURES = "inverter_features"
+# 3.0.0: an inverter Load Insights reads but load control leaves out (an Insights-only site, or one it
+# could not pair with a control inverter at the import), and Load Insights' own readings of an inverter,
+# kept only while they differ from the entry's (both describe it; inverter_readings_differ asks which).
+CONF_INVERTER_READINGS_ONLY = "inverter_readings_only"
+CONF_INSIGHTS_READINGS = "insights_readings"
 INVERTER_FEATURE_SOLAR = "solar"  # a PV array: production sensor, forecast
 INVERTER_FEATURE_BATTERY = "battery"  # a pack: SOC/power, caps, capacity
 INVERTER_FEATURE_BATTERY_CONTROL = "battery_control"  # write-control pages

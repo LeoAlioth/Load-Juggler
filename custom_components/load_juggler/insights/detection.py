@@ -100,7 +100,7 @@ from .core.detect import (
     offer_for_naming,
 )
 from ..phases import beside, match_meter_entities, share_split, voltage_votes
-from .runtime import InsightsSite, site_options
+from .runtime import InsightsSite, inverters_of, site_options
 from ..energy_prefs import SiteModel
 from .core.solar import array_rows
 from .autonaming import AutoNamer
@@ -714,7 +714,7 @@ class DetectionRunner(DataUpdateCoordinator[None]):
         sun exported (Andrej's site, 2026-10-21, until his inverter was entered by hand). A source that only
         has a total is spread over the grid meter's phases in equal shares, as an inverter's total is."""
         out: List[tuple] = []
-        if not site_options(self.hass, self.entry).get(CONF_INVERTERS):
+        if not inverters_of(self.hass, self.entry):
             phases = [p for p in PHASES if self.config.get(f"{GRID_PREFIX}power_{p}")] or list(PHASES)
             for fields in self._dashboard_arrays():
                 ids = {v for v in fields.values() if v}
@@ -726,7 +726,7 @@ class DetectionRunner(DataUpdateCoordinator[None]):
                 if rows:
                     out.append((rows, share))
             return out
-        for k, inv in enumerate(site_options(self.hass, self.entry).get(CONF_INVERTERS) or []):
+        for k, inv in enumerate(inverters_of(self.hass, self.entry) or []):
             for prefix, sign in (("", 1.0), (CONF_INV_INPUT_PREFIX, -1.0)):
                 cfg = {f"power_{p}": inv.get(f"{prefix}power_{p}") for p in PHASES}
                 total = inv.get(f"{prefix}power")
@@ -874,7 +874,7 @@ class DetectionRunner(DataUpdateCoordinator[None]):
         # array charging the battery through an MPPT never shows on the AC
         # side at all - so at Kozolec there is nothing for the dashboard's
         # view to find (2026-09-18).
-        configured = site_options(self.hass, self.entry).get(CONF_INVERTERS) or []
+        configured = inverters_of(self.hass, self.entry) or []
         if configured:
             out: List[Dict[str, str]] = []
             for inv in configured:
@@ -1771,7 +1771,7 @@ class DetectionRunner(DataUpdateCoordinator[None]):
         if any(self.config.get(f"{GRID_PREFIX}power_{p}") for p in PHASES):
             return True
         return any(inv.get("power") or any(inv.get(f"power_{p}") for p in PHASES)
-                   for inv in (site_options(self.hass, self.entry).get(CONF_INVERTERS) or []))
+                   for inv in (inverters_of(self.hass, self.entry) or []))
 
     async def async_start(self) -> None:
         # the file _write_store writes, or a Store wrote before it: the same envelope

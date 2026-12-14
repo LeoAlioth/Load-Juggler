@@ -1105,7 +1105,8 @@
                     "hub_timing": "Timing and detection",
                     "hub_filters": "Filters",
                     "priority": "Device priority order",
-                    "change_type": "Change device type"
+                    "change_type": "Change device type",
+                    "inverter_readings": "Inverter readings (choose one)"
                 }
             },
             "overview": {
@@ -2089,6 +2090,13 @@
                         }
                     }
                 }
+            },
+            "inverter_readings": {
+                "title": "Inverter readings",
+                "description": "Load Juggler and Load Insights describe this inverter with different sensors, and their readings did not agree when they were merged. Keep one: Load Juggler's (what load control reads now), or Load Insights' ({insights}).",
+                "data": {
+                    "keep": "Keep"
+                }
             }
         }
     },
@@ -2215,6 +2223,12 @@
                 "grid_tied": "Grid-tied",
                 "off_grid": "Off-grid"
             }
+        },
+        "inverter_readings_keep": {
+            "options": {
+                "load_juggler": "Load Juggler's readings",
+                "insights": "Load Insights' readings"
+            }
         }
     },
     "issues": {
@@ -2233,6 +2247,10 @@
         "breaker_rating_missing": {
             "title": "Main breaker rating not set on {hub}",
             "description": "{hub} has loads to control but no main breaker rating, so it gives them no power from the grid: they run on solar and the battery only. Set the main breaker rating in the hub's settings."
+        },
+        "inverter_readings_differ": {
+            "title": "Two descriptions of an inverter",
+            "description": "Load Juggler and Load Insights read this inverter from different sensors, and their figures did not agree. Open the inverter's settings and choose one under Inverter readings."
         }
     }
 }

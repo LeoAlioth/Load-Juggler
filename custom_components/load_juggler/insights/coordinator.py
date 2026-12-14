@@ -90,7 +90,7 @@ from .core.covariates import interpolate_hourly, with_current_point
 from .core.detect import site_topology
 from .core import heatnudge, snow
 from .core.grid import GridForecast, build as build_grid
-from .runtime import site_options
+from .runtime import inverters_of, site_options
 from .detection import base_load_entities, named_load_energy
 from .core.planning import absorption_rate, base_consumption, leave_out, plan_all, room_from_series, spread_evenly, sun_window
 from ..energy_prefs import SiteModel
@@ -467,7 +467,7 @@ class InsightsCoordinator(DataUpdateCoordinator):
         # and says nothing about the battery - and reading it as series there
         # would quietly inflate consumption by the inverter's efficiency.
         stored = (opts.get(CONF_DETECTION) or {}).get(CONF_LAYOUT)
-        declared = site_topology(opts.get(CONF_INVERTERS) or [], LAYOUT_ALIASES.get(stored, stored))
+        declared = site_topology(inverters_of(self.hass, self.config_entry), LAYOUT_ALIASES.get(stored, stored))
         topology = declared if declared in (LAYOUT_PARALLEL, LAYOUT_SERIES) else LAYOUT_PARALLEL
         grid = await self.hass.async_add_executor_job(
             functools.partial(build_grid, cons_fc.hourly, pv, soc,
