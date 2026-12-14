@@ -24,13 +24,7 @@ Load Juggler is a Home Assistant custom component for intelligent load managemen
 
 **Improvement Ideas** `dev/IMPROVEMENTS.md` List of ideas for future imporovements and changes. Developer will prompt Claude to discuss and refine them.
 
-**TODOs** Keep track of TODOs as a checkbox list in `dev/TODO.md`. Before and after making code changes, make sure that the TODO is up to date. Completed items are removed - history lives in `git log` and `RELEASE_NOTES.md`. Three sections, every entry in exactly one (the owner, 2026-11-30):
-
-- **1. Needs code work**: something is still to build or fix (bugs first, then features).
-- **2. Built - waiting for live validation only**: done and tested, closes once a real site shows it working; grouped by the site or event that can show it.
-- **3. Deferred**: parked, or waiting for the owner's decision (non-code tasks too, e.g. icon submissions).
-
-An entry moves when its state changes (built -> section 2; a validated one is removed). Each entry is tagged **[BUG]** or **[FEATURE]**. Bugs are prioritized over features.
+**Backlog: Gitea issues** (since 2026-12-14, the owner): https://gitea.alpacasbarn.com/LeoAlioth/Load-Juggler/issues, read through the API with the token in `~/.config/gitea/token` (never print it; the repo is public, so nothing private goes in an issue). Read the open issues before and after code changes. Labels: kind (bug / feature / chore; bugs before features) and state - `needs-code`, `awaiting-validation` (built and tested, closes once a real site shows it working; the body names the site or event that can show it, a date check is the issue's due date), `parked` (waiting for the owner; body starts "Parked since"), plus `waits-for-event`. New work is filed as an issue; a check result is a comment on its issue; refer to items as #n (GitHub user reports stay "GitHub issue n"); a commit that finishes one says `fixes #n`. Close an issue only once its fix is pushed or the owner says so. Old `JUG-nn` ids are mapped to issue numbers at the top of `dev/TODO.md`, which otherwise keeps only the translations to review.
 
 ## Architecture
 
@@ -331,7 +325,7 @@ Four distribution modes for multi-load setups: **Shared** (equal split), **Prior
 5. **Test First**: Run relevant tests before and after changes
 6. **Helper Functions**: Prefer helper functions over inline logic for maintainability
 7. **General naming**: When something concerns more than one device type, name it by the general concept - `load`, never `charger`, for the generic managed-device idea. The generic rename is done: `charger` now survives ONLY where the thing can only ever be an EVSE (OCPP discovery and profiles, `CONF_CHARGER_ID`/`CONF_CHARGER_L1..L3_PHASE`, the `charger_*` config-flow steps, `validate_charger_settings`, compliance, the `*_ocpp_evse` service). If a plug, tank or power station can flow through it, it is a `load`. Two deliberate exceptions, both documented in place: the published `charger_priority` entity attribute (public API since 2.0.5) and the EVSE phase-mapping notification text. When a file is touched for another reason, fix nearby poorly-named identifiers too if that is low-risk.
-8. **Release notes**: user-facing changes only, in plain language, under the open version's section. Before listing a fix, check it shipped: releases live on `origin/pre-release` (version tags such as `2.0.5`); a bug that never shipped is omitted. When work completes, remove it from `dev/TODO.md`; completed items collapse to one line under "Recently completed".
+8. **Release notes**: user-facing changes only, in plain language, under the open version's section. Before listing a fix, check it shipped: releases live on `origin/pre-release` (version tags such as `2.0.5`); a bug that never shipped is omitted. When work completes and is pushed, close its Gitea issue.
 9. **Winners ship as defaults**: a change that measurably beats the current behaviour is built in unconditionally, with no user toggle and no leftover code dial. A dial exists only while measuring.
 10. **Slovenian UI strings** (the owner reviews every one): never "sončno polje" for a PV array; use "sončna elektrarna (PV)" or plain "PV". Keep labels terse, and reuse terms already in `sl.json` before inventing one. Every string written or changed in a language other than English goes on the list under *Translations: to review* at the end of `dev/TODO.md` until the owner has reviewed it; never a TODO item of its own (the owner, 2026-11-24).
 
