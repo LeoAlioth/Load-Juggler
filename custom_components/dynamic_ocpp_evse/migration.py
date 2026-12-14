@@ -56,13 +56,24 @@ async def _create(hass, title, data, options, unique_id=None, disabled=False):
     return entry
 
 
+_WAS_DISABLED = "import_was_disabled"
+
+
 async def _retire(hass, old) -> bool:
     """Step 1: the old entry disabled (its code, if still installed, unloads it and never loads it again);
-    returns whether the user had disabled it already."""
-    was_disabled = old.disabled_by is not None
-    if not was_disabled:
+    returns whether the user had disabled it already - stamped on the old entry first, so a retry does not read
+    the import's own disabling as the user's (review I1)."""
+    if _WAS_DISABLED not in old.data:
+        hass.config_entries.async_update_entry(old, data={**old.data, _WAS_DISABLED: old.disabled_by is not None})
+    if old.disabled_by is None:
         await hass.config_entries.async_set_disabled_by(old.entry_id, ConfigEntryDisabler.USER)
-    return was_disabled
+    return bool(old.data[_WAS_DISABLED])
+
+
+def _part(hass, hub_id, kind):
+    """An Insights part already under the hub (at most one of each per site): a retry reuses it."""
+    return next((e for e in hass.config_entries.async_entries(DOMAIN)
+                 if e.data.get(ENTRY_TYPE) == kind and e.data.get(CONF_HUB_ENTRY_ID) == hub_id), None)
 
 
 def _marker(old, was_disabled) -> dict:
@@ -78,7 +89,8 @@ async def _dashboard(hass):
 
 def insights_hub(hass, hubs: list, meter_device) -> str | None:
     """The hub Load Insights joins: the one whose grid readings are the dashboard's grid meter, else the only
-    hub, else the first."""
+    hub; None (a new hub) when several hubs leave it open (review I2). Disabled hubs are never chosen."""
+    hubs = [h for h in hubs if h.disabled_by is None]
     if not hubs:
         return None
     registry = er.async_get(hass)
@@ -87,7 +99,7 @@ def insights_hub(hass, hubs: list, meter_device) -> str | None:
         devices = {getattr(registry.async_get(merged.get(k) or ""), "device_id", None) for k in _CTS}
         if meter_device and (merged.get(CONF_GRID_METER_DEVICE) == meter_device or meter_device in devices):
             return hub.entry_id
-    return hubs[0].entry_id
+    return hubs[0].entry_id if len(hubs) == 1 else None
 
 
 async def _house_stats(hass, entity_ids: set) -> dict:
@@ -127,8 +139,10 @@ async def async_merge_inverter(hass, options: dict, insights_inv: dict, voltage:
         return {**options, CONF_INSIGHTS_READINGS: dict(insights_inv)}, True
     registry = er.async_get(hass)
     own_out = [v for k, v in insights_inv.items() if k.startswith(("power_", "current_")) and v]
-    on_own_device = all(getattr(registry.async_get(e), "device_id", None) == insights_inv.get("device") for e in own_out)
-    fuller = len([k for k in insights_inv if k != "topology"]) > len([k for k in mine if k != "topology"])
+    # per-phase outputs only: a total-only description would empty all three output fields (review I4)
+    on_own_device = bool(own_out) and all(
+        getattr(registry.async_get(e), "device_id", None) == insights_inv.get("device") for e in own_out)
+    fuller = len([k for k in insights_inv if k not in ("topology", "device")]) > len([k for k in mine if k != "topology"])
     return (apply_insights_description(options, insights_inv) if on_own_device and fuller else dict(options)), False
 
 
@@ -187,10 +201,11 @@ async def _import_insights(hass, old, idmap) -> None:
     # the two parts (spec 4.1); the forecasts part stands for the old entry in the id map
     name = old.data.get(CONF_NAME) or old.title
     base = {CONF_HUB_ENTRY_ID: hub_id, CONF_NAME: name, **_marker(old, was_disabled)}
-    await _create(hass, f"{name} load detection", {**base, ENTRY_TYPE: ENTRY_TYPE_DETECTION}, parts.detection,
-                  disabled=was_disabled)
-    forecasts = await _create(hass, f"{name} forecasts", {**base, ENTRY_TYPE: ENTRY_TYPE_FORECASTS},
-                              parts.forecasts, disabled=was_disabled)
+    if _part(hass, hub_id, ENTRY_TYPE_DETECTION) is None:
+        await _create(hass, f"{name} load detection", {**base, ENTRY_TYPE: ENTRY_TYPE_DETECTION}, parts.detection,
+                      disabled=was_disabled)
+    forecasts = _part(hass, hub_id, ENTRY_TYPE_FORECASTS) or await _create(
+        hass, f"{name} forecasts", {**base, ENTRY_TYPE: ENTRY_TYPE_FORECASTS}, parts.forecasts, disabled=was_disabled)
     idmap[old.entry_id] = forecasts.entry_id
 
 
@@ -291,14 +306,21 @@ def _move_devices(hass, old, entry, part, was_disabled) -> None:
 
     from .insights.parts import part_of
 
-    devs = dr.async_get(hass)
+    devs, ents = dr.async_get(hass), er.async_get(hass)
     for d in dr.async_entries_for_config_entry(devs, old.entry_id):
-        keys = [k for dom, k in d.identifiers if dom == old.domain]
-        if part is not None and _device_part(hass, d, old, keys, part_of) != part:
+        # a device has one owner: moving it drops the entities the old entry still owns on it, so it waits until
+        # none is left and then goes to the part it belongs to - whichever part finishes last (review I5)
+        if any(e.config_entry_id == old.entry_id
+               for e in er.async_entries_for_device(ents, d.id, include_disabled_entities=True)):
             continue
-        ids = {(DOMAIN, k.replace(old.entry_id, entry.entry_id, 1)) if dom == old.domain else (dom, k)
+        keys = [k for dom, k in d.identifiers if dom == old.domain]
+        target = entry
+        if part is not None:
+            kind = _device_part(hass, d, old, keys, part_of)
+            target = entry if kind == part else (_part(hass, entry.data.get(CONF_HUB_ENTRY_ID), kind) or entry)
+        ids = {(DOMAIN, k.replace(old.entry_id, target.entry_id, 1)) if dom == old.domain else (dom, k)
                for dom, k in d.identifiers}
-        devs.async_update_device(d.id, add_config_entry_id=entry.entry_id, new_identifiers=ids)
+        devs.async_update_device(d.id, add_config_entry_id=target.entry_id, new_identifiers=ids)
         devs.async_update_device(d.id, remove_config_entry_id=old.entry_id)
         if d.disabled_by == dr.DeviceEntryDisabler.CONFIG_ENTRY and not was_disabled:
             devs.async_update_device(d.id, disabled_by=None)

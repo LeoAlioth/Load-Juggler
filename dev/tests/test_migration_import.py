@@ -192,3 +192,71 @@ async def test_the_import_waits_until_home_assistant_has_started(hass):
         hass.bus.async_fire(EVENT_HOMEASSISTANT_STARTED)
         await hass.async_block_till_done()
         assert run.called
+
+
+async def test_a_retry_after_a_failure_between_the_parts_creates_no_second_part_and_keeps_them_enabled(hass):
+    """Review I1: the first run disables the old entry and creates detection, then fails at forecasts; detection's
+    own setup has already finished (its marker gone). The retry must not read the old entry as user-disabled, nor
+    create a second detection part."""
+    _two_hubs(hass)
+    li = _li(hass)
+    real = migration._create
+
+    async def fail_forecasts(hass, title, data, options, unique_id=None, disabled=False):
+        if data.get("entry_type") == "forecasts":
+            raise RuntimeError("stop")
+        return await real(hass, title, data, options, unique_id, disabled)
+
+    with patch.object(migration, "_create", fail_forecasts):
+        await migration.async_import_all(hass)
+    [det] = [e for e in hass.config_entries.async_entries(DOMAIN) if e.data.get("entry_type") == "detection"]
+    hass.config_entries.async_update_entry(det, data={k: v for k, v in det.data.items() if k != "migrated_from"})
+    await migration.async_import_all(hass)
+    parts = [e for e in hass.config_entries.async_entries(DOMAIN) if e.data.get("entry_type") in ("detection", "forecasts")]
+    assert sorted(e.data["entry_type"] for e in parts) == ["detection", "forecasts"]
+    assert all(e.disabled_by is None for e in parts)
+    assert _new(hass)[li.entry_id].data["migrated_from"]["was_disabled"] is False
+
+
+async def test_two_hubs_with_no_meter_match_get_a_hub_of_their_own(hass):
+    """Review I2 / spec: the matching hub, else the only hub, else a new hub - never an arbitrary first one."""
+    a = _old(hass, OLD, {"entry_type": "hub", "name": "A", "entity_id": "a"})
+    b = _old(hass, OLD, {"entry_type": "hub", "name": "B", "entity_id": "b"})
+    _li(hass)
+    await migration.async_import_all(hass)
+    parts = [e for e in hass.config_entries.async_entries(DOMAIN) if e.data.get("entry_type") in ("detection", "forecasts")]
+    hub_ids = {e.data["hub_entry_id"] for e in parts}
+    assert len(hub_ids) == 1 and hub_ids.isdisjoint({a.entry_id, b.entry_id})
+    assert "grid_meter_device" not in a.options and "grid_meter_device" not in b.options
+
+
+async def test_a_disabled_hub_is_never_chosen(hass):
+    from homeassistant.config_entries import ConfigEntryDisabler
+
+    a = _old(hass, OLD, {"entry_type": "hub", "name": "A", "entity_id": "a"}, disabled_by=ConfigEntryDisabler.USER)
+    _li(hass)
+    await migration.async_import_all(hass)
+    parts = [e for e in hass.config_entries.async_entries(DOMAIN) if e.data.get("entry_type") in ("detection", "forecasts")]
+    assert {e.data["hub_entry_id"] for e in parts} != {a.entry_id}
+
+
+async def test_an_agreeing_total_only_description_never_empties_the_outputs(hass):
+    """Review I4: Load Insights described the inverter by a total "power" only; the figures agree, but replacing
+    Load Juggler's per-phase outputs with it would leave all three empty."""
+    hub = _old(hass, OLD, {"entry_type": "hub", "name": "S", "entity_id": "s"},
+               {"phase_a_current_entity_id": "sensor.ct_a", "phase_voltage": 230})
+    _old(hass, OLD, {"entry_type": "inverter", "name": "Deye", "hub_entry_id": hub.entry_id},
+         {"inverter_output_phase_a_entity_id": "sensor.load_port", "inverter_input_is_grid": True})
+    _old(hass, "load_insights", {"name": "Home"}, {"inverters": [{"device": "dev1", "power": "sensor.out",
+                                                                   "topology": "parallel"}]}, version=1, minor=1)
+    stats = {"sensor.load_port": {t: 2000.0 for t in range(300)}, "sensor.out": {t: 1500.0 for t in range(300)},
+             "sensor.ct_a": {t: 500.0 / 230 for t in range(300)}}
+
+    async def fake(hass, ids):
+        return {k: v for k, v in stats.items() if k in ids}
+
+    with patch.object(migration, "_house_stats", fake), \
+         patch.object(er.EntityRegistry, "async_get", lambda self, eid: SimpleNamespace(device_id="dev1")):
+        await migration.async_import_all(hass)
+    opts = _inverter(hass).options
+    assert opts["inverter_output_phase_a_entity_id"] == "sensor.load_port" and opts["inverter_input_is_grid"] is True

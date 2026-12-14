@@ -1,7 +1,7 @@
 """The second half of the import (3.0.0, spec 6.2 steps 4-8), in each new entry's setup before its platforms:
 registry rows, devices, stores, the Energy dashboard's solar forecast link, then the old entry removed."""
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from homeassistant.config_entries import ConfigEntryDisabler
@@ -259,3 +259,25 @@ async def test_a_forecast_only_load_device_goes_to_forecasts_with_its_entities(h
     assert ent is not None and ent.config_entry_id == forecasts.entry_id
     moved = dr.async_get(hass).async_get(dev.id)
     assert moved is not None and forecasts.entry_id in moved.config_entries
+
+
+async def test_forecasts_finishing_first_never_deletes_detection_entities(hass, site):
+    """Review I5: a device has one owner in HA 2026.9; moving it drops entities the old entry still owns on it.
+    The site device holds detected_loads (detection) and max_soc (forecasts); forecasts finishes first."""
+    _, li = site
+
+    async def nothing(hass):
+        return SimpleNamespace(grid_import=[], grid_export=[], grid_power=[]), {}
+
+    with patch("custom_components.dynamic_ocpp_evse.async_setup_entry", return_value=True), \
+         patch.object(migration, "_dashboard", nothing):
+        await migration.async_import_all(hass)
+    with patch("custom_components.dynamic_ocpp_evse.insights.sensor._forget"), \
+         patch.object(migration, "_async_point_energy", AsyncMock()):
+        await migration.async_complete_import(hass, _new(hass, li.entry_id, "forecasts"))
+        assert er.async_get(hass).async_get("sensor.detected_loads") is not None
+        await migration.async_complete_import(hass, _new(hass, li.entry_id, "detection"))
+        await hass.async_block_till_done()
+    ents = er.async_get(hass)
+    assert ents.async_get("sensor.detected_loads") is not None and ents.async_get("sensor.home_max_soc") is not None
+    assert hass.config_entries.async_get_entry(li.entry_id) is None
