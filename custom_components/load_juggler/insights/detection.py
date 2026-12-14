@@ -98,8 +98,8 @@ from .core.detect import (
     clears_for_naming,
     offer_for_naming,
 )
-from .core.phases import beside, match_meter_entities, share_split, voltage_votes
-from .core.model import SiteModel
+from ..phases import beside, match_meter_entities, share_split, voltage_votes
+from ..energy_prefs import SiteModel
 from .core.solar import array_rows
 from .autonaming import AutoNamer
 from .core.named import (first_change, metered_device, plan_carry, plan_rewrite,
@@ -409,7 +409,7 @@ def _beside_key(rows: tuple, reference: str, kind: str, phase: str) -> Optional[
 def match_rows(rows, role: str = "load") -> Dict[str, str]:
     """match_meter_entities, remembered by the rows themselves: every pass matched the same unchanged sensors
     again by their names (~0.5 s CPU a minute at Home on the CM4, 2026-11-10). A renamed or added sensor is
-    another key, so nothing goes stale; phases.py stays the verbatim copy Load Juggler shares."""
+    another key, so nothing goes stale; phases.py is the shared copy at the package root."""
     return dict(_matched_key(_key(rows), role))
 
 

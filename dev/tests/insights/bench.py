@@ -74,7 +74,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import replay as R  # noqa: E402
 
 D = R.D
-P = R.load("core.phases")
+P = R.load_component("phases")
 SOURCE = hashlib.sha1(Path(__file__).read_bytes()).hexdigest()   # a change here rebuilds what R._cached keeps
 # Each site's house reading and the device meters ground truth is labelled by.
 SITES = {

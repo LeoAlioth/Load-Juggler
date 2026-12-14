@@ -10,9 +10,9 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _load import load, run_main  # noqa: E402
+from _load import load, load_component, run_main  # noqa: E402
 
-D = load("core.phases")
+D = load_component("phases")
 
 
 def e(entity_id, device_class, name):

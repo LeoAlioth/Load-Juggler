@@ -27,6 +27,12 @@ def load(name: str):
     return importlib.import_module(f"custom_components.load_juggler.insights.{name}")
 
 
+def load_component(name: str):
+    """``load_component("phases")`` -> a pure module at the package root, HA-free."""
+    load("core")  # registers the stub packages
+    return importlib.import_module(f"custom_components.load_juggler.{name}")
+
+
 def run_main(namespace: dict) -> None:
     """LJ-style runner: every ``test_*`` in the module, pytest not required."""
     failed = []

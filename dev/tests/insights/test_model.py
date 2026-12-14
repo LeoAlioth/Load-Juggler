@@ -3,9 +3,9 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _load import load, run_main  # noqa: E402
+from _load import load, load_component, run_main  # noqa: E402
 
-model = load("core.model")
+model = load_component("energy_prefs")
 SiteModel, PowerSpec = model.SiteModel, model.PowerSpec
 
 LEGACY_2025_9 = {

@@ -92,7 +92,7 @@ from .core import heatnudge, snow
 from .core.grid import GridForecast, build as build_grid
 from .detection import base_load_entities, named_load_energy
 from .core.planning import absorption_rate, base_consumption, leave_out, plan_all, room_from_series, spread_evenly, sun_window
-from .core.model import SiteModel
+from ..energy_prefs import SiteModel
 from .core.profile import Forecast, assemble, floor_hour, forecast, hour_buckets
 from .core.scoring import Ledger
 from .core import roommodel

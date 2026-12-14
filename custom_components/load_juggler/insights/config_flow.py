@@ -80,7 +80,7 @@ from .const import (
 from homeassistant.util import dt as dt_util
 
 from .flowgroups import CONFIG as CONFIG_GROUPS, OPTIONS as OPTIONS_GROUPS
-from .sections import SectionedFlowMixin
+from ..config_flow.sections import SectionedFlowMixin
 
 from .core.detect import (EDGE_HELPED_SHARE, METER_WAIT_CAP_S, SWITCH_PREFIX, edge_story, most_specific, same_device_phrase,
                               input_groups, suggest_levels)
@@ -91,11 +91,11 @@ NAMING_MAX_ROWS = 24           # the menu's length; the rest wait for the next v
 NAMING_MAX_GROUPS = 12         # meters on the first page; the translations carry this many rows
 NAMED = "\x00named"            # the named loads' page, which is not a meter's
 from .core.classify import _fmt_s, _fmt_w
-from .core.phases import KIND_BY_DEVICE_CLASS, describe_match, match_meter_entities
+from ..phases import KIND_BY_DEVICE_CLASS, describe_match, match_meter_entities
 from .detection import area_id, device_rows, meter_devices, named_load_energy, runner_of
 from .core.inputs import LOAD_PREFIX, add_inputs, relink, suggest_inputs
 from .core.heatnudge import KINDS, parse_devices
-from .core.model import SiteModel
+from ..energy_prefs import SiteModel
 from .core.named import chosen_name
 
 # What a room says about the devices in it: whether someone is there, and its

@@ -28,7 +28,7 @@ from homeassistant.util import dt as dt_util
 from .const import CONF_AUTONAME, CONF_AUTONAME_DASHBOARD, CONF_BASE_LOAD_PHASES, DOMAIN
 from .core import autoname as A
 from .core.classify import FRIDGE, appliance_from_name
-from .core.model import SiteModel
+from ..energy_prefs import SiteModel
 
 if TYPE_CHECKING:
     from .detection import DetectionRunner

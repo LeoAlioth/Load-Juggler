@@ -43,11 +43,11 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _load import load  # noqa: E402
+from _load import load, load_component  # noqa: E402
 
 P = load("core.profile")
 S = load("core.series")
-M = load("core.model")
+M = load_component("energy_prefs")
 INP = load("core.inputs")
 SC = load("core.scoring")
 TZ = ZoneInfo("Europe/Ljubljana")

@@ -7,7 +7,7 @@ import os
 import sys
 from types import SimpleNamespace
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "..", ".."))
 from custom_components.load_juggler.insights.detection import device_uid  # noqa: E402
 from custom_components.load_juggler.insights.sensor import DeviceRoomModelSensor, room_model_devices  # noqa: E402
 

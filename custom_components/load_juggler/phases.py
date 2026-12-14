@@ -1,10 +1,8 @@
 """Which of a device's sensors are its per-phase meter readings, and which
 phase each of a meter's channels really carries. Pure, stdlib only.
 
-Canonical here in Load Insights. Load Juggler
-(``custom_components/load_juggler/phases.py``) carries a verbatim copy,
-kept in sync by hand: change this file, then copy it there whole -
-tests/test_phases.py fails while the two differ.
+The one copy, shared by Load Juggler's setup and grid auto-detection and by
+Insights' detection (insights/), which imports it from here.
 
 Picking a meter should be picking a DEVICE - Home Assistant already knows
 which entities belong to which meter - so this reads a device's sensors

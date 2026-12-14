@@ -18,7 +18,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .const import (CONF_BATTERY_CAPACITY_ENTITY, CONF_PLAN_FULL_SOC, CONF_PLAN_FULL_SOC_ENTITY,
                     CONF_PLAN_MINIMUM_FLOOR, CONF_PLAN_TARGET_MARGIN, PLAN_DEFAULTS)
 from .detection import base_load_entities
-from .core.model import SiteModel
+from ..energy_prefs import SiteModel
 from .sensor import on_site
 
 # (translation key, option, min, max): the options page's own ranges (config_flow._plan_fields)

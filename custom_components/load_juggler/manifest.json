@@ -4,8 +4,18 @@
   "documentation": "https://github.com/LeoAlioth/Load-Juggler",
   "issue_tracker": "https://github.com/LeoAlioth/Load-Juggler/issues",
   "dependencies": [],
-  "after_dependencies": ["ocpp", "http", "frontend", "lovelace"],
-  "codeowners": ["@LeoAlioth"],
+  "after_dependencies": [
+    "ocpp",
+    "http",
+    "frontend",
+    "lovelace",
+    "energy",
+    "recorder",
+    "workday"
+  ],
+  "codeowners": [
+    "@LeoAlioth"
+  ],
   "version": "3.0.0",
   "requirements": [],
   "integration_type": "hub",

@@ -6,8 +6,7 @@ pages are still BUILT flat, and stored flat - a page names which fields sit
 under which section (``GROUPS``), and this module nests the form on the way
 out and flattens what comes back, so no handler and no stored option changes.
 
-Copied by hand between Load Insights and Load Juggler (sections.py in each) -
-keep the two the same.
+Shared by Load Juggler's flows and Insights' (insights/config_flow.py).
 """
 from __future__ import annotations
 

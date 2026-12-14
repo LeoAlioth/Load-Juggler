@@ -38,7 +38,7 @@ from .detection import (DetectionRunner, base_load_entities, base_load_label, ba
                         loaded)
 from .core.detect import (PF_MIN_QUANTA, PHASES, display_phase, ref_label, running_markdown,
                               card_rows, suggest_levels)
-from .core.model import SiteModel
+from ..energy_prefs import SiteModel
 from .core.named import carry_reading
 from .core.profile import PART_MIN_WEEKS, Forecast
 from .core.scoring import LEADS, Ledger

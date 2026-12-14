@@ -3,10 +3,10 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _load import load, run_main  # noqa: E402
+from _load import load, load_component, run_main  # noqa: E402
 
 S = load("core.solar")
-P = load("core.phases")
+P = load_component("phases")
 
 
 def e(entity_id, name):

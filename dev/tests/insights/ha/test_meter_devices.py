@@ -3,14 +3,14 @@ Home Assistant 2026.11) or parent_device_id (2026.12's sub-devices: Shelly Pro 3
 phases lost via_device_id, Hisa and Mansarda were read as one channel and their
 named loads were lost, 2026-12-02).
 
-../Dynamic_OCPP_EVSE/.venv/bin/python tests/ha/test_meter_devices.py"""
+.venv/bin/python dev/tests/insights/ha/test_meter_devices.py"""
 import sys
 from pathlib import Path
 from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT / "tests"))
+sys.path.insert(0, str(ROOT / "dev" / "tests" / "insights"))
 from _load import run_main  # noqa: E402
 import custom_components.load_juggler.insights.detection as D  # noqa: E402
 

@@ -6,7 +6,7 @@ import os
 import sys
 from types import SimpleNamespace as NS
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "..", ".."))
 from custom_components.load_juggler.insights.autonaming import AutoNamer  # noqa: E402
 from custom_components.load_juggler.insights.core import autoname as A  # noqa: E402
 

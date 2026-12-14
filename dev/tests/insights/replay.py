@@ -35,11 +35,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _load import load  # noqa: E402
+from _load import load, load_component  # noqa: E402
 from fetch_history import RENAMED  # noqa: E402  - ids renamed since some history was fetched
 
 D = load("core.detect")
-DISCOVERY = load("core.phases")
+DISCOVERY = load_component("phases")
 
 KIND_HINTS = (
     ("power_factor", "power_factor"), ("_pf", "power_factor"), ("_var_", "reactive_power"),
