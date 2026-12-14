@@ -25,7 +25,7 @@ from homeassistant.helpers.entity import Entity, EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import (BASE_LOAD_GRID, BASE_LOAD_MIN_W, CONF_BASE_LOAD_PHASES,
+from .const import (BASE_LOAD_GRID, BASE_LOAD_MIN_W, CONF_BASE_LOAD_PHASES, CONF_NAME, DEFAULT_NAME,
                     CONF_BATTERY_CAPACITY_ENTITY, CONF_HEAT_DEVICES, CONF_SOLAR_RAW_ENTRIES, DOMAIN)
 from homeassistant.util import dt as dt_util
 
@@ -420,12 +420,10 @@ class DeviceForecastSensor(ForecastPowerSensor):
         self._energy = device.energy
         self._device = device
         self._attr_unique_id = device_uid(entry.entry_id, device.energy)
-        # One device per load, hanging off the site's: the forecast sensors share the
-        # detected load's device (same key, same name), so a load is one entry in the list
-        # instead of two with one name (the owner, 2026-11-03). Putting them on the real
-        # device by reusing ITS identifiers was tried on 2026-09-17 and produced nine
-        # unnamed devices instead of merging; this reuses only our own key.
-        self._attr_device_info = _child_device(entry, f"load_{device.label}", device.label, "Load")
+        # On the device of the sensor it forecasts (3.0.0): a plug's forecast on the plug, a named load's on its
+        # detection device. Reusing the real device's IDENTIFIERS (2026-09-17) made nine unnamed devices;
+        # device_entry links without touching it. A sensor with no device keeps our own "Load" device.
+        attach_to_source(getattr(coordinator, "hass", None), self, device.energy, entry, f"load_{device.label}", device.label, "Load")
 
     def _forecast(self) -> Optional[Forecast]:
         data: Optional[InsightsData] = self.coordinator.data
@@ -492,7 +490,7 @@ class DeviceRoomSensor(CoordinatorEntity, SensorEntity):
         self._attr_has_entity_name = True
         self._attr_translation_key = "named_load_room"          # the same name and icon
         self._attr_unique_id = device_uid(entry.entry_id, device.energy) + "_room"
-        self._attr_device_info = _child_device(entry, f"load_{device.label}", device.label, "Load")
+        attach_to_source(getattr(coordinator, "hass", None), self, device.energy, entry, f"load_{device.label}", device.label, "Load")
 
     @property
     def native_value(self) -> Optional[float]:
@@ -541,7 +539,7 @@ class DeviceRoomModelSensor(CoordinatorEntity, SensorEntity):
         self._attr_has_entity_name = True
         self._attr_translation_key = "device_room_model"
         self._attr_unique_id = device_uid(entry.entry_id, device.energy) + "_room_model"
-        self._attr_device_info = _child_device(entry, f"load_{device.label}", device.label, "Load")
+        attach_to_source(getattr(coordinator, "hass", None), self, device.energy, entry, f"load_{device.label}", device.label, "Load")
 
     def _modes(self) -> dict:
         data: Optional[InsightsData] = self.coordinator.data
@@ -582,7 +580,7 @@ class DeviceRateSensor(CoordinatorEntity, SensorEntity):
         self._attr_has_entity_name = True
         self._attr_translation_key = "device_rate"
         self._attr_unique_id = device_uid(entry.entry_id, device.energy) + "_rate"
-        self._attr_device_info = _child_device(entry, f"load_{device.label}", device.label, "Load")
+        attach_to_source(getattr(coordinator, "hass", None), self, device.energy, entry, f"load_{device.label}", device.label, "Load")
 
     @property
     def native_value(self) -> Optional[float]:
@@ -612,6 +610,35 @@ def _child_device(entry: ConfigEntry, key: str, name: str, model: str) -> Device
     rt = loaded(entry)
     if rt is not None:
         info["via_device_id"] = rt.site_device_id
+    return info
+
+
+def attach_to_source(hass, entity, source: Optional[str], entry: ConfigEntry, key: str, name: str, model: str) -> None:
+    """Put ``entity`` on the device of the sensor it is about (3.0.0) - a Shelly plug's forecast beside the plug's
+    readings - the way Home Assistant's own helpers do: ``device_entry`` links the entity without adding this entry
+    to that device or creating one. Where that sensor has no device (a template sensor, one not registered yet),
+    the entity gets a device of its own under the part's, as before."""
+    from homeassistant.helpers.device import async_entity_id_to_device
+
+    device = async_entity_id_to_device(hass, source) if hass is not None and source else None
+    if device is not None:
+        entity.device_entry = device
+    else:
+        entity._attr_device_info = _child_device(entry, key, name, model)
+
+
+def part_device_info(hass, entry, model: str) -> dict:
+    """An Insights part's own device: under the hub's device (identifiers ``(DOMAIN, hub_entry_id)``)."""
+    from homeassistant.helpers import device_registry as dr
+
+    from .runtime import hub_of
+
+    info = {"identifiers": {(DOMAIN, entry.entry_id)}, "name": (entry.data or {}).get(CONF_NAME, DEFAULT_NAME),
+            "manufacturer": "Load Juggler", "model": model}
+    hub_id = hub_of(entry)
+    hub = dr.async_get(hass).async_get_device(identifiers={(DOMAIN, hub_id)}) if hub_id else None
+    if hub is not None:
+        info["via_device_id"] = hub.id
     return info
 
 
@@ -1110,7 +1137,8 @@ class _HeatBase(CoordinatorEntity, SensorEntity):
         self._attr_has_entity_name = True
         self._attr_translation_key = key
         self._attr_unique_id = heat_uid(entry.entry_id, device["id"], what)
-        self._attr_device_info = _child_device(entry, f"heat_{device['id']}", device["name"], "Heat device")
+        attach_to_source(getattr(coordinator, "hass", None), self, device.get("source"), entry, f"heat_{device['id']}", device["name"],
+                         "Heat device")
 
     def _reading(self) -> Optional[dict]:
         data: Optional[InsightsData] = self.coordinator.data
@@ -1294,7 +1322,9 @@ class _BaseLoad(_DetectionBase):
         self._meter, self._phase, self._remainder = meter, phase, remainder
         self._attr_unique_id = _base_uid(entry, key, phase, kind)
         label = base_load_label(runner.fleet, meter, phase)
-        self._attr_device_info = _child_device(entry, f"baseload_{key}_{phase or 'all'}", label, "Base load")
+        # on the meter's own device (3.0.0); the grid's floor (no sensor key) keeps its "Base load" device
+        attach_to_source(getattr(runner, "hass", None), self, key if "." in key else None, entry, f"baseload_{key}_{phase or 'all'}",
+                         label, "Base load")
 
     def _base(self):
         if self._remainder:

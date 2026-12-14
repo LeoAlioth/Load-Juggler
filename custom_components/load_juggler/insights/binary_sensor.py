@@ -14,7 +14,7 @@ from .detection import DetectionRunner
 from .core.detect import ref_label
 from .core.heatnudge import parse_devices
 from .runtime import is_forecasts
-from .sensor import _child_device, _forget, heat_uid
+from .sensor import _child_device, _forget, attach_to_source, heat_uid
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEntitiesCallback) -> None:
@@ -89,7 +89,8 @@ class HeatNudgeNow(CoordinatorEntity, BinarySensorEntity):
         self._heat_id = device["id"]
         self._attr_translation_key = "heat_nudge_now"
         self._attr_unique_id = heat_uid(entry.entry_id, device["id"], "nudge")
-        self._attr_device_info = _child_device(entry, f"heat_{device['id']}", device["name"], "Heat device")
+        attach_to_source(getattr(coordinator, "hass", None), self, device.get("source"), entry, f"heat_{device['id']}", device["name"],
+                         "Heat device")
 
     def _reading(self) -> Any:
         data = self.coordinator.data

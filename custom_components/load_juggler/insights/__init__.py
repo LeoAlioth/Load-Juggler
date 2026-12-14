@@ -33,6 +33,7 @@ from .const import (
 )
 from .coordinator import InsightsCoordinator
 from .detection import DetectionRunner, RuntimeData, area_id, loaded, runner_of
+from .sensor import part_device_info
 from .core.inputs import migrate_inputs, relink
 from ..energy_prefs import SiteModel
 from .core.renames import follow_renames
@@ -261,10 +262,7 @@ async def async_setup_part(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # 2027.8, and this project is new enough not to inherit that.
     site_device = dr.async_get(hass).async_get_or_create(
         config_entry_id=entry.entry_id,
-        identifiers={(DOMAIN, entry.entry_id)},
-        name=entry.data.get(CONF_NAME, DEFAULT_NAME),
-        manufacturer="Load Juggler",
-        model="Forecasts" if coordinator is not None else "Load detection",
+        **part_device_info(hass, entry, "Forecasts" if coordinator is not None else "Load detection"),
         # wherever the grid meter lives, rather than floating unassigned
         suggested_area=_area_of_the_meter(hass, SiteModel.from_prefs((await async_get_manager(hass)).data)),
     )
