@@ -15,9 +15,9 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.dynamic_ocpp_evse.config_flow.sections import flat_fields
-from custom_components.dynamic_ocpp_evse.config_flow.helpers import _auto_detect_phase_entities
-from custom_components.dynamic_ocpp_evse.const import (
+from custom_components.load_juggler.config_flow.sections import flat_fields
+from custom_components.load_juggler.config_flow.helpers import _auto_detect_phase_entities
+from custom_components.load_juggler.const import (
     CONF_ENTITY_ID,
     CONF_NAME,
     CONF_PHASE_A_CURRENT_ENTITY_ID,
@@ -25,7 +25,7 @@ from custom_components.dynamic_ocpp_evse.const import (
     CONF_PHASE_C_CURRENT_ENTITY_ID,
     DOMAIN,
 )
-from custom_components.dynamic_ocpp_evse.detection_patterns import PHASE_PATTERNS
+from custom_components.load_juggler.detection_patterns import PHASE_PATTERNS
 
 
 def _ph(template, unit, names="123"):

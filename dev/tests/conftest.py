@@ -7,7 +7,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.config_entries import ConfigEntries
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.dynamic_ocpp_evse.const import (
+from custom_components.load_juggler.const import (
     DOMAIN,
     ENTRY_TYPE,
     ENTRY_TYPE_HUB,
@@ -50,7 +50,7 @@ from custom_components.dynamic_ocpp_evse.const import (
     CONF_CHARGE_PAUSE_DURATION,
     CONF_STACK_LEVEL,
 )
-from custom_components.dynamic_ocpp_evse.helpers import (
+from custom_components.load_juggler.helpers import (
     HUB_INVERTER_IMPORT_FIELDS,
     INVERTER_FEATURE_KEYS,
 )
@@ -180,7 +180,7 @@ def memory_soc_written_store(monkeypatch):
     """The inverter SOC slots' "what we last wrote" record, kept in memory per
     entry: the fake hass of the control tests has no storage. Clearing the
     runtime (a restart) keeps it, as the real store does."""
-    import custom_components.dynamic_ocpp_evse.control.inverter as inverter_mod
+    import custom_components.load_juggler.control.inverter as inverter_mod
 
     stored: dict = {}
 
@@ -204,7 +204,7 @@ def mock_hub_entry() -> MockConfigEntry:
         title="Dynamic OCPP EVSE",
         data={
             CONF_NAME: "Dynamic OCPP EVSE",
-            CONF_ENTITY_ID: "dynamic_ocpp_evse",
+            CONF_ENTITY_ID: "load_juggler",
             ENTRY_TYPE: ENTRY_TYPE_HUB,
         },
         options={
@@ -295,11 +295,11 @@ def mock_setup(hass: HomeAssistant):
             return_value=True,
         ) as mock_unload,
         patch(
-            "custom_components.dynamic_ocpp_evse._discover_and_notify_chargers",
+            "custom_components.load_juggler._discover_and_notify_chargers",
             new_callable=AsyncMock,
         ) as mock_discover,
         patch(
-            "custom_components.dynamic_ocpp_evse._migrate_hub_entities_if_needed",
+            "custom_components.load_juggler._migrate_hub_entities_if_needed",
             new_callable=AsyncMock,
         ) as mock_migrate,
     ):

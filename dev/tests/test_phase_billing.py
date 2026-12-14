@@ -9,22 +9,22 @@ single-phase Solar or Excess load may use only its own phase's surplus; summed,
 it may use the site's NET surplus. Breakers still bound each phase.
 """
 
-from custom_components.dynamic_ocpp_evse.calculations.models import (
+from custom_components.load_juggler.calculations.models import (
     LoadContext,
     PhaseValues,
     SiteContext,
 )
-from custom_components.dynamic_ocpp_evse.calculations.target_calculator import (
+from custom_components.load_juggler.calculations.target_calculator import (
     _excess_phase_is_importing,
     calculate_all_load_targets,
 )
-from custom_components.dynamic_ocpp_evse.config_flow.schemas import HUB_EXPORT_KEYS
-from custom_components.dynamic_ocpp_evse.const import (
+from custom_components.load_juggler.config_flow.schemas import HUB_EXPORT_KEYS
+from custom_components.load_juggler.const import (
     CONF_PHASE_BILLING,
     DEFAULT_PHASE_BILLING,
     PHASE_BILLING_INDIVIDUAL,
 )
-from custom_components.dynamic_ocpp_evse.const.common import BEHAVIOR_SOLAR_ONLY
+from custom_components.load_juggler.const.common import BEHAVIOR_SOLAR_ONLY
 
 V = 230.0
 

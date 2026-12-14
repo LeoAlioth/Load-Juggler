@@ -31,8 +31,8 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from .conftest import INPUT_GRID, INPUT_NONE, input_options, with_inverter
 
-from custom_components.dynamic_ocpp_evse import sensor as sensor_platform
-from custom_components.dynamic_ocpp_evse.const import (
+from custom_components.load_juggler import sensor as sensor_platform
+from custom_components.load_juggler.const import (
     CONF_CHARGE_PAUSE_DURATION,
     CONF_CHARGE_RATE_UNIT,
     CONF_CHARGER_ID,
@@ -268,7 +268,7 @@ async def test_solar_remaining_is_the_sun_less_the_house(hass, site):
     settled, is the solar pool's sun share - sun less house, 3000 W here, 0 W
     where the house takes it all. (Before the fix it read 0 W: the pool it is
     published from had nothing in it without a battery flow.)"""
-    from custom_components.dynamic_ocpp_evse.sensor import (
+    from custom_components.load_juggler.sensor import (
         LoadJugglerHubDataSensor,
         HUB_SENSOR_DEFINITIONS,
     )

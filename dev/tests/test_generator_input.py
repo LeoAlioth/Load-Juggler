@@ -5,18 +5,18 @@ Machine-authored tests - not yet human-reviewed.
 
 from types import SimpleNamespace
 
-from custom_components.dynamic_ocpp_evse.calculations import PhaseValues
-from custom_components.dynamic_ocpp_evse.calculations.models import SiteContext
-from custom_components.dynamic_ocpp_evse.calculations.target_calculator import (
+from custom_components.load_juggler.calculations import PhaseValues
+from custom_components.load_juggler.calculations.models import SiteContext
+from custom_components.load_juggler.calculations.target_calculator import (
     _calculate_grid_limit,
     _calculate_site_limit,
 )
-from custom_components.dynamic_ocpp_evse.const import (
+from custom_components.load_juggler.const import (
     CONF_GENERATOR_RATING,
     CONF_GRID_INPUT_IS_GENERATOR,
 )
-from custom_components.dynamic_ocpp_evse.engine import hub_calculation
-from custom_components.dynamic_ocpp_evse.engine.readers import _UNAVAILABLE
+from custom_components.load_juggler.engine import hub_calculation
+from custom_components.load_juggler.engine.readers import _UNAVAILABLE
 
 V = 230.0
 

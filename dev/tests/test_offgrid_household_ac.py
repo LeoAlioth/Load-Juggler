@@ -7,9 +7,9 @@ this figure."""
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from custom_components.dynamic_ocpp_evse.calculations.models import PhaseValues
-from custom_components.dynamic_ocpp_evse.engine import hub_calculation as hc
-from custom_components.dynamic_ocpp_evse.engine import hub_result as hr
+from custom_components.load_juggler.calculations.models import PhaseValues
+from custom_components.load_juggler.engine import hub_calculation as hc
+from custom_components.load_juggler.engine import hub_result as hr
 
 
 def _site():

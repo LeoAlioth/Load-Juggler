@@ -9,11 +9,11 @@ setpoint (away / normal / boost) the climate entity should target.
 
 import asyncio
 
-from custom_components.dynamic_ocpp_evse.control.hot_water_tank import (
+from custom_components.load_juggler.control.hot_water_tank import (
     resolve_tank_setpoint,
     send_hot_water_tank_command,
 )
-from custom_components.dynamic_ocpp_evse.const import (
+from custom_components.load_juggler.const import (
     BEHAVIOR_BINARY_EXCESS,
     CONF_BINARY_MIN_OFF_TIME,
     CONF_CLIMATE_ENTITY_ID,
@@ -26,15 +26,15 @@ from custom_components.dynamic_ocpp_evse.const import (
     TANK_MODE_NORMAL,
     TANK_MODE_SOLAR_PRIORITY,
 )
-from custom_components.dynamic_ocpp_evse.const.hot_water_tank import (
+from custom_components.load_juggler.const.hot_water_tank import (
     resolve_tank_mode_priority,
     tank_boost_is_opportunistic,
     TANK_SURPLUS_URGENCY_TIER,
 )
-from custom_components.dynamic_ocpp_evse.engine.load_builders import (
+from custom_components.load_juggler.engine.load_builders import (
     _build_hot_water_tank_load,
 )
-from custom_components.dynamic_ocpp_evse.entities.load import min_off_hold
+from custom_components.load_juggler.entities.load import min_off_hold
 
 from .test_water_heater_tank import FakeEntry, FakeHass, FakeSensor, FakeState
 

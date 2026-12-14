@@ -8,7 +8,7 @@ backup reserve decides *whether*: dropped below the current battery level, the
 station stops drawing from the wall and serves its own loads from its battery.
 """
 
-from custom_components.dynamic_ocpp_evse.const import (
+from custom_components.load_juggler.const import (
     DEFAULT_OPERATING_MODE_POWER_STATION,
     OPERATING_MODES_POWER_STATION,
     STATION_CHARGE_POWER_STEP,

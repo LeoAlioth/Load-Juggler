@@ -6,7 +6,7 @@ permitted that much over the 20 A breaker (B up to 21.18 A on 2026-12-01)."""
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.dynamic_ocpp_evse.engine import readers
+from custom_components.load_juggler.engine import readers
 
 W = {"unit_of_measurement": "W", "device_class": "power"}
 V = {"unit_of_measurement": "V", "device_class": "voltage"}

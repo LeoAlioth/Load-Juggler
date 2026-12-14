@@ -7,7 +7,7 @@ settings that name it: after the renames of 2026-09-28 a smart load's switch
 pointed at an id that no longer existed until it was picked again by hand.
 """
 
-from custom_components.dynamic_ocpp_evse.registry import follow_renames
+from custom_components.load_juggler.registry import follow_renames
 
 RENAMES = {"switch.kotlovnica_well_pump": "switch.well_pump", "sensor.old_power": "sensor.pump_power"}
 

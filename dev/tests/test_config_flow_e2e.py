@@ -14,8 +14,8 @@ from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from .translation_steps import helps, labels
-from custom_components.dynamic_ocpp_evse.config_flow.sections import flat_fields
-from custom_components.dynamic_ocpp_evse.const import (
+from custom_components.load_juggler.config_flow.sections import flat_fields
+from custom_components.load_juggler.const import (
     DOMAIN,
     ENTRY_TYPE,
     ENTRY_TYPE_HUB,
@@ -92,7 +92,7 @@ from custom_components.dynamic_ocpp_evse.const import (
     CONF_INVERTER_FEATURES,
     ENTRY_TYPE_INVERTER,
 )
-from custom_components.dynamic_ocpp_evse.helpers import get_entry_value
+from custom_components.load_juggler.helpers import get_entry_value
 
 
 def _plug_entry(hub, name, priority=1):
@@ -272,7 +272,7 @@ async def test_an_inverter_is_created_without_any_forecast(hass: HomeAssistant):
     assert result["type"] == FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
 
-    from custom_components.dynamic_ocpp_evse.const import ENTRY_TYPE_INVERTER
+    from custom_components.load_juggler.const import ENTRY_TYPE_INVERTER
 
     inverter = next(
         e
@@ -662,7 +662,7 @@ async def test_options_flow_hub_saves_changes(
     # The Filters page. Its one cross-field rule first: the battery
     # controller's fast filter may not be slower than the reading filter it
     # pairs with, or the matched pair inverts.
-    from custom_components.dynamic_ocpp_evse.const import (
+    from custom_components.load_juggler.const import (
         CONF_FILTER_CTRL_FAST_TAU_S, CONF_FILTER_INPUT_TAU_S, CONF_FILTER_PERMIT_TAU_S,
     )
     result = await _open_options(hass, mock_hub_entry.entry_id, step="hub_filters")
@@ -766,7 +766,7 @@ async def test_inverter_options_does_not_autodetect_phases(
     SolarEdge-matching entities present in HA, its options page must leave
     those fields empty.
     """
-    from custom_components.dynamic_ocpp_evse.const import ENTRY_TYPE_INVERTER
+    from custom_components.load_juggler.const import ENTRY_TYPE_INVERTER
 
     mock_hub_entry.add_to_hass(hass)
     mock_inverter_entry.add_to_hass(hass)
@@ -818,7 +818,7 @@ async def test_inverter_options_offers_and_clears_the_soc_slots(
     showed none - Load Juggler would keep writing entities the user believes it
     has released.
     """
-    from custom_components.dynamic_ocpp_evse.const import (
+    from custom_components.load_juggler.const import (
         ENTRY_TYPE_INVERTER,
         CONF_SOC_LIMIT_ENTITY_IDS,
         CONF_SOC_LIMIT_NORMAL_ENTITY_ID,
@@ -915,7 +915,7 @@ async def test_inverter_options_round_trip_the_minimum_charge_limit(
     amps on an amps register, watts on a watts register - so a number field is
     the whole surface: no entity picker, and therefore no unit contract.
     """
-    from custom_components.dynamic_ocpp_evse.const import (
+    from custom_components.load_juggler.const import (
         ENTRY_TYPE_INVERTER,
         CONF_CHARGE_LIMIT_MINIMUM,
         CONF_CHARGE_LIMIT_NORMAL,
@@ -1226,7 +1226,7 @@ async def test_overview_page_survives_no_live_data(
     mock_setup,
 ):
     """The Overview must render (and say so) before the engine has ever run."""
-    from custom_components.dynamic_ocpp_evse.config_flow import _overview_text
+    from custom_components.load_juggler.config_flow import _overview_text
 
     mock_hub_entry.add_to_hass(hass)
     await hass.config_entries.async_setup(mock_hub_entry.entry_id)
@@ -1269,7 +1269,7 @@ async def test_overview_page_reports_live_values(
 ):
     """With hub_data present, the Overview reports the pools and each load."""
     from datetime import datetime, timezone
-    from custom_components.dynamic_ocpp_evse.config_flow import _overview_text
+    from custom_components.load_juggler.config_flow import _overview_text
 
     mock_hub_entry.add_to_hass(hass)
     await hass.config_entries.async_setup(mock_hub_entry.entry_id)
@@ -1336,7 +1336,7 @@ async def test_overview_page_shows_the_charge_advice_when_it_is_on(
     """The fleet charge limit and whether it holds at the destination reach the
     hub Overview."""
     from datetime import datetime, timezone
-    from custom_components.dynamic_ocpp_evse.config_flow import _overview_text
+    from custom_components.load_juggler.config_flow import _overview_text
 
     mock_hub_entry.add_to_hass(hass)
     await hass.config_entries.async_setup(mock_hub_entry.entry_id)
@@ -1365,7 +1365,7 @@ async def test_overview_page_for_a_load_entry(
     mock_setup,
 ):
     """A load's Overview is scoped to that load, not the whole site."""
-    from custom_components.dynamic_ocpp_evse.config_flow import _overview_text
+    from custom_components.load_juggler.config_flow import _overview_text
 
     mock_hub_entry.add_to_hass(hass)
     await hass.config_entries.async_setup(mock_hub_entry.entry_id)
@@ -1393,7 +1393,7 @@ async def test_summary_page_describes_the_configuration(
     mock_setup,
 ):
     """"How it decides" lists site, sources, sharing and the load order."""
-    from custom_components.dynamic_ocpp_evse.config_flow import _summary_text
+    from custom_components.load_juggler.config_flow import _summary_text
 
     mock_hub_entry.add_to_hass(hass)
     await hass.config_entries.async_setup(mock_hub_entry.entry_id)
@@ -1427,7 +1427,7 @@ async def test_summary_omits_unconfigured_features(
     mock_setup,
 ):
     """An off-grid hub with no export limit shows neither of those lines."""
-    from custom_components.dynamic_ocpp_evse.config_flow import _summary_text
+    from custom_components.load_juggler.config_flow import _summary_text
 
     hub = MockConfigEntry(
         domain=DOMAIN,
@@ -1463,8 +1463,8 @@ async def test_migration_seeds_grid_export_limit_in_one_pass(hass: HomeAssistant
     used to return early, stranding entries one step per restart), and the
     grid export limit is seeded as old excess threshold + the default trigger
     margin, so the effective Excess trigger point does not move."""
-    from custom_components.dynamic_ocpp_evse import async_migrate_entry
-    from custom_components.dynamic_ocpp_evse.const import (
+    from custom_components.load_juggler import async_migrate_entry
+    from custom_components.load_juggler.const import (
         DEFAULT_EXCESS_TRIGGER_MARGIN,
         CONF_EXCESS_TRIGGER_MARGIN,
     )
@@ -1500,7 +1500,7 @@ async def test_migration_leaves_offgrid_hub_unlimited(hass: HomeAssistant):
     """An off-grid hub (no grid CTs) gets no export limit seeded - its Excess
     is battery-side only, and a seeded limit would wrongly enable the
     clipping forecast maths."""
-    from custom_components.dynamic_ocpp_evse import async_migrate_entry
+    from custom_components.load_juggler import async_migrate_entry
 
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -1551,8 +1551,8 @@ def _legacy_plug_entry(hub_entry_id: str, **overrides) -> MockConfigEntry:
 
 async def test_migration_renames_stored_charger_strings(hass: HomeAssistant):
     """entry_type "charger" → "load" and charger_priority → load_priority."""
-    from custom_components.dynamic_ocpp_evse import async_migrate_entry
-    from custom_components.dynamic_ocpp_evse.const import CONF_LOAD_PRIORITY
+    from custom_components.load_juggler import async_migrate_entry
+    from custom_components.load_juggler.const import CONF_LOAD_PRIORITY
 
     entry = _legacy_plug_entry("hub-1")
     entry.add_to_hass(hass)
@@ -1574,8 +1574,8 @@ async def test_migration_of_stored_charger_strings_is_idempotent(
     hass: HomeAssistant,
 ):
     """An already-migrated entry survives a second pass unchanged."""
-    from custom_components.dynamic_ocpp_evse import async_migrate_entry
-    from custom_components.dynamic_ocpp_evse.const import CONF_LOAD_PRIORITY
+    from custom_components.load_juggler import async_migrate_entry
+    from custom_components.load_juggler.const import CONF_LOAD_PRIORITY
 
     entry = _legacy_plug_entry("hub-1")
     entry.add_to_hass(hass)
@@ -1598,7 +1598,7 @@ async def test_migration_of_stored_charger_strings_is_idempotent(
 
 async def test_migration_leaves_non_load_entries_alone(hass: HomeAssistant):
     """A hub entry carries neither string - only its minor_version moves."""
-    from custom_components.dynamic_ocpp_evse import async_migrate_entry
+    from custom_components.load_juggler import async_migrate_entry
 
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -1626,7 +1626,7 @@ async def test_migration_clears_stored_zero_export_limit(hass: HomeAssistant):
     """2.11: a stored export limit of 0 meant "no limit"; 0 now means zero
     export, so the migration clears it (data and options, total and per phase)
     and leaves a real limit alone. A second run changes nothing."""
-    from custom_components.dynamic_ocpp_evse import async_migrate_entry
+    from custom_components.load_juggler import async_migrate_entry
 
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -1722,7 +1722,7 @@ async def test_migrated_load_entry_sets_up(hass: HomeAssistant, mock_hub_entry):
 async def test_inverter_creation_flow(hass: HomeAssistant):
     """user → inverter → (auto-selected hub) → inverter_config →
     inverter_battery creates an ENTRY_TYPE_INVERTER entry linked to the hub."""
-    from custom_components.dynamic_ocpp_evse.const import (
+    from custom_components.load_juggler.const import (
         ENTRY_TYPE_INVERTER,
         DEVICE_TYPE_INVERTER,
         CONF_DEVICE_TYPE,
@@ -1860,12 +1860,12 @@ async def test_inverter_creation_flow(hass: HomeAssistant):
 async def test_hub_inverter_auto_import(hass: HomeAssistant):
     """The import flow moves the hub's legacy inverter/battery fields onto a
     new inverter entry and blanks them from the hub."""
-    from custom_components.dynamic_ocpp_evse.const import (
+    from custom_components.load_juggler.const import (
         ENTRY_TYPE_INVERTER,
         CONF_BATTERY_CAPACITY_KWH,
         CONF_BATTERY_SOC_HYSTERESIS,
     )
-    from custom_components.dynamic_ocpp_evse.helpers import LEGACY_WIRING_TOPOLOGY
+    from custom_components.load_juggler.helpers import LEGACY_WIRING_TOPOLOGY
 
     hub = MockConfigEntry(
         domain=DOMAIN,
@@ -2024,7 +2024,7 @@ async def test_hub_inverter_import_merges_later_fields(hass: HomeAssistant):
     releases move (here the solar sensor and forecast devices). The next
     import round merges them onto the SAME inverter entry - no second entry,
     and values already edited on the inverter are not overwritten."""
-    from custom_components.dynamic_ocpp_evse.const import (
+    from custom_components.load_juggler.const import (
         ENTRY_TYPE_INVERTER,
         DEVICE_TYPE_INVERTER,
         CONF_DEVICE_TYPE,
@@ -2262,8 +2262,8 @@ async def test_migration_infers_features_and_drops_the_phantom_battery(
     """A pre-2.7 PV-only inverter entry carrying the form's battery defaults
     comes out declared solar-only with those defaults cleared; a hybrid with a
     charge register comes out with all three features and nothing touched."""
-    from custom_components.dynamic_ocpp_evse import async_migrate_entry
-    from custom_components.dynamic_ocpp_evse.const import (
+    from custom_components.load_juggler import async_migrate_entry
+    from custom_components.load_juggler.const import (
         CONF_CHARGE_LIMIT_ENTITY_ID,
         CONF_SOLAR_FORECAST_DEVICE_IDS,
     )
@@ -2326,13 +2326,13 @@ async def test_the_overview_reads_only_republished_keys(hass: HomeAssistant):
     reconstructed export fell back to the smoothed one, 2026-09-04)."""
     import re
     from pathlib import Path
-    from custom_components.dynamic_ocpp_evse.entities.hub import (
+    from custom_components.load_juggler.entities.hub import (
         _HUB_REPUBLISH_KEYS,
         publish_hub_data,
     )
 
     pages = Path(
-        "custom_components/dynamic_ocpp_evse/config_flow/pages.py"
+        "custom_components/load_juggler/config_flow/pages.py"
     ).read_text()
     read = set(re.findall(r"""hub_data(?:\.get\(|\[)["']([a-z_]+)["']""", pages))
     assert read, "the scan found nothing - the page's access pattern changed"
@@ -2346,7 +2346,7 @@ async def test_the_overview_reads_only_republished_keys(hass: HomeAssistant):
 async def test_the_overview_flags_export_over_the_limit(
     hass: HomeAssistant, mock_hub_entry: MockConfigEntry, mock_setup
 ):
-    from custom_components.dynamic_ocpp_evse.config_flow import _overview_text
+    from custom_components.load_juggler.config_flow import _overview_text
     from datetime import datetime, timezone
 
     mock_hub_entry.add_to_hass(hass)
@@ -2374,7 +2374,7 @@ async def test_the_overview_omits_the_grid_lines_off_grid(
     """No CTs, no meter: reporting a flow or a reconstructed export would be a
     confident number about a connection that does not exist."""
     from datetime import datetime, timezone
-    from custom_components.dynamic_ocpp_evse.config_flow import _overview_text
+    from custom_components.load_juggler.config_flow import _overview_text
 
     mock_hub_entry.add_to_hass(hass)
     await hass.config_entries.async_setup(mock_hub_entry.entry_id)
@@ -2414,7 +2414,7 @@ async def test_the_overview_shows_the_pools_the_allocator_worked_from(
     Publishing both is deliberate - when they disagree, the disagreement is the
     bug (the Excess over-commitment of 2026-09-07)."""
     from datetime import datetime, timezone
-    from custom_components.dynamic_ocpp_evse.config_flow import _overview_text
+    from custom_components.load_juggler.config_flow import _overview_text
 
     mock_hub_entry.add_to_hass(hass)
     await hass.config_entries.async_setup(mock_hub_entry.entry_id)
@@ -2473,7 +2473,7 @@ async def test_the_overview_pool_lines_name_only_the_site_phases(
     """A single-phase site would otherwise read as a three-phase one with two
     dead legs - the pools carry a 0.0 for a phase that does not exist."""
     from datetime import datetime, timezone
-    from custom_components.dynamic_ocpp_evse.config_flow import _overview_text
+    from custom_components.load_juggler.config_flow import _overview_text
 
     mock_hub_entry.add_to_hass(hass)
     await hass.config_entries.async_setup(mock_hub_entry.entry_id)
@@ -2504,7 +2504,7 @@ async def test_the_overview_survives_hub_data_without_the_pools(
     """Held-over hub_data from before this key existed, and the first cycles
     after a restart. A display path must never fail for a missing key."""
     from datetime import datetime, timezone
-    from custom_components.dynamic_ocpp_evse.config_flow import _overview_text
+    from custom_components.load_juggler.config_flow import _overview_text
 
     mock_hub_entry.add_to_hass(hass)
     await hass.config_entries.async_setup(mock_hub_entry.entry_id)
@@ -2530,8 +2530,8 @@ async def test_the_inverter_overview_separates_battery_from_advice(
     under its own SOC and power lines (live 2026-09-07).
     """
     from datetime import datetime, timezone
-    from custom_components.dynamic_ocpp_evse.config_flow import _overview_text
-    from custom_components.dynamic_ocpp_evse.const import ENTRY_TYPE_INVERTER
+    from custom_components.load_juggler.config_flow import _overview_text
+    from custom_components.load_juggler.const import ENTRY_TYPE_INVERTER
 
     mock_hub_entry.add_to_hass(hass)
     mock_inverter_entry.add_to_hass(hass)
@@ -2583,10 +2583,10 @@ async def test_diagnostics_dump_covers_the_whole_site_and_serialises(
     import json
     from datetime import datetime, timezone
     from pathlib import Path
-    from custom_components.dynamic_ocpp_evse.diagnostics import (
+    from custom_components.load_juggler.diagnostics import (
         async_get_config_entry_diagnostics,
     )
-    from custom_components.dynamic_ocpp_evse.const import ENTRY_TYPE_INVERTER
+    from custom_components.load_juggler.const import ENTRY_TYPE_INVERTER
 
     mock_hub_entry.add_to_hass(hass)
     mock_inverter_entry.add_to_hass(hass)
@@ -2643,7 +2643,7 @@ async def test_diagnostics_dump_covers_the_whole_site_and_serialises(
     assert "coordinator" not in diag["runtime"]["hub"]
     assert diag["runtime"]["hub"]["_unexpected_object"] == "<object>"
     # Dataclasses carry readable numbers, so they are expanded, not marked.
-    from custom_components.dynamic_ocpp_evse.calculations.models import PhaseValues
+    from custom_components.load_juggler.calculations.models import PhaseValues
     hub_rt["_household_held"] = PhaseValues(1.0, 2.0, None)
     diag = await async_get_config_entry_diagnostics(hass, mock_hub_entry)
     json.dumps(diag)
@@ -2661,7 +2661,7 @@ async def test_diagnostics_from_a_child_still_dumps_the_hub(
 ):
     """Pressing the button on a load gives the same site-wide file: a load's
     own settings rarely explain what it was allocated."""
-    from custom_components.dynamic_ocpp_evse.diagnostics import (
+    from custom_components.load_juggler.diagnostics import (
         async_get_config_entry_diagnostics,
     )
 
@@ -2697,7 +2697,7 @@ async def test_slider_backed_config_fields_say_the_slider_owns_them(hass: HomeAs
         "evse_minimum_charge_current", "evse_maximum_charge_current",
     }
     marker = {"en": "slider", "sl": "drsnik"}
-    base = Path("custom_components/dynamic_ocpp_evse")
+    base = Path("custom_components/load_juggler")
     for name, lang in (
         ("translations/en.json", "en"),
         ("translations/sl.json", "sl"),
@@ -2727,7 +2727,7 @@ def test_the_filters_page_is_translated_in_every_file():
     import json
     from pathlib import Path
 
-    base = Path("custom_components/dynamic_ocpp_evse")
+    base = Path("custom_components/load_juggler")
     dials = {
         "filter_input_tau_s", "filter_permit_tau_s", "filter_ramp_tau_s",
         "filter_ctrl_fast_tau_s", "filter_settle_seconds", "filter_dead_band",
@@ -2750,7 +2750,7 @@ def test_the_filters_page_is_translated_in_every_file():
 def _legacy_inverter(hass, hub, entry_id, topology, **options):
     """An inverter entry as 2.8 wrote it: a wiring topology (None = the key
     absent), at minor version 8."""
-    from custom_components.dynamic_ocpp_evse.const import ENTRY_TYPE_INVERTER
+    from custom_components.load_juggler.const import ENTRY_TYPE_INVERTER
 
     stored = dict(options)
     if topology is not None:
@@ -2783,7 +2783,7 @@ def _migration_hub(hass):
 
 
 async def test_migration_turns_series_into_the_grid_tick(hass: HomeAssistant):
-    from custom_components.dynamic_ocpp_evse import async_migrate_entry
+    from custom_components.load_juggler import async_migrate_entry
 
     hub = _migration_hub(hass)
     hybrid = _legacy_inverter(
@@ -2802,7 +2802,7 @@ async def test_migration_turns_series_into_the_grid_tick(hass: HomeAssistant):
 
 @pytest.mark.parametrize("topology", ["parallel", None])
 async def test_migration_gives_parallel_no_input(hass: HomeAssistant, topology):
-    from custom_components.dynamic_ocpp_evse import async_migrate_entry
+    from custom_components.load_juggler import async_migrate_entry
 
     hub = _migration_hub(hass)
     pv = _legacy_inverter(
@@ -2824,7 +2824,7 @@ async def test_migration_gives_the_tick_to_the_lowest_series_entry(
 ):
     """Two series siblings: whatever order Home Assistant migrates them in, the
     one with the lowest entry_id gets the tick, and a rerun changes nothing."""
-    from custom_components.dynamic_ocpp_evse import async_migrate_entry
+    from custom_components.load_juggler import async_migrate_entry
 
     hub = _migration_hub(hass)
     entries = {
@@ -2853,7 +2853,7 @@ async def test_migration_of_a_mixed_fleet_warns_once(
     """A PV inverter beside a hybrid has no exact equivalent: both migrate,
     and the hub is told one thing to check."""
     import logging
-    from custom_components.dynamic_ocpp_evse import async_migrate_entry
+    from custom_components.load_juggler import async_migrate_entry
 
     hub = _migration_hub(hass)
     hybrid = _legacy_inverter(hass, hub, "inv_a", "series")
@@ -2875,7 +2875,7 @@ async def test_migration_leaves_a_hubs_legacy_topology_for_the_import(
 ):
     """A hub entry only moves its minor_version: the import reads the legacy
     key off it (and converts it there)."""
-    from custom_components.dynamic_ocpp_evse import async_migrate_entry
+    from custom_components.load_juggler import async_migrate_entry
 
     hub = MockConfigEntry(
         domain=DOMAIN, version=2, minor_version=8, title="Old Hub",
@@ -2896,7 +2896,7 @@ async def test_migration_12_drops_the_pv_clipping_forecast_settings(
 ):
     """2.1.8 removed the PV clipping forecast: its stored settings leave every
     entry, data and options alike, and nothing else moves. Idempotent."""
-    from custom_components.dynamic_ocpp_evse import async_migrate_entry
+    from custom_components.load_juggler import async_migrate_entry
 
     legacy_hub = {
         "base_consumption": 400,
@@ -3052,7 +3052,7 @@ def test_the_input_strings_exist_in_both_languages():
     import json
     from pathlib import Path
 
-    base = Path("custom_components/dynamic_ocpp_evse")
+    base = Path("custom_components/load_juggler")
     for name in ("translations/en.json", "translations/sl.json"):
         data = json.loads((base / name).read_text(encoding="utf-8"))
         for section, step in (("config", "inverter_config"), ("options", "inverter_core")):
@@ -3080,7 +3080,7 @@ def test_the_input_strings_exist_in_both_languages():
 async def test_sg_ready_creation_flow(hass: HomeAssistant, mock_hub_entry, mock_setup):
     """user -> sg_ready -> (auto-selected hub) -> sg_ready_config creates a load entry:
     the two relays in the static data half, the settings (with their defaults) in options."""
-    from custom_components.dynamic_ocpp_evse.const import (
+    from custom_components.load_juggler.const import (
         CONF_SG_MAX_BLOCK_TIME,
         CONF_SG_MAX_BLOCKS_PER_DAY,
         CONF_SG_MIN_STATE_TIME,
@@ -3145,7 +3145,7 @@ async def test_sg_ready_creation_flow(hass: HomeAssistant, mock_hub_entry, mock_
 async def test_sg_ready_options_flow_saves_and_clears_the_power_sensor(
     hass: HomeAssistant, mock_hub_entry, mock_setup
 ):
-    from custom_components.dynamic_ocpp_evse.const import (
+    from custom_components.load_juggler.const import (
         CONF_SG_MAX_BLOCKS_PER_DAY,
         CONF_SG_POWER_ENTITY_ID,
         CONF_SG_RELAY_1_ENTITY_ID,
@@ -3200,7 +3200,7 @@ async def test_sg_ready_entry_sets_up_with_a_state_sensor_and_no_mode(
     """Through the real setup path: a state sensor, the dynamic-control switch, and no
     operating-mode select or sliders. Unloading leaves the relays in Normal."""
     from homeassistant.helpers import entity_registry as er
-    from custom_components.dynamic_ocpp_evse.const import (
+    from custom_components.load_juggler.const import (
         CONF_SG_RELAY_1_ENTITY_ID,
         CONF_SG_RELAY_2_ENTITY_ID,
         DEVICE_TYPE_SG_READY,

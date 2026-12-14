@@ -29,7 +29,7 @@ import asyncio
 from pathlib import Path
 from types import SimpleNamespace
 
-from custom_components.dynamic_ocpp_evse.const import (
+from custom_components.load_juggler.const import (
     DOMAIN,
     CONF_EXCESS_TRIGGER_MARGIN,
     DEFAULT_EXCESS_TRIGGER_MARGIN,
@@ -56,7 +56,7 @@ from custom_components.dynamic_ocpp_evse.const import (
     INVERTER_RT_SOC_LAST_WRITE,
     INVERTER_RT_SOC_STATUS,
 )
-from custom_components.dynamic_ocpp_evse.control.inverter import (
+from custom_components.load_juggler.control.inverter import (
     CONTROL_STATE_IDLE,
     CONTROL_STATE_LIMITING,
     CONTROL_STATE_OFF,
@@ -84,7 +84,7 @@ from custom_components.dynamic_ocpp_evse.control.inverter import (
     to_target_units,
 )
 
-COMPONENT = Path(__file__).resolve().parents[2] / "custom_components" / "dynamic_ocpp_evse"
+COMPONENT = Path(__file__).resolve().parents[2] / "custom_components" / "load_juggler"
 
 TARGET = "number.deye_max_charge_current"
 
@@ -2432,11 +2432,11 @@ def test_the_release_still_completes_when_normal_is_off_the_grid():
 
 # --- Grid charging permit (the owner, 2026-12-07) ------------------------------
 
-from custom_components.dynamic_ocpp_evse.const import (  # noqa: E402
+from custom_components.load_juggler.const import (  # noqa: E402
     CONF_GRID_CHARGE_BELOW_SOC,
     CONF_GRID_CHARGE_ENTITY_IDS,
 )
-from custom_components.dynamic_ocpp_evse.control.inverter import (  # noqa: E402
+from custom_components.load_juggler.control.inverter import (  # noqa: E402
     grid_charge_wanted,
     send_grid_charge_permit,
 )

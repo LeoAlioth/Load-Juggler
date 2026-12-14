@@ -5,7 +5,7 @@ charger that has never been commanded wait for the slot as usual."""
 
 from types import SimpleNamespace
 
-from custom_components.dynamic_ocpp_evse.control.smoothing import cut_now
+from custom_components.load_juggler.control.smoothing import cut_now
 
 DEAD_BAND = 0.3
 

@@ -22,14 +22,14 @@ that remain are the aggregates where physics demands them: a member's derived
 production, the fleet solar total, per-phase household.
 """
 
-from custom_components.dynamic_ocpp_evse.calculations.models import (
+from custom_components.load_juggler.calculations.models import (
     PhaseValues,
     SiteContext,
 )
-from custom_components.dynamic_ocpp_evse.engine.hub_result import (
+from custom_components.load_juggler.engine.hub_result import (
     _build_hub_result,
 )
-from custom_components.dynamic_ocpp_evse.engine.fleet import (
+from custom_components.load_juggler.engine.fleet import (
     FleetMember,
     member_solar,
     member_solar_production,

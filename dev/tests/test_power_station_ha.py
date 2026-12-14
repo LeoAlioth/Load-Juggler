@@ -19,7 +19,7 @@ import pytest
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.dynamic_ocpp_evse.const import (
+from custom_components.load_juggler.const import (
     DOMAIN,
     ENTRY_TYPE,
     ENTRY_TYPE_HUB,
@@ -48,7 +48,7 @@ from custom_components.dynamic_ocpp_evse.const import (
     BEHAVIOR_EXCESS,
     BEHAVIOR_FULL_POWER,
 )
-from custom_components.dynamic_ocpp_evse.entities.mixins import LoadEntityMixin
+from custom_components.load_juggler.entities.mixins import LoadEntityMixin
 
 SPEED = "number.ef_test_ac_charging_speed"
 RESERVE = "number.ef_test_backup_reserve"
@@ -145,7 +145,7 @@ def _set_states(
 
 
 def _build(hass, station_entry):
-    from custom_components.dynamic_ocpp_evse.engine.load_builders import (
+    from custom_components.load_juggler.engine.load_builders import (
         _build_power_station_load,
     )
 
@@ -376,7 +376,7 @@ def _sensor(hass, station_entry):
 
 
 async def _send(hass, hub_entry, station_entry, limit):
-    from custom_components.dynamic_ocpp_evse.control.power_station import (
+    from custom_components.load_juggler.control.power_station import (
         send_power_station_command,
     )
 
@@ -505,11 +505,11 @@ async def test_the_form_and_the_slider_offer_the_same_ceiling(hass: HomeAssistan
     Asserted against the schema and the entity rather than against 11000, so
     raising the ceiling stays a one-line change.
     """
-    from custom_components.dynamic_ocpp_evse.const import STATION_CHARGE_POWER_MAX
-    from custom_components.dynamic_ocpp_evse.config_flow.schemas import (
+    from custom_components.load_juggler.const import STATION_CHARGE_POWER_MAX
+    from custom_components.load_juggler.config_flow.schemas import (
         _power_station_schema,
     )
-    from custom_components.dynamic_ocpp_evse.number import (
+    from custom_components.load_juggler.number import (
         LoadSlider,
         async_setup_entry,
     )
@@ -558,10 +558,10 @@ async def test_every_load_picker_offers_every_phase_mask():
     Asserted against ``VALID_PHASE_MASKS`` - the set the engine will actually
     accept - so a picker can never again offer less, or more, than that.
     """
-    from custom_components.dynamic_ocpp_evse.calculations.models import (
+    from custom_components.load_juggler.calculations.models import (
         VALID_PHASE_MASKS,
     )
-    from custom_components.dynamic_ocpp_evse.config_flow.schemas import (
+    from custom_components.load_juggler.config_flow.schemas import (
         _hot_water_tank_schema,
         _plug_schema,
         _power_station_schema,
@@ -585,7 +585,7 @@ async def test_a_charger_leg_still_maps_to_a_single_phase():
     """The counterpart, and why the two lists stay separate: L1/L2/L3 each land
     on exactly ONE site phase, so a mask like "AB" is meaningless for a leg.
     Sharing the load pickers' list here would offer nonsense."""
-    from custom_components.dynamic_ocpp_evse.config_flow.schemas import (
+    from custom_components.load_juggler.config_flow.schemas import (
         _charger_current_schema,
     )
 
@@ -610,7 +610,7 @@ async def test_a_spent_grace_window_stops_the_station_and_does_not_re_arm(
     for confirmation, and the station still read as charging on that cycle, so
     the window re-armed for ever - Home's EcoFlow charged at 200 W from the
     grid from 15:00 until it was full (2026-10-13)."""
-    from custom_components.dynamic_ocpp_evse.entities.load import (
+    from custom_components.load_juggler.entities.load import (
         LoadJugglerDeviceSensor,
     )
 

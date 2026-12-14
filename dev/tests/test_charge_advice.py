@@ -1,7 +1,7 @@
 """The battery charge-rate advice (calculations/charge_advice.py): full rate
 below the destination, at or above it only the surplus the site cannot place."""
 
-from custom_components.dynamic_ocpp_evse.calculations.charge_advice import (
+from custom_components.load_juggler.calculations.charge_advice import (
     recommended_charge_limit,
     yields_to_excess,
 )

@@ -16,8 +16,8 @@ breaker leaves (6.7 A); while the grid is gone the battery carries the bus.
 
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.dynamic_ocpp_evse.calculations.full_charge import grid_present
-from custom_components.dynamic_ocpp_evse.const import (
+from custom_components.load_juggler.calculations.full_charge import grid_present
+from custom_components.load_juggler.const import (
     CONF_BATTERY_MAX_CHARGE_POWER,
     CONF_BATTERY_MAX_DISCHARGE_POWER,
     CONF_BATTERY_POWER_ENTITY_ID,

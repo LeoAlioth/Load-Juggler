@@ -31,18 +31,18 @@ Release is not this file's subject - the latch's hysteresis on the reconstructed
 margin owns it (see test_excess_stayon.py).
 """
 
-from custom_components.dynamic_ocpp_evse.calculations.models import (
+from custom_components.load_juggler.calculations.models import (
     CircuitGroup,
     LoadContext,
     PhaseConstraints,
     PhaseValues,
     SiteContext,
 )
-from custom_components.dynamic_ocpp_evse.calculations.target_calculator import (
+from custom_components.load_juggler.calculations.target_calculator import (
     calculate_all_load_targets,
     excess_margin,
 )
-from custom_components.dynamic_ocpp_evse.calculations.utils import (
+from custom_components.load_juggler.calculations.utils import (
     grid_without_managed_draws,
 )
 
@@ -664,7 +664,7 @@ def test_an_off_grid_site_still_offers_its_excess_pool():
     site.battery_soc_full = 97.0
     site.battery_max_charge_power = 3000.0
 
-    from custom_components.dynamic_ocpp_evse.calculations.target_calculator import (
+    from custom_components.load_juggler.calculations.target_calculator import (
         _calculate_excess_available,
     )
 

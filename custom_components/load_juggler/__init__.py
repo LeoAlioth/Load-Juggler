@@ -498,7 +498,7 @@ def _charger_phase_count(entry: ConfigEntry) -> int:
     return max(1, len(stored_legs(entry)))
 
 
-CARD_URL = "/dynamic_ocpp_evse/load-juggler-priorities-card.js"
+CARD_URL = "/load_juggler/load-juggler-priorities-card.js"
 
 
 async def _ensure_lovelace_resource(hass: HomeAssistant, url: str) -> None:

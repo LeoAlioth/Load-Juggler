@@ -7,11 +7,11 @@ import asyncio
 
 import pytest
 
-from custom_components.dynamic_ocpp_evse.calculations import sg_ready as sg
-from custom_components.dynamic_ocpp_evse.calculations.models import (
+from custom_components.load_juggler.calculations import sg_ready as sg
+from custom_components.load_juggler.calculations.models import (
     LoadContext, PhaseValues, SiteContext,
 )
-from custom_components.dynamic_ocpp_evse.const import (
+from custom_components.load_juggler.const import (
     CONF_CONNECTED_TO_PHASE,
     CONF_LOAD_PRIORITY,
     CONF_SG_NOMINAL_POWER,
@@ -24,9 +24,9 @@ from custom_components.dynamic_ocpp_evse.const import (
     SG_RT_STATUS,
     SG_VERIFY_S,
 )
-from custom_components.dynamic_ocpp_evse.control.sg_ready import send_sg_ready_command
-from custom_components.dynamic_ocpp_evse.engine import hub_calculation as hc
-from custom_components.dynamic_ocpp_evse.engine.load_builders import _build_sg_ready_load
+from custom_components.load_juggler.control.sg_ready import send_sg_ready_command
+from custom_components.load_juggler.engine import hub_calculation as hc
+from custom_components.load_juggler.engine.load_builders import _build_sg_ready_load
 
 R1, R2, POWER = "switch.r1", "switch.r2", "sensor.hp_power"
 MIN = 600.0

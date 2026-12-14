@@ -19,7 +19,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from .conftest import with_inverter
 
-from custom_components.dynamic_ocpp_evse.const import (
+from custom_components.load_juggler.const import (
     DOMAIN,
     ENTRY_TYPE,
     ENTRY_TYPE_HUB,
@@ -79,23 +79,23 @@ from custom_components.dynamic_ocpp_evse.const import (
     INVERTER_RT_SOC_CONTROL_ENABLED,
     INPUT_STALE_TIMEOUT,
 )
-from custom_components.dynamic_ocpp_evse.sensor import (
+from custom_components.load_juggler.sensor import (
     LoadJugglerDeviceSensor,
     LoadJugglerHubSensor,
     LoadJugglerHubDataSensor,
     HUB_SENSOR_DEFINITIONS,
 )
-from custom_components.dynamic_ocpp_evse.entities.inverter import (
+from custom_components.load_juggler.entities.inverter import (
     LoadJugglerInverterChargeControlSensor,
     LoadJugglerInverterSocControlSensor,
 )
-from custom_components.dynamic_ocpp_evse.control.inverter import (
+from custom_components.load_juggler.control.inverter import (
     CONTROL_STATE_IDLE,
     CONTROL_STATE_LIMITING,
     CONTROL_STATE_OFF,
     soc_targets,
 )
-from custom_components.dynamic_ocpp_evse.entities.mixins import SITE_CYCLE_WORKERS
+from custom_components.load_juggler.entities.mixins import SITE_CYCLE_WORKERS
 
 
 # ── Fixtures ───────────────────────────────────────────────────────────
@@ -225,7 +225,7 @@ async def _run_site_cycle(hass, hub_entry, *load_sensors):
     notifications, the hub_data republish, then each load processor in turn.
     Returns the published hub_data.
     """
-    from custom_components.dynamic_ocpp_evse.sensor import async_run_hub_cycle
+    from custom_components.load_juggler.sensor import async_run_hub_cycle
 
     processors = (
         hass.data.setdefault(DOMAIN, {})
@@ -319,7 +319,7 @@ async def test_calculate_available_current_reads_ha_entities(
     With 3-phase Standard mode, 25A breaker, grid importing ~5A/phase,
     the charger (3p, min=6A, max=16A) should get a real allocation.
     """
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -472,7 +472,7 @@ async def test_one_calculation_per_cycle_with_three_loads(
     fails on that architecture: three loads produced three engine runs per
     interval.
     """
-    from custom_components.dynamic_ocpp_evse import sensor as sensor_module
+    from custom_components.load_juggler import sensor as sensor_module
 
     _set_ha_states(hass, mock_hub_entry)
 
@@ -806,7 +806,7 @@ async def test_site_cycle_adopts_readers_registered_before_the_hub(
     anyway and the hub's next tick adopts it. The same pass re-binds readers
     left on a coordinator a hub reload replaced.
     """
-    from custom_components.dynamic_ocpp_evse.entities.mixins import (
+    from custom_components.load_juggler.entities.mixins import (
         SITE_CYCLE_LISTENERS,
         attach_site_cycle_listeners,
     )
@@ -1325,7 +1325,7 @@ async def test_hub_status_names_unavailable_sensor(
 ):
     """An unavailable configured sensor is named in the status line itself,
     not just buried in the warnings attribute."""
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -1366,11 +1366,11 @@ async def test_the_override_sensor_applies_whatever_the_slider_checkbox_says(
     Pinned on all three paths that read the pair: the engine's limit, the hub
     status report of the sensor's dropouts, and (by absence) the slider.
     """
-    from custom_components.dynamic_ocpp_evse.const import (
+    from custom_components.load_juggler.const import (
         CONF_ENABLE_MAX_IMPORT_POWER,
         CONF_MAX_IMPORT_POWER_ENTITY_ID,
     )
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -1450,7 +1450,7 @@ async def test_cold_start_grid_assumption_is_not_published_as_a_measurement(
     The allocation still runs on the assumption; the published grid
     MEASUREMENTS report nothing at all.
     """
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -1496,7 +1496,7 @@ async def test_cold_start_hands_out_no_grid_sourced_permit(
     can be read. Nulling the published measurements must not loosen the
     allocation by a single amp.
     """
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -1538,7 +1538,7 @@ async def test_a_held_grid_reading_still_publishes_after_a_dropout(
     what the phase was doing moments ago and holding it is honest. Blanking the
     grid sensors through every brief CT dropout would be its own bug.
     """
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -1644,7 +1644,7 @@ async def test_a_dead_solar_sensor_publishes_no_production(hass):
     identically (the internal figure really is the same 0 W), and differ only
     in what they publish.
     """
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -1682,7 +1682,7 @@ async def test_a_dead_solar_sensor_publishes_no_production(hass):
 
 async def test_a_solar_reading_resumes_publication_on_the_first_cycle(hass):
     """The silence lasts exactly as long as the sensor is unreadable."""
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -1708,7 +1708,7 @@ async def test_a_held_solar_reading_still_publishes_after_a_dropout(hass):
     know what it was reading, so holding it is honest. Blanking Current Solar
     Power through every brief dropout would be its own bug.
     """
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -1736,7 +1736,7 @@ async def test_a_site_with_no_solar_sensor_is_unaffected(hass, mock_hub_entry, m
     to grid export plus the fleet's charging draw. Nothing there is invented,
     so the figure publishes exactly as it always did.
     """
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -1774,7 +1774,7 @@ async def test_one_dead_inverter_keeps_its_sibling_publishing(hass):
     directions (idle array or full output), which argues for silence rather
     than against it.
     """
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -1835,10 +1835,10 @@ async def test_current_solar_power_clears_when_the_sensor_dies_mid_run(hass):
     suppression exists to prevent. It clears to unknown instead, and stays
     available: the producer ran and reported honestly that it has nothing.
     """
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
-    from custom_components.dynamic_ocpp_evse.entities.hub import publish_hub_data
+    from custom_components.load_juggler.entities.hub import publish_hub_data
 
     hub = _solar_hub(hass, "midrun", "sensor.sl_midrun_pv")
     hass.data[DOMAIN] = {
@@ -1867,7 +1867,7 @@ async def test_current_solar_power_clears_when_the_sensor_dies_mid_run(hass):
 
     # Past INPUT_STALE_TIMEOUT the guard gives up on the held value, and the
     # published figure goes with it.
-    from custom_components.dynamic_ocpp_evse.registry import get_inverters_for_hub
+    from custom_components.load_juggler.registry import get_inverters_for_hub
 
     (inverter,) = get_inverters_for_hub(hass, hub.entry_id)
     hub_runtime = hass.data[DOMAIN]["hubs"][hub.entry_id]
@@ -1920,7 +1920,7 @@ async def test_a_charging_car_with_a_dead_monitor_publishes_no_managed_power(
     than it can see - so it stays. What must not happen is publishing it: a car
     pulling 7 kW reported as 0 W, in the sensor and in long-term statistics.
     """
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -1970,7 +1970,7 @@ async def test_an_idle_charger_with_a_dead_monitor_still_publishes_zero(
     The engine books nothing for it and it reports itself inactive; both are
     things we know without a meter.
     """
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -1993,7 +1993,7 @@ async def test_a_healthy_monitor_resumes_managed_power_publication(
     setup_domain_data,
 ):
     """The silence lasts exactly as long as the monitor is unreadable."""
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -2021,7 +2021,7 @@ async def test_one_dead_phase_sensor_fabricates_the_whole_draw(
     whatever that phase is really pulling. There is no per-phase managed-power
     figure published to partial it out into, so the total goes.
     """
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -2096,8 +2096,8 @@ async def test_current_managed_power_sensor_reads_unknown_mid_charge(
     value would keep graphing 2.3 kW of managed power against a car whose draw
     is unknown, so the hub data sensors clear instead (entities/hub.py).
     """
-    from custom_components.dynamic_ocpp_evse.entities.hub import publish_hub_data
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.entities.hub import publish_hub_data
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -2141,10 +2141,10 @@ async def test_result_dict_all_keys_populated(
     HA entities are fully configured.
 
     This test acts as a safety net: if a new hub sensor key is added to
-    sensor.py but not to the result dict in dynamic_ocpp_evse.py, this
+    sensor.py but not to the result dict in load_juggler.py, this
     test will catch the mismatch.
     """
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -2200,7 +2200,7 @@ async def test_result_dict_values_are_reasonable(
     Test scenario: 3-phase, 25A breaker, importing ~5A/phase, battery at 80%
     SOC discharging 500W, charger drawing 10A on L1.
     """
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -2264,7 +2264,7 @@ async def test_allow_grid_charging_off_reduces_available(
 ):
     """When allow_grid_charging switch is OFF, the grid contribution is removed
     so the charger target should be lower than when ON (inverter-only power)."""
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -2298,7 +2298,7 @@ async def test_power_buffer_reduces_grid_available(
     grid_power_limit = 6000W → available for EVs = (6000-3060)/230 ≈ 12.8A total → 4.3A/phase.
     With 2000W buffer → effective = 4000W → (4000-3060)/230 ≈ 4.1A total → below min_current → 0A.
     """
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -2358,7 +2358,7 @@ async def test_rate_limit_ramp_capped(
     unabsorbed on average (rig, 2026-09-08). What is under test is unchanged -
     the pipeline still caps the change far below what the engine asked for.
     """
-    from custom_components.dynamic_ocpp_evse.const import (
+    from custom_components.load_juggler.const import (
         DEFAULT_SITE_UPDATE_FREQUENCY,
         RAMP_TAU_S,
         ema_alpha_for,
@@ -2491,7 +2491,7 @@ async def test_auto_reset_triggers_after_threshold(
     four prior checks would have left, but it is the timestamp that lets the
     next check fire. Same back-dating as the SuspendedEV and stale-input tests.
     """
-    from custom_components.dynamic_ocpp_evse.const import AUTO_RESET_MISMATCH_SECONDS
+    from custom_components.load_juggler.const import AUTO_RESET_MISMATCH_SECONDS
 
     # A disagreement that started AUTO_RESET_MISMATCH_SECONDS ago.
     charger_sensor._mismatch_count = 4
@@ -2524,7 +2524,7 @@ async def test_auto_reset_cooldown_prevents_retrigger(
     mock_call,
 ):
     """Test that cooldown prevents immediate re-triggering after reset."""
-    from custom_components.dynamic_ocpp_evse.const import AUTO_RESET_MISMATCH_SECONDS
+    from custom_components.load_juggler.const import AUTO_RESET_MISMATCH_SECONDS
 
     # Simulate: just reset recently
     charger_sensor._last_auto_reset_at = datetime.now()
@@ -2567,7 +2567,7 @@ async def test_feedback_loop_subtracts_charger_draw_from_consumption(
     This means the engine sees more available headroom on phase A than the
     raw sensor reading would suggest.
     """
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -2610,7 +2610,7 @@ async def test_feedback_loop_with_constrained_breaker(
     the engine sees 5A consumption; with fix it sees max(0, 5-4)=1A, giving
     more headroom: 25-1=24A on phase A vs 25-5=20A without fix.
     """
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -2717,7 +2717,7 @@ async def test_a_reset_or_a_charger_back_from_faulted_ends_the_charge_pause(
     had it paused, came back on its own default, and the pause's 0 A was sent
     again and stopped it 20 s later (2026-11-05). The shortage still decides
     afresh: here it is on this cycle only, so nothing re-arms."""
-    from custom_components.dynamic_ocpp_evse.const import EVSE_RT_CLEAR_PAUSE
+    from custom_components.load_juggler.const import EVSE_RT_CLEAR_PAUSE
 
     load_rt = hass.data[DOMAIN]["loads"][mock_charger_entry.entry_id]
     load_rt["operating_mode"] = "Solar Only"
@@ -2812,7 +2812,7 @@ async def test_eco_mode_night_with_feedback_loop(
     With the fix, solar_production_total is recalculated after the feedback loop
     adjustment, so the surplus is correctly near zero at night.
     """
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -2970,7 +2970,7 @@ async def test_compliance_watts_decode(
     the old encoding) is a third of it and must read as a mismatch - the
     positive control that the W decode path runs at all.
     """
-    from custom_components.dynamic_ocpp_evse.control.compliance import (
+    from custom_components.load_juggler.control.compliance import (
         check_profile_compliance,
     )
 
@@ -3114,7 +3114,7 @@ async def test_forecast_charge_limit_steers_to_a_setpoint_a_margin_under_the_lim
     meter pinned at the 5 kW limit and the pack taking 500 W: the advice must
     differ by EXACTLY the margin.
     """
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -3141,7 +3141,7 @@ async def test_the_export_setpoint_never_goes_below_zero(hass):
     The setpoint is ``max(export limit - margin, 0)`` - watts at the meter - so
     a tiny export limit cannot push it negative and inflate the advice.
     """
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -3163,7 +3163,7 @@ async def test_forecast_charge_limit_latch_round_trips_through_hub_runtime(hass)
     """The destination crossing is latched in hub_runtime, so an integer SOC
     tick at the destination cannot flap the published limit: engage at the
     destination, release only below it by FORECAST_SOC_HYSTERESIS (2)."""
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -3201,7 +3201,7 @@ async def test_forecast_charge_limit_latch_round_trips_through_hub_runtime(hass)
 async def test_the_destination_is_the_ceiling_source_not_a_flat_100(hass):
     """Same SOC, same plant: a hub whose ceiling source reads 90 holds the pack
     at 93, a hub with no ceiling source heads for 100 and charges at full rate."""
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -3226,7 +3226,7 @@ async def test_the_destination_is_the_ceiling_source_not_a_flat_100(hass):
 async def test_a_mid_day_destination_change_moves_the_advice_with_it(hass):
     """The user (or Load Insights) moves the ceiling at noon; the advice follows
     on the next cycle, in both directions."""
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -3252,7 +3252,7 @@ async def test_an_unreadable_destination_holds_its_last_known_value(hass):
     "The user asked for 90 %" stays true through a dropout; snapping back to
     the 100 % anchor would hand the pack full rate for as long as it lasts.
     """
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -3346,7 +3346,7 @@ async def test_the_advice_puts_the_site_on_the_excess_trigger_at_once(hass):
     200 W back and export lands on (limit - margin).
     """
     from freezegun import freeze_time
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -3383,7 +3383,7 @@ async def test_the_advice_carries_nothing_out_of_a_cloud(hass):
     collapse is what the meter says now, the recovery is what it says next -
     with no earned value to hold, freeze, or re-converge."""
     from freezegun import freeze_time
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -3448,7 +3448,7 @@ async def test_a_selling_pack_needs_no_freeze_rule(hass):
     longer.
     """
     from freezegun import freeze_time
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -3508,7 +3508,7 @@ async def test_the_battery_yields_to_an_engaged_excess_load_above_its_destinatio
     either.
     """
     from freezegun import freeze_time
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -3622,7 +3622,7 @@ async def test_the_verdict_does_not_flap_while_the_battery_yields_above_target(h
     grows as the battery yields.
     """
     from freezegun import freeze_time
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -3762,7 +3762,7 @@ async def test_the_destination_stops_the_charge_with_nothing_forecast_to_clip(ha
     engaged.
     """
     from freezegun import freeze_time
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -3810,7 +3810,7 @@ async def test_a_parked_pack_accumulates_nothing_at_all(hass):
     advice carries in the hub runtime is the destination latch.
     """
     from freezegun import freeze_time
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -3833,7 +3833,7 @@ async def test_a_site_with_no_ceiling_source_is_untouched_by_the_hold(hass):
     """No ceiling source anywhere: the destination is 100 %, so the gate cannot
     engage below it and such a site charges at full rate all the way up."""
     from freezegun import freeze_time
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -3875,7 +3875,7 @@ async def test_the_parked_battery_hands_the_surplus_to_the_excess_verdict(hass):
     nothing, and 4500 W leaving - the export limit less the trigger margin.
     """
     from freezegun import freeze_time
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -3935,7 +3935,7 @@ async def test_grid_phases_in_watts_are_converted_to_amps(
     amps and then multiplied by voltage again: 1.3 kW of import surfaced as
     ~300 kW of grid power.
     """
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -3965,7 +3965,7 @@ async def test_grid_phase_export_keeps_its_sign(
 ):
     """A negative (exporting) power reading must stay negative through the
     conversion - the sign is the only thing that distinguishes export."""
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -4109,7 +4109,7 @@ def _advice_cycle(inverter_entry, advice_w):
     without one.
     """
     return patch(
-        "custom_components.dynamic_ocpp_evse.sensor.run_hub_calculation",
+        "custom_components.load_juggler.sensor.run_hub_calculation",
         return_value={
             "inverters": {
                 inverter_entry.entry_id: {
@@ -4609,7 +4609,7 @@ def _soc_cycle(inverter_entry):
     writes the slots and when - they follow the normal SOC source - not about
     the engine's result."""
     return patch(
-        "custom_components.dynamic_ocpp_evse.sensor.run_hub_calculation",
+        "custom_components.load_juggler.sensor.run_hub_calculation",
         return_value={"inverters": {inverter_entry.entry_id: {}}},
     )
 
@@ -4839,7 +4839,7 @@ async def test_a_missing_normal_source_raises_a_repair_after_ten_minutes(
     merely unavailable) raises ``soc_source_missing_<entry>`` once it has been
     absent for SOC_SOURCE_MISSING_S, and the issue goes when the entity exists."""
     from homeassistant.helpers import issue_registry as ir
-    from custom_components.dynamic_ocpp_evse.control.inverter import (
+    from custom_components.load_juggler.control.inverter import (
         SOC_SOURCE_MISSING_S,
         send_inverter_soc_limit,
     )
@@ -4872,7 +4872,7 @@ async def test_the_soc_entities_exist_only_when_slots_are_configured(
     """The two write-controls gate independently. The charge-rate entry gets a
     Charge Control sensor and no SOC one; the TOU entry the reverse; an inverter
     running both gets both, each driving its own control."""
-    from custom_components.dynamic_ocpp_evse.sensor import (
+    from custom_components.load_juggler.sensor import (
         async_setup_entry as sensor_setup,
     )
 
@@ -4901,7 +4901,7 @@ async def test_the_soc_switch_appears_only_when_slots_are_configured(
 ):
     """Same gate on the switch platform - an opt-in with nothing to write to
     would be a lie, and the two switches are independent."""
-    from custom_components.dynamic_ocpp_evse.switch import (
+    from custom_components.load_juggler.switch import (
         async_setup_entry as switch_setup,
     )
 
@@ -4955,7 +4955,7 @@ async def test_engine_reads_the_resolved_connector_status_entity(
     "Available"; the charger's REAL status sensor was renamed and says
     "Charging". Reading the wrong one strands a charging car at 0 A.
     """
-    from custom_components.dynamic_ocpp_evse.engine.load_builders import (
+    from custom_components.load_juggler.engine.load_builders import (
         _build_evse_load,
     )
 
@@ -4988,7 +4988,7 @@ async def test_an_empty_connector_reports_no_draw_however_stale_its_meter(
     back - grid headroom read the whole breaker, a solar pool appeared on a
     phase that had none, and household clamped at 0.
     """
-    from custom_components.dynamic_ocpp_evse.engine.load_builders import (
+    from custom_components.load_juggler.engine.load_builders import (
         _build_evse_load,
     )
 
@@ -5017,7 +5017,7 @@ async def test_a_plugged_in_charger_keeps_its_measured_draw(
     An unreadable status is NOT evidence of no car; inventing a zero there
     would repeat the grid-CT mistake in the other direction.
     """
-    from custom_components.dynamic_ocpp_evse.engine.load_builders import (
+    from custom_components.load_juggler.engine.load_builders import (
         _build_evse_load,
     )
 
@@ -5038,7 +5038,7 @@ async def test_composed_status_name_still_used_without_a_registry_entry(
     hass, mock_hub_entry, mock_charger_entry, setup_domain_data
 ):
     """Template-sensor sites keep working - nothing to classify, so guess."""
-    from custom_components.dynamic_ocpp_evse.engine.load_builders import (
+    from custom_components.load_juggler.engine.load_builders import (
         _build_evse_load,
     )
 
@@ -5119,7 +5119,7 @@ async def test_a_finished_car_stops_getting_profiles_even_though_the_entity_says
     # And the engine half, asserted directly rather than through the published
     # hub_data - `_run_site_cycle` returns the TRIMMED result and per-load
     # dicts are not republished (the load processors receive the raw one).
-    from custom_components.dynamic_ocpp_evse.engine.load_builders import (
+    from custom_components.load_juggler.engine.load_builders import (
         _build_evse_load,
     )
 
@@ -5143,7 +5143,7 @@ async def test_our_own_hold_keeps_a_finished_car_out_of_the_share(
     that starts with no marker (the car was charging) keeps the charger active."""
     import time
 
-    from custom_components.dynamic_ocpp_evse.engine.load_builders import (
+    from custom_components.load_juggler.engine.load_builders import (
         _build_evse_load,
     )
 
@@ -5186,9 +5186,9 @@ async def test_a_charger_gone_offline_mid_charge_is_booked_at_its_maximum_for_a_
     later, or with no charge before, unavailable stays inactive."""
     import time
 
-    from custom_components.dynamic_ocpp_evse.calculations.models import is_inactive_status
-    from custom_components.dynamic_ocpp_evse.const import EVSE_OFFLINE_HOLD_S
-    from custom_components.dynamic_ocpp_evse.engine.load_builders import (
+    from custom_components.load_juggler.calculations.models import is_inactive_status
+    from custom_components.load_juggler.const import EVSE_OFFLINE_HOLD_S
+    from custom_components.load_juggler.engine.load_builders import (
         _build_evse_load,
     )
 
@@ -5357,7 +5357,7 @@ async def test_the_enforced_rate_round_trips_from_the_runtime_into_the_verdict(
     two batteries may actually take, and the same readings read +500 W - the
     watts the site is genuinely placing beyond the Excess threshold.
     """
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -5396,7 +5396,7 @@ async def test_an_advice_only_fleet_keeps_its_nameplate_allowance(
     batteries really do still charge at their plate rate. Narrowing on the mere
     existence of a forecast advice would report an allowance the site does not
     have and engage Excess against a battery still free to absorb."""
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -5420,7 +5420,7 @@ async def test_a_released_limit_hands_the_nameplate_allowance_back(
     what it was enforcing. The allowance must widen again in the same cycle the
     battery is free - a narrowing that outlived the limit would hold Excess on
     against a battery with real headroom."""
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -5441,7 +5441,7 @@ async def test_a_released_limit_hands_the_nameplate_allowance_back(
 
 
 def _inverter_defn_sensors(hass, inverter_entry):
-    from custom_components.dynamic_ocpp_evse.entities.inverter import (
+    from custom_components.load_juggler.entities.inverter import (
         INVERTER_SENSOR_DEFINITIONS,
         LoadJugglerInverterDataSensor,
     )
@@ -5480,7 +5480,7 @@ async def test_every_inverter_sensor_has_a_name_translation(hass: HomeAssistant)
     import json
     from pathlib import Path
 
-    root = Path("custom_components/dynamic_ocpp_evse")
+    root = Path("custom_components/load_juggler")
     hub, inverter, _rt = _no_clip_rig(hass, "invtrans", soc=90)
     defns, _sensors = _inverter_defn_sensors(hass, inverter)
 
@@ -5502,7 +5502,7 @@ async def test_every_inverter_sensor_key_is_published_by_the_engine(
     advice is genuinely produced rather than skipped.
     """
     from freezegun import freeze_time
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -5522,7 +5522,7 @@ async def test_every_hub_sensor_key_is_published_by_the_engine(hass: HomeAssista
     """The same contract for the hub table. It had a properties round-trip but
     nothing tying a definition to a key the producer actually emits."""
     from freezegun import freeze_time
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -5559,11 +5559,11 @@ async def test_floor_semantics_does_not_disturb_the_destination_read(
     configured source is still the destination and a pack above it yields -
     identical to ceiling semantics."""
     from freezegun import freeze_time
-    from custom_components.dynamic_ocpp_evse.const import (
+    from custom_components.load_juggler.const import (
         CONF_SOC_LIMIT_SEMANTICS,
         SOC_LIMIT_SEMANTICS_FLOOR,
     )
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -5590,7 +5590,7 @@ async def test_ceiling_semantics_still_reads_the_destination(hass: HomeAssistant
     """The default is unchanged: an inverter that really does stop charging at
     the configured number keeps its destination, and a pack above it yields."""
     from freezegun import freeze_time
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -5650,7 +5650,7 @@ async def test_a_pv_only_inverter_takes_no_share_of_the_battery_advice(hass):
     −4000 W of margin, not the −9000 W a phantom second battery reads.
     """
     from freezegun import freeze_time
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -5691,7 +5691,7 @@ async def test_an_off_grid_site_publishes_no_reconstructed_export(hass: HomeAssi
     """Off-grid the phase readings are synthetic zeros, so adding the managed
     draws back would report our own loads' consumption as export (a live
     off-grid site read 3141 W of it, 2026-09-07)."""
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -5769,12 +5769,12 @@ async def test_the_reading_filter_dials_reach_the_readers_through_the_hub_entry(
     """The site cycle hands the two reader time constants from the hub entry
     to set_ema_interval, so the weight in the shared EMA dict is the dial's,
     not the constant's."""
-    from custom_components.dynamic_ocpp_evse.const import (
+    from custom_components.load_juggler.const import (
         CONF_FILTER_CTRL_FAST_TAU_S, CONF_FILTER_INPUT_TAU_S,
         CONF_SITE_UPDATE_FREQUENCY, DEFAULT_SITE_UPDATE_FREQUENCY, ema_alpha_for,
     )
-    from custom_components.dynamic_ocpp_evse.engine.readers import _ALPHA_KEY, _FAST_TAU_KEY
-    from custom_components.dynamic_ocpp_evse.helpers import get_entry_value
+    from custom_components.load_juggler.engine.readers import _ALPHA_KEY, _FAST_TAU_KEY
+    from custom_components.load_juggler.helpers import get_entry_value
 
     _set_ha_states(hass, mock_hub_entry)
     await _hub_with_options(
@@ -5794,7 +5794,7 @@ async def test_the_settle_dial_reaches_the_evse_builder(
     """A draw steady for 10 s is settled against a 5 s dial and not against a
     60 s one. The builder takes the dial as an argument; the site cycle reads
     it off the hub entry (CONF_FILTER_SETTLE_SECONDS) and passes it down."""
-    from custom_components.dynamic_ocpp_evse.engine.load_builders import _build_evse_load
+    from custom_components.load_juggler.engine.load_builders import _build_evse_load
 
     mock_charger_entry.add_to_hass(hass)
     hass.states.async_set("sensor.wallbox_1_status_connector", "Charging")

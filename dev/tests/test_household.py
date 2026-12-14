@@ -11,11 +11,11 @@ physical household per phase from the same expression.
 
 import pytest
 
-from custom_components.dynamic_ocpp_evse.calculations import PhaseValues
-from custom_components.dynamic_ocpp_evse.calculations.models import SiteContext
-from custom_components.dynamic_ocpp_evse.calculations.utils import household_per_phase
-from custom_components.dynamic_ocpp_evse.engine import fleet
-from custom_components.dynamic_ocpp_evse.engine.fleet import FleetMember
+from custom_components.load_juggler.calculations import PhaseValues
+from custom_components.load_juggler.calculations.models import SiteContext
+from custom_components.load_juggler.calculations.utils import household_per_phase
+from custom_components.load_juggler.engine import fleet
+from custom_components.load_juggler.engine.fleet import FleetMember
 
 from .run_tests import simulate_fleet
 

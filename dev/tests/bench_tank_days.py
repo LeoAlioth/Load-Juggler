@@ -182,8 +182,8 @@ async def test_replay_day(hass, day):
     from homeassistant.util import dt as dt_util
     from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-    from custom_components.dynamic_ocpp_evse import sensor as sensor_platform
-    from custom_components.dynamic_ocpp_evse.const import (
+    from custom_components.load_juggler import sensor as sensor_platform
+    from custom_components.load_juggler.const import (
         DOMAIN, ENTRY_TYPE, ENTRY_TYPE_HUB, ENTRY_TYPE_LOAD, TANK_MODE_NORMAL,
     )
 

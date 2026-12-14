@@ -4,8 +4,8 @@ name: Release
 # block. The rest of the file is the same in both repositories - a diff of the
 # two must show these lines and nothing else.
 env:
-  COMPONENT: dynamic_ocpp_evse        # custom_components/<this>, whose manifest.json has the version
-  ZIP: dynamic-ocpp-evse.zip          # the release asset - hacs.json's filename
+  COMPONENT: load_juggler        # custom_components/<this>, whose manifest.json has the version
+  ZIP: load-juggler.zip          # the release asset - hacs.json's filename
   GH_REPO: LeoAlioth/Load-Juggler     # the GitHub repository HACS reads
   RELEASE_NAME: Load Juggler          # releases are titled "<this> <tag>"
   PYTHON_VERSION: "3.14"

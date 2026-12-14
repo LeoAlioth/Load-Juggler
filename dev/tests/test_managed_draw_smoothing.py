@@ -24,7 +24,7 @@ household low while the charger ramps.
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.dynamic_ocpp_evse.const import (
+from custom_components.load_juggler.const import (
     CONF_ENTITY_ID,
     CONF_MAIN_BREAKER_RATING,
     CONF_NAME,
@@ -128,7 +128,7 @@ async def test_both_views_subtract_one_smoothed_draw_per_cycle(hass, monkeypatch
     was advanced once per subtraction: the second view read a filter one
     extra step ahead, and the next cycle's first view inherited it.
     """
-    from custom_components.dynamic_ocpp_evse.engine import hub_calculation
+    from custom_components.load_juggler.engine import hub_calculation
 
     real = hub_calculation.grid_without_managed_draws
     now = {}

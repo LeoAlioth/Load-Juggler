@@ -13,12 +13,12 @@ import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
-from custom_components.dynamic_ocpp_evse.const import (
+from custom_components.load_juggler.const import (
     CONF_CLIMATE_ENTITY_ID,
     DEFAULT_TANK_AWAY_TEMPERATURE,
     DEFAULT_TANK_BOOST_TEMPERATURE,
 )
-from custom_components.dynamic_ocpp_evse.number import TankTemperatureSlider
+from custom_components.load_juggler.number import TankTemperatureSlider
 
 WH = "water_heater.tc"
 

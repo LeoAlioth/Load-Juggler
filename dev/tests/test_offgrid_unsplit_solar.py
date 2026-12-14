@@ -30,7 +30,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from .conftest import INPUT_GRID, INPUT_NONE, input_options
 
-from custom_components.dynamic_ocpp_evse.const import (
+from custom_components.load_juggler.const import (
     CONF_BATTERY_CAPACITY_KWH,
     CONF_BATTERY_MAX_CHARGE_POWER,
     CONF_BATTERY_SOC_ENTITY_ID,
@@ -95,11 +95,11 @@ def _rig(hass, slug, topology, soc, *, battery=True):
 def _sensors(hass, hub, inverter):
     """Current Solar Power and the inverter's Solar Production - the real
     sensors the platform builds."""
-    from custom_components.dynamic_ocpp_evse.entities.inverter import (
+    from custom_components.load_juggler.entities.inverter import (
         INVERTER_SENSOR_DEFINITIONS,
         LoadJugglerInverterDataSensor,
     )
-    from custom_components.dynamic_ocpp_evse.sensor import (
+    from custom_components.load_juggler.sensor import (
         LoadJugglerHubDataSensor,
         HUB_SENSOR_DEFINITIONS,
     )
@@ -121,8 +121,8 @@ async def _cycle(hass, hub, inverter):
     same clock. Returns the solar figure the ENGINE computed with on the last
     cycle, and each sensor's ``(value, available)``."""
     from freezegun import freeze_time
-    from custom_components.dynamic_ocpp_evse.engine import hub_calculation
-    from custom_components.dynamic_ocpp_evse.entities.hub import publish_hub_data
+    from custom_components.load_juggler.engine import hub_calculation
+    from custom_components.load_juggler.entities.hub import publish_hub_data
 
     engine_solar = []
     real = hub_calculation.calculate_all_load_targets
@@ -210,11 +210,11 @@ async def test_an_output_nothing_splits_leaves_no_solar_remaining(hass, topology
     ==========================  ==========  ==================
     """
     from freezegun import freeze_time
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
-    from custom_components.dynamic_ocpp_evse.entities.hub import publish_hub_data
-    from custom_components.dynamic_ocpp_evse.sensor import (
+    from custom_components.load_juggler.entities.hub import publish_hub_data
+    from custom_components.load_juggler.sensor import (
         LoadJugglerHubDataSensor,
         HUB_SENSOR_DEFINITIONS,
     )

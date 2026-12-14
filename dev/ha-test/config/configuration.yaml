@@ -41,7 +41,7 @@ logger:
     # measured draw, and the distribution's reasoning, once per site cycle.
     # This is the fastest read on what the engine is thinking - faster than
     # the Overview page, which only re-renders when you reopen it.
-    custom_components.dynamic_ocpp_evse: debug
+    custom_components.load_juggler: debug
 
 lovelace:
   # The default dashboard stays UI-editable; the simulator gets its own YAML

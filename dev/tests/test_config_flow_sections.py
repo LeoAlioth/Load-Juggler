@@ -14,14 +14,14 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType, section
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.dynamic_ocpp_evse.config_flow.groups import CONFIG, OPTIONS
-from custom_components.dynamic_ocpp_evse.config_flow.sections import (
+from custom_components.load_juggler.config_flow.groups import CONFIG, OPTIONS
+from custom_components.load_juggler.config_flow.sections import (
     SectionedSchema,
     flat_fields,
     flatten,
     sectioned,
 )
-from custom_components.dynamic_ocpp_evse.const import (
+from custom_components.load_juggler.const import (
     CONF_FILTER_CTRL_FAST_TAU_S,
     CONF_FILTER_INPUT_TAU_S,
     CONF_FILTER_PERMIT_TAU_S,
@@ -29,7 +29,7 @@ from custom_components.dynamic_ocpp_evse.const import (
 
 from .test_config_flow_e2e import _open_options
 
-BASE = Path("custom_components/dynamic_ocpp_evse/translations")
+BASE = Path("custom_components/load_juggler/translations")
 GROUPS = [("a", ("x", "y"), False), ("b", ("z",), True)]
 
 

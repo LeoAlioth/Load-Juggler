@@ -21,7 +21,7 @@ from unittest.mock import AsyncMock, patch
 from freezegun import freeze_time
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.dynamic_ocpp_evse.const import (
+from custom_components.load_juggler.const import (
     CONF_CHARGER_ID,
     CONF_ENTITY_ID,
     CONF_EVSE_CURRENT_IMPORT_ENTITY_ID,
@@ -35,18 +35,18 @@ from custom_components.dynamic_ocpp_evse.const import (
     ENTRY_TYPE,
     ENTRY_TYPE_LOAD,
 )
-from custom_components.dynamic_ocpp_evse.control import compliance, status
-from custom_components.dynamic_ocpp_evse.control.smoothing import apply_smoothing
-from custom_components.dynamic_ocpp_evse.engine import (
+from custom_components.load_juggler.control import compliance, status
+from custom_components.load_juggler.control.smoothing import apply_smoothing
+from custom_components.load_juggler.engine import (
     auto_detect,
     hub_calculation,
     load_builders,
     readers,
 )
-from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+from custom_components.load_juggler.engine.hub_calculation import (
     run_hub_calculation,
 )
-from custom_components.dynamic_ocpp_evse.entities import load as load_entity
+from custom_components.load_juggler.entities import load as load_entity
 
 V = 230.0
 DT = 2                                # the default site cycle, seconds

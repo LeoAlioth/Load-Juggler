@@ -1,10 +1,10 @@
 {
     "name": "Load Juggler",
     "content_in_root": false,
-    "domains": ["dynamic_ocpp_evse"],
+    "domains": ["load_juggler"],
     "homeassistant": "2026.8.0",
     "render_readme": true,
     "icon": "mdi:lightning-bolt",
     "zip_release": true,
-    "filename": "dynamic-ocpp-evse.zip"
+    "filename": "load-juggler.zip"
 }

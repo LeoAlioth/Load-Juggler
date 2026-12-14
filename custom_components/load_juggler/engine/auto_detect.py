@@ -127,7 +127,7 @@ def check_inversion(state: dict, smoothed_phases: list, site,
             "If only some phases are, the CT clamp on those phases is "
             "installed backwards - its arrow should point toward the grid."
         ),
-        "notification_id": f"dynamic_ocpp_evse_grid_inversion_{hub_entry_id}",
+        "notification_id": f"load_juggler_grid_inversion_{hub_entry_id}",
     }
 
 
@@ -298,7 +298,7 @@ def _handle_mismatch(cs: dict, load, hub_entry_id: str, line: str,
                 "once sufficient confidence is reached."
             ),
             "notification_id": (
-                f"dynamic_ocpp_evse_phase_map_{hub_entry_id}_{cid}"
+                f"load_juggler_phase_map_{hub_entry_id}_{cid}"
             ),
         }
 
@@ -343,7 +343,7 @@ def _handle_mismatch(cs: dict, load, hub_entry_id: str, line: str,
                "This auto-correction resets on restart.")
         ),
         "notification_id": (
-            f"dynamic_ocpp_evse_phase_map_{hub_entry_id}_{cid}"
+            f"load_juggler_phase_map_{hub_entry_id}_{cid}"
         ),
         "auto_remap": {
             "load_id": cid,

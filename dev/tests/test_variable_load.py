@@ -4,7 +4,7 @@ Machine-authored tests - not yet human-reviewed.
 """
 import pytest
 
-from custom_components.dynamic_ocpp_evse.calculations import variable_load as vl
+from custom_components.load_juggler.calculations import variable_load as vl
 
 V = 230.0
 MIN10 = 600.0

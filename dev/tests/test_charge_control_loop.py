@@ -33,8 +33,8 @@ import math
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 
-from custom_components.dynamic_ocpp_evse.control import inverter as control
-from custom_components.dynamic_ocpp_evse.const import (
+from custom_components.load_juggler.control import inverter as control
+from custom_components.load_juggler.const import (
     CONF_BATTERY_CAPACITY_KWH,
     CONF_BATTERY_MAX_CHARGE_POWER,
     CONF_BATTERY_MAX_DISCHARGE_POWER,
@@ -172,7 +172,7 @@ async def _loop(hass, slug, potential, house, soc0, cycles,
     be run without the SOC walking out of the gate's band.
     """
     from freezegun import freeze_time
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 

@@ -30,7 +30,7 @@ figures are in each test's docstring.
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.dynamic_ocpp_evse.const import (
+from custom_components.load_juggler.const import (
     CONF_ENTITY_ID,
     CONF_MAIN_BREAKER_RATING,
     CONF_NAME,

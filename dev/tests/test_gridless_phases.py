@@ -5,12 +5,12 @@ Machine-authored tests - not yet human-reviewed.
 
 from types import SimpleNamespace
 
-from custom_components.dynamic_ocpp_evse.calculations import PhaseValues
-from custom_components.dynamic_ocpp_evse.calculations.models import SiteContext
-from custom_components.dynamic_ocpp_evse.calculations.target_calculator import _calculate_grid_limit
-from custom_components.dynamic_ocpp_evse.calculations.utils import grid_without_managed_draws
-from custom_components.dynamic_ocpp_evse.engine import hub_calculation
-from custom_components.dynamic_ocpp_evse.const import (
+from custom_components.load_juggler.calculations import PhaseValues
+from custom_components.load_juggler.calculations.models import SiteContext
+from custom_components.load_juggler.calculations.target_calculator import _calculate_grid_limit
+from custom_components.load_juggler.calculations.utils import grid_without_managed_draws
+from custom_components.load_juggler.engine import hub_calculation
+from custom_components.load_juggler.const import (
     CONF_INVERTER_OUTPUT_PHASE_A_ENTITY_ID,
     CONF_INVERTER_OUTPUT_PHASE_B_ENTITY_ID,
     CONF_INVERTER_OUTPUT_PHASE_C_ENTITY_ID,

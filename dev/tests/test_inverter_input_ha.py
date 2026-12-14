@@ -24,7 +24,7 @@ not the solar identity, so it must land on the physical house.
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.dynamic_ocpp_evse.const import (
+from custom_components.load_juggler.const import (
     CONF_ENTITY_ID,
     CONF_HUB_ENTRY_ID,
     CONF_INVERTER_INPUT_PHASE_A_ENTITY_ID,
@@ -38,7 +38,7 @@ from custom_components.dynamic_ocpp_evse.const import (
     ENTRY_TYPE_HUB,
     ENTRY_TYPE_INVERTER,
 )
-from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+from custom_components.load_juggler.engine.hub_calculation import (
     run_hub_calculation,
 )
 

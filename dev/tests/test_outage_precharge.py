@@ -9,7 +9,7 @@ the slots to full and restores them. The scenarios beside these
 
 from datetime import datetime, timedelta, timezone
 
-from custom_components.dynamic_ocpp_evse.calculations.outage_window import (
+from custom_components.load_juggler.calculations.outage_window import (
     precharge_note,
     precharge_target,
     precharge_window,
@@ -170,8 +170,8 @@ def _rig(hass, **extra):
     an export limit), plus the planned-outage options."""
     from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-    from custom_components.dynamic_ocpp_evse.const import DOMAIN
-    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+    from custom_components.load_juggler.const import DOMAIN
+    from custom_components.load_juggler.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -295,7 +295,7 @@ async def test_it_is_back_to_normal_once_the_window_and_the_hold_are_over(hass):
     assert result["hub_status"] == "OK"
     assert result["forecast_charge_limit_w"] is not None
     # and the memory is gone
-    hub_runtime = next(iter(hass.data["dynamic_ocpp_evse"]["hubs"].values()))
+    hub_runtime = next(iter(hass.data["load_juggler"]["hubs"].values()))
     assert hub_runtime.get("_outage_hold") is None
 
 
@@ -337,7 +337,7 @@ def _soc(slots=None, normal=None, options=None):
 def _send_soc(hass, entry, now, lift):
     import asyncio
 
-    from custom_components.dynamic_ocpp_evse.control.inverter import (
+    from custom_components.load_juggler.control.inverter import (
         send_inverter_soc_limit,
     )
 
@@ -345,7 +345,7 @@ def _send_soc(hass, entry, now, lift):
 
 
 def test_the_slots_are_lifted_to_full_then_restored():
-    from custom_components.dynamic_ocpp_evse.const import (
+    from custom_components.load_juggler.const import (
         CONF_SOC_LIMIT_NORMAL_ENTITY_ID,
     )
 
@@ -386,7 +386,7 @@ def test_nothing_is_lifted_while_the_switch_is_off():
 def test_no_lift_is_the_ordinary_behaviour():
     from .test_inverter_control import SOC_SLOTS, _soc_writes
 
-    from custom_components.dynamic_ocpp_evse.const import (
+    from custom_components.load_juggler.const import (
         CONF_SOC_LIMIT_NORMAL_ENTITY_ID,
     )
 
@@ -404,7 +404,7 @@ def test_no_lift_is_the_ordinary_behaviour():
 def test_a_floor_register_is_lifted_and_may_be_lowered_again_only_by_us():
     """A discharge-floor register is only ever written in its safe direction, which
     forbids lowering an above-normal slot - except the lift we wrote ourselves."""
-    from custom_components.dynamic_ocpp_evse.const import (
+    from custom_components.load_juggler.const import (
         CONF_SOC_LIMIT_NORMAL_ENTITY_ID,
         CONF_SOC_LIMIT_SEMANTICS,
         SOC_LIMIT_SEMANTICS_FLOOR,

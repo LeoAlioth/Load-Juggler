@@ -301,7 +301,7 @@ Steps 4 to 8 run in the new entry's setup, before its platforms.
 
 | Old | Shapes covered |
 |---|---|
-| Load Juggler | every 2.x minor (1-12) the chain covers; tested from 2.1.8 stable and from an older minor |
+| Load Juggler | every 2.x minor (1-12) the chain covers; tested from 2.1.7 stable, the 2.1.8 dev builds and an older minor (2.1.8 was never released; 3.0.0 carries its changes) |
 | Load Insights | 0.5.2 stable (no `_migrate_plan` yet, no `solarfrozen`, no energy platform) and the 0.5.3 dev builds |
 
 Older Load Insights versions are imported as far as its lenient reads allow; 0.5.2 is the tested floor.
@@ -338,7 +338,7 @@ from it is pushed until its stage below; Kozolec gets it by hand.
      section 7.4 is checked against the backup's own registries and database: history continues, no
      backfill starts, and the inverter merge of 4.3 runs on Kozolec's real statistics. Repeatable from the
      extracted backup; deleted afterwards (it holds Kozolec's secrets).
-   - **A fresh install**: the released Load Juggler 2.1.8 and a Load Insights dev build on template
+   - **A fresh install**: the released Load Juggler 2.1.7 and a Load Insights dev build on template
      sensors, a hub, a plug and both Insights halves, then the merged folder. Also an Insights-only setup,
      which none of our sites has (the hub-creation path).
 1. **Kozolec.** Snapshot and full backup. The merged files copied in by hand from the branch (the

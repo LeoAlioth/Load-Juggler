@@ -2,24 +2,24 @@
 at their away setpoint - down to the hub's freeze floor, and nothing else
 (2026-10-09: Kozolec's battery regions)."""
 
-from custom_components.dynamic_ocpp_evse.calculations.models import (
+from custom_components.load_juggler.calculations.models import (
     LoadContext,
     PhaseValues,
     SiteContext,
 )
-from custom_components.dynamic_ocpp_evse.calculations.target_calculator import (
+from custom_components.load_juggler.calculations.target_calculator import (
     calculate_all_load_targets,
 )
-from custom_components.dynamic_ocpp_evse.const import (
+from custom_components.load_juggler.const import (
     BEHAVIOR_FULL_POWER,
     DEVICE_TYPE_EVSE,
     DEVICE_TYPE_HOT_WATER_TANK,
     TANK_MODE_NORMAL,
 )
-from custom_components.dynamic_ocpp_evse.control.hot_water_tank import (
+from custom_components.load_juggler.control.hot_water_tank import (
     resolve_tank_setpoint,
 )
-from custom_components.dynamic_ocpp_evse.engine.hub_calculation import _latch_floor
+from custom_components.load_juggler.engine.hub_calculation import _latch_floor
 
 V = 230.0
 

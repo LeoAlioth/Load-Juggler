@@ -17,8 +17,8 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.dynamic_ocpp_evse.config_flow.sections import flat_fields
-from custom_components.dynamic_ocpp_evse.ocpp_discovery import (
+from custom_components.load_juggler.config_flow.sections import flat_fields
+from custom_components.load_juggler.ocpp_discovery import (
     ocpp_charge_control_entity,
     ocpp_charger_for_device,
     ocpp_connector_status_entity,
@@ -26,7 +26,7 @@ from custom_components.dynamic_ocpp_evse.ocpp_discovery import (
     repair_ocpp_device_id,
     scan_ocpp_chargers,
 )
-from custom_components.dynamic_ocpp_evse.const import (
+from custom_components.load_juggler.const import (
     CONF_CHARGE_PAUSE_DURATION,
     CONF_CHARGE_RATE_UNIT,
     CONF_CHARGER_ID,
@@ -59,7 +59,7 @@ from custom_components.dynamic_ocpp_evse.const import (
     ENTRY_TYPE_LOAD,
     FIELD_OCPP_DEVICE,
 )
-from custom_components.dynamic_ocpp_evse.helpers import get_entry_value
+from custom_components.load_juggler.helpers import get_entry_value
 
 # The payload contract both entry points depend on: the manual wizard reads
 # these keys off _selected_charger and __init__ splats them into the discovery

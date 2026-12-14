@@ -11,12 +11,12 @@ longer existed.
 
 import asyncio
 
-from custom_components.dynamic_ocpp_evse.const import (
+from custom_components.load_juggler.const import (
     DOMAIN,
     CONF_PLUG_SWITCH_ENTITY_ID,
 )
-from custom_components.dynamic_ocpp_evse.control.plug import send_plug_command
-from custom_components.dynamic_ocpp_evse.engine.load_builders import (
+from custom_components.load_juggler.control.plug import send_plug_command
+from custom_components.load_juggler.engine.load_builders import (
     _build_plug_load,
 )
 

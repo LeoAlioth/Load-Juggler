@@ -18,7 +18,7 @@ What the tests pin:
 
 from datetime import datetime, timedelta, timezone
 
-from custom_components.dynamic_ocpp_evse.entities.freshness import (
+from custom_components.load_juggler.entities.freshness import (
     FRESHNESS_CYCLE_MULTIPLIER,
     FRESHNESS_MIN_WINDOW_SECONDS,
     freshness_window_seconds,

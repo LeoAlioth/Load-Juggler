@@ -90,6 +90,6 @@ but use no Home Assistant fixtures:
 
 ## Notes
 
-- Calculation scenario tests use **real production code** from `custom_components/dynamic_ocpp_evse/calculations` - no mocks.
+- Calculation scenario tests use **real production code** from `custom_components/load_juggler/calculations` - no mocks.
 - Integration tests mock platform forwarding (`async_forward_entry_setups`) to isolate the component logic under test.
 - OCPP service calls are mocked via `patch("homeassistant.core.ServiceRegistry.async_call", ...)` since no real OCPP integration is present in tests.

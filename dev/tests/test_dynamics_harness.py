@@ -26,10 +26,10 @@ the command gate, on the rig's 5 s instrument clock (dynamics.Sim).
 from collections import Counter
 from contextlib import contextmanager
 
-from custom_components.dynamic_ocpp_evse.const import (
+from custom_components.load_juggler.const import (
     STATION_CHARGE_POWER_STEP as STEP_W,
 )
-from custom_components.dynamic_ocpp_evse.engine import (
+from custom_components.load_juggler.engine import (
     hub_calculation,
 )
 

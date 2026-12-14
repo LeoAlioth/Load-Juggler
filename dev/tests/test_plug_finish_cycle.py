@@ -8,12 +8,12 @@ under the threshold for the set time; a pause mid-cycle starts that over.
 
 import asyncio
 
-from custom_components.dynamic_ocpp_evse.const import (
+from custom_components.load_juggler.const import (
     CONF_PLUG_FINISH_BELOW_W,
     CONF_PLUG_FINISH_FOR,
     CONF_PLUG_POWER_MONITOR_ENTITY_ID,
 )
-from custom_components.dynamic_ocpp_evse.control.plug import send_plug_command
+from custom_components.load_juggler.control.plug import send_plug_command
 
 from .test_plug_restart_on_no_draw import (
     MONITOR,

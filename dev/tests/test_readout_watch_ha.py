@@ -36,7 +36,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.dynamic_ocpp_evse.const import (
+from custom_components.load_juggler.const import (
     CONF_CHARGE_PAUSE_DURATION,
     CONF_CHARGE_RATE_UNIT,
     CONF_CHARGER_ID,
@@ -64,8 +64,8 @@ from custom_components.dynamic_ocpp_evse.const import (
     EVSE_RT_COMMANDED_RATE_UNIT,
     EVSE_RT_READOUT_WATCH,
 )
-from custom_components.dynamic_ocpp_evse.engine import readout_watch
-from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+from custom_components.load_juggler.engine import readout_watch
+from custom_components.load_juggler.engine.hub_calculation import (
     run_hub_calculation,
 )
 
@@ -217,8 +217,8 @@ def _fresh_filters(hass, hub_entry):
 async def test_an_accepted_command_is_published_for_the_engine(hass, site):
     """What the watch judges against is what the charger was actually sent -
     recorded after set_charge_rate returned, never before, never on failure."""
-    from custom_components.dynamic_ocpp_evse.sensor import LoadJugglerDeviceSensor
-    from custom_components.dynamic_ocpp_evse.control.ocpp import send_ocpp_command
+    from custom_components.load_juggler.sensor import LoadJugglerDeviceSensor
+    from custom_components.load_juggler.control.ocpp import send_ocpp_command
 
     hub_entry, first, _ = site
     _set_world(hass, 10.0, 10.0)
@@ -241,7 +241,7 @@ async def test_the_site_cycle_closes_the_loop(hass, site):
     """Through the real coordinator cycle: the load sends its profile, the
     accepted limit lands in its runtime bucket, and the NEXT engine cycle
     judges the frozen reading against it and goes blind."""
-    from custom_components.dynamic_ocpp_evse.sensor import (
+    from custom_components.load_juggler.sensor import (
         LoadJugglerDeviceSensor,
         async_run_hub_cycle,
     )
@@ -279,13 +279,13 @@ async def test_a_profile_reset_forgets_the_recorded_command(hass, site):
     """clear_profile hands the charger back to its own default limit, so the
     last accepted command stops being the limit in force until the next one
     lands - and the watch must not judge the reading against it meanwhile."""
-    from custom_components.dynamic_ocpp_evse import async_setup
+    from custom_components.load_juggler import async_setup
 
     hub_entry, first, _ = site
     first.add_to_hass(hass)
     _runtime(hass, first)[EVSE_RT_COMMANDED_LIMIT] = 6.0
     await async_setup(hass, {})
-    with patch("custom_components.dynamic_ocpp_evse.Script") as script:
+    with patch("custom_components.load_juggler.Script") as script:
         script.return_value.async_run = AsyncMock()
         await hass.services.async_call(
             DOMAIN, "reset_ocpp_evse", {"entry_id": first.entry_id}, blocking=True
@@ -318,13 +318,13 @@ def _ocpp_configure(hass, fail_on=()):
 async def test_a_reset_sends_the_reporting_intervals(hass, site):
     """Both reporting intervals go to the charger at its update frequency
     (15 s here) - after the profile reset, which runs as before."""
-    from custom_components.dynamic_ocpp_evse import async_setup
+    from custom_components.load_juggler import async_setup
 
     _, first, _ = site
     first.add_to_hass(hass)
     calls = _ocpp_configure(hass)
     await async_setup(hass, {})
-    with patch("custom_components.dynamic_ocpp_evse.Script") as script:
+    with patch("custom_components.load_juggler.Script") as script:
         script.return_value.async_run = AsyncMock()
         await hass.services.async_call(
             DOMAIN, "reset_ocpp_evse", {"entry_id": first.entry_id}, blocking=True
@@ -339,13 +339,13 @@ async def test_a_reset_sends_the_reporting_intervals(hass, site):
 async def test_a_refused_interval_does_not_break_the_reset(hass, site, caplog):
     """One key refused: the other is still sent, the reset completes, and the
     refusal is a warning in the log."""
-    from custom_components.dynamic_ocpp_evse import async_setup
+    from custom_components.load_juggler import async_setup
 
     _, first, _ = site
     first.add_to_hass(hass)
     calls = _ocpp_configure(hass, fail_on={"MeterValueSampleInterval"})
     await async_setup(hass, {})
-    with patch("custom_components.dynamic_ocpp_evse.Script") as script:
+    with patch("custom_components.load_juggler.Script") as script:
         script.return_value.async_run = AsyncMock()
         with caplog.at_level(logging.WARNING):
             await hass.services.async_call(
@@ -370,7 +370,7 @@ async def test_a_setting_the_charger_refuses_is_remembered_and_not_sent_again(ha
     remembered: an automatic reset no longer sends it, a Reset OCPP pressed by
     hand tries it again, and once the charger takes it it is forgotten."""
     from homeassistant.core import Context, SupportsResponse
-    from custom_components.dynamic_ocpp_evse import async_setup
+    from custom_components.load_juggler import async_setup
 
     _, first, _ = site
     first.add_to_hass(hass)
@@ -387,7 +387,7 @@ async def test_a_setting_the_charger_refuses_is_remembered_and_not_sent_again(ha
 
     async def reset(context=None):
         calls.clear()
-        with patch("custom_components.dynamic_ocpp_evse.Script") as script:
+        with patch("custom_components.load_juggler.Script") as script:
             script.return_value.async_run = AsyncMock()
             await hass.services.async_call(
                 DOMAIN, "reset_ocpp_evse", {"entry_id": first.entry_id}, blocking=True, context=context,
@@ -408,12 +408,12 @@ async def test_a_setting_the_charger_refuses_is_remembered_and_not_sent_again(ha
 async def test_a_reset_without_the_configure_service_still_resets(hass, site):
     """No ocpp configure service at all (the integration not loaded): the
     profile reset still runs and the service call does not fail."""
-    from custom_components.dynamic_ocpp_evse import async_setup
+    from custom_components.load_juggler import async_setup
 
     _, first, _ = site
     first.add_to_hass(hass)
     await async_setup(hass, {})
-    with patch("custom_components.dynamic_ocpp_evse.Script") as script:
+    with patch("custom_components.load_juggler.Script") as script:
         script.return_value.async_run = AsyncMock()
         await hass.services.async_call(
             DOMAIN, "reset_ocpp_evse", {"entry_id": first.entry_id}, blocking=True
@@ -422,10 +422,10 @@ async def test_a_reset_without_the_configure_service_still_resets(hass, site):
 
 
 async def test_a_hard_reset_forgets_the_recorded_command(hass, site):
-    from custom_components.dynamic_ocpp_evse.control.compliance import (
+    from custom_components.load_juggler.control.compliance import (
         perform_hard_reset,
     )
-    from custom_components.dynamic_ocpp_evse.sensor import LoadJugglerDeviceSensor
+    from custom_components.load_juggler.sensor import LoadJugglerDeviceSensor
 
     hub_entry, first, _ = site
     _set_world(hass, 16.0, 6.0)
@@ -526,7 +526,7 @@ async def test_a_car_under_its_command_behind_a_frozen_reading(hass, site):
 
 
 async def test_blind_mode_shows_on_the_available_current_attributes(hass, site):
-    from custom_components.dynamic_ocpp_evse.sensor import LoadJugglerDeviceSensor
+    from custom_components.load_juggler.sensor import LoadJugglerDeviceSensor
 
     hub_entry, first, second = site
     _set_world(hass, first_reading=16.0, first_true=6.0)
@@ -628,17 +628,17 @@ async def test_while_blind_the_figures_are_estimates_and_the_status_says_so(hass
     unknown, and every one of them says ``estimated``; the Charging Status
     says in words that the readout is stuck. The cycle the readout moves again
     (twice), all of it is back to a measurement and a plain status."""
-    from custom_components.dynamic_ocpp_evse.entities.hub import (
+    from custom_components.load_juggler.entities.hub import (
         HUB_SENSOR_DEFINITIONS,
         LoadJugglerHubDataSensor,
     )
-    from custom_components.dynamic_ocpp_evse.entities.load_sensors import (
+    from custom_components.load_juggler.entities.load_sensors import (
         LoadJugglerAllocatedCurrentSensor,
         LoadJugglerDeviceStatusSensor,
         LoadJugglerPhaseMaskSensor,
     )
-    from custom_components.dynamic_ocpp_evse.entities.readout import READOUT_STUCK_NOTE
-    from custom_components.dynamic_ocpp_evse.sensor import (
+    from custom_components.load_juggler.entities.readout import READOUT_STUCK_NOTE
+    from custom_components.load_juggler.sensor import (
         LoadJugglerDeviceSensor,
         async_run_hub_cycle,
     )
@@ -728,8 +728,8 @@ async def test_the_overview_marks_estimates_and_the_stuck_readout(hass, site):
     """The Overview page speaks the same words as the entities: the charger's
     draw and the site totals read "(estimated)", and its status carries the
     stuck-readout note - for as long as the episode lasts."""
-    from custom_components.dynamic_ocpp_evse.config_flow import pages
-    from custom_components.dynamic_ocpp_evse.entities.readout import READOUT_STUCK_NOTE
+    from custom_components.load_juggler.config_flow import pages
+    from custom_components.load_juggler.entities.readout import READOUT_STUCK_NOTE
 
     hub_entry, first, _ = site
     runtime = hass.data[DOMAIN]
@@ -796,11 +796,11 @@ async def test_a_reading_from_before_the_charging_is_assumed_over(hass, site, ca
     is the real 5 A, the figures are marked as estimates resting on the old
     reading, the status says it waits - one info line, no warning, no stuck
     episode - and the first meter value since is trusted."""
-    from custom_components.dynamic_ocpp_evse.entities.load_sensors import (
+    from custom_components.load_juggler.entities.load_sensors import (
         LoadJugglerAllocatedCurrentSensor,
         LoadJugglerDeviceStatusSensor,
     )
-    from custom_components.dynamic_ocpp_evse.entities.readout import (
+    from custom_components.load_juggler.entities.readout import (
         READING_AWAITED_NOTE,
     )
 

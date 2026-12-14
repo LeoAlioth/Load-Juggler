@@ -6,8 +6,8 @@ waits for a charger that starts its own transaction - Home's EVBox started one
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
-from custom_components.dynamic_ocpp_evse.const import EVSE_RT_REMOTE_START_LEARNED, REMOTE_START_ALWAYS, REMOTE_START_NEVER
-from custom_components.dynamic_ocpp_evse.control.ocpp import (
+from custom_components.load_juggler.const import EVSE_RT_REMOTE_START_LEARNED, REMOTE_START_ALWAYS, REMOTE_START_NEVER
+from custom_components.load_juggler.control.ocpp import (
     REMOTE_START_BACKOFF_S,
     REMOTE_START_SETTLE_S,
     learn_remote_start,
@@ -15,7 +15,7 @@ from custom_components.dynamic_ocpp_evse.control.ocpp import (
     remote_start_due,
     remote_start_wait_over,
 )
-from custom_components.dynamic_ocpp_evse.control.status import determine_charging_status
+from custom_components.load_juggler.control.status import determine_charging_status
 
 NOW = datetime(2026, 11, 29, 10, 51, 34, tzinfo=timezone.utc)
 
@@ -49,7 +49,7 @@ def test_no_stuck_note_when_the_verdict_was_against_a_0_a_limit():
     """JUG-49, Home's EVBox 2026-11-26: paused at 0 A, its per-phase readings
     stood at 6.1 / 5.6 / 5.5 A and the watch rightly controlled on 0 A - but every
     pause read '(readout stuck ...)'. Against a real limit the note stays."""
-    from custom_components.dynamic_ocpp_evse.entities.readout import status_with_readout_note
+    from custom_components.load_juggler.entities.readout import status_with_readout_note
 
     held = {"stuck": True, "stuck_how": "above_limit", "stuck_limit": 0.0}
     assert status_with_readout_note("Paused: 124s", held) == "Paused: 124s"
@@ -115,14 +115,14 @@ async def test_a_charger_capped_by_its_own_setting_gets_no_resets_and_a_repair(h
     raises a repair and shows in the status; the offer following again clears both."""
     from homeassistant.helpers import issue_registry as ir
 
-    from custom_components.dynamic_ocpp_evse.control import compliance as c
+    from custom_components.load_juggler.control import compliance as c
 
     rt = {"_station_max": 6.0}
     sensor = SimpleNamespace(_runtime=lambda: rt, hass=hass,
                              config_entry=SimpleNamespace(entry_id="nova", data={"name": "Nova"}, options={}, title="Nova"))
     assert c.charger_limits_itself(sensor, 6.0, 16.0, 1.0)
     assert rt[c.EVSE_RT_CHARGER_LIMIT] == 6.0
-    assert ir.async_get(hass).async_get_issue("dynamic_ocpp_evse", "charger_limited_nova") is not None
+    assert ir.async_get(hass).async_get_issue("load_juggler", "charger_limited_nova") is not None
     status_sensor = SimpleNamespace(_runtime=lambda: rt, _grace_started_at=None, _pause_started_at=None,
                                     _operating_mode="Standard", _available_current=16.0, config_entry=sensor.config_entry)
     assert determine_charging_status(status_sensor, {}, 16.0, "Charging", True, 6.0).endswith("(6 A)")
@@ -131,17 +131,17 @@ async def test_a_charger_capped_by_its_own_setting_gets_no_resets_and_a_repair(h
     assert not c.charger_limits_itself(SimpleNamespace(**{**sensor.__dict__, "_runtime": lambda: rt2}), 6.0, 16.0, 1.0)
     c.clear_charger_limit(sensor)
     assert c.EVSE_RT_CHARGER_LIMIT not in rt and "_station_max" not in rt
-    assert ir.async_get(hass).async_get_issue("dynamic_ocpp_evse", "charger_limited_nova") is None
+    assert ir.async_get(hass).async_get_issue("load_juggler", "charger_limited_nova") is None
 
 
 def test_watts_follow_the_chargers_legs_not_the_car():
     """Sean's Huawei divides a W limit by three whatever the car draws on
     (2026-12-08): the profile's phase count is the numberPhases sent, else
     the charger's wired legs."""
-    from custom_components.dynamic_ocpp_evse.const import (
+    from custom_components.load_juggler.const import (
         CONF_CHARGER_L1_PHASE, CONF_CHARGER_L2_PHASE, CONF_CHARGER_L3_PHASE,
     )
-    from custom_components.dynamic_ocpp_evse.control.ocpp import profile_phases
+    from custom_components.load_juggler.control.ocpp import profile_phases
 
     def entry(legs):
         return SimpleNamespace(data={}, options=dict(zip(

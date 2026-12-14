@@ -13,27 +13,27 @@ from types import SimpleNamespace
 import pytest
 
 from .translation_steps import helps, labels
-from custom_components.dynamic_ocpp_evse.calculations.catch_up import (
+from custom_components.load_juggler.calculations.catch_up import (
     CATCH_UP_RELEASE_RATIO,
     cant_keep_up,
     catch_up_verdict,
     max_power_w,
 )
-from custom_components.dynamic_ocpp_evse.calculations.models import (
+from custom_components.load_juggler.calculations.models import (
     LoadContext,
     PhaseConstraints,
     PhaseValues,
     SiteContext,
 )
-from custom_components.dynamic_ocpp_evse.calculations.target_calculator import (
+from custom_components.load_juggler.calculations.target_calculator import (
     _source_limit,
 )
-from custom_components.dynamic_ocpp_evse.config_flow.schemas import (
+from custom_components.load_juggler.config_flow.schemas import (
     _charger_timing_schema,
     _plug_schema,
     _power_station_schema,
 )
-from custom_components.dynamic_ocpp_evse.const import (
+from custom_components.load_juggler.const import (
     BEHAVIOR_BINARY_ABOVE_MIN,
     BEHAVIOR_BINARY_ABOVE_TARGET,
     BEHAVIOR_SOLAR_ONLY,
@@ -49,7 +49,7 @@ from custom_components.dynamic_ocpp_evse.const import (
     FORECAST_EXCESS_SOURCE_TARGET,
     FORECAST_SOC_HYSTERESIS,
 )
-from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
+from custom_components.load_juggler.engine.hub_calculation import (
     _apply_catch_up,
 )
 
@@ -338,11 +338,11 @@ def test_engine_counts_the_hours_to_the_next_full_charge_not_the_sunset():
 # --- the builder: a load's own option decides -----------------------------------------
 
 def _built(device_type_tank=False, option=True):
-    from custom_components.dynamic_ocpp_evse.const import (
+    from custom_components.load_juggler.const import (
         CONF_CONNECTED_TO_PHASE, CONF_DEVICE_TYPE, CONF_ENTITY_ID,
         CONF_PLUG_POWER_RATING, DEVICE_TYPE_PLUG, DOMAIN,
     )
-    from custom_components.dynamic_ocpp_evse.engine.load_builders import _add_loads_to_site
+    from custom_components.load_juggler.engine.load_builders import _add_loads_to_site
 
     entry = SimpleNamespace(
         entry_id="p1",
@@ -397,7 +397,7 @@ def test_every_page_has_en_and_sl_text():
     import json
     from pathlib import Path
 
-    root = Path(__file__).parents[2] / "custom_components/dynamic_ocpp_evse/translations"
+    root = Path(__file__).parents[2] / "custom_components/load_juggler/translations"
     pages = [
         ("config", "charger_timing"), ("config", "plug_config"),
         ("config", "power_station_config"), ("options", "charger_timing"),

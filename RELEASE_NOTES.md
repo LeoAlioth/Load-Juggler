@@ -1,6 +1,6 @@
 # Release Notes
 
-## 2.1.8
+## 3.0.0
 
 ### New Features
 

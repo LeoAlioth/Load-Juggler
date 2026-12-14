@@ -8,7 +8,7 @@ test_validation.py, was deleted rather than kept in sync.)
 
 import pytest
 
-from custom_components.dynamic_ocpp_evse.helpers import validate_charger_settings
+from custom_components.load_juggler.helpers import validate_charger_settings
 
 
 @pytest.mark.parametrize(

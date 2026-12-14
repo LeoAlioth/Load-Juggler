@@ -19,22 +19,22 @@ same site with the load off. The identity is the assertion; the individual
 numbers are only there to show the sums.
 """
 
-from custom_components.dynamic_ocpp_evse.calculations.models import (
+from custom_components.load_juggler.calculations.models import (
     LoadContext,
     PhaseValues,
     SiteContext,
 )
-from custom_components.dynamic_ocpp_evse.calculations.target_calculator import (
+from custom_components.load_juggler.calculations.target_calculator import (
     excess_margin,
     reconstructed_export_power,
 )
-from custom_components.dynamic_ocpp_evse.calculations.utils import (
+from custom_components.load_juggler.calculations.utils import (
     grid_without_managed_draws,
 )
-from custom_components.dynamic_ocpp_evse.const.hub import (
+from custom_components.load_juggler.const.hub import (
     DEFAULT_EXCESS_HYSTERESIS,
 )
-from custom_components.dynamic_ocpp_evse.const import EXCESS_URGENCY_TIER
+from custom_components.load_juggler.const import EXCESS_URGENCY_TIER
 
 V = 230.0
 CHARGE_MAX = 5000.0   # battery charge allowance

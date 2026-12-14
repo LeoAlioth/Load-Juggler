@@ -106,7 +106,7 @@ def calculate_all_load_targets(site: SiteContext) -> None:
     """
     # Step 0: Filter active vs inactive loads
     # SuspendedEVSE = the charger is throttling (our profile active), still active.
-    # SuspendedEV idle timeout is handled in the HA layer (dynamic_ocpp_evse.py),
+    # SuspendedEV idle timeout is handled in the HA layer (load_juggler.py),
     # which overrides connector_status to "Finishing" after the grace period.
     # An EVSE receives power only with a car connected; a hot water tank only
     # while its thermostat is calling for heat (the HA layer reports connector

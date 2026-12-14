@@ -28,13 +28,13 @@ Two things about it are easy to misread, and both are pinned below:
 
 from dataclasses import fields as dataclass_fields
 
-from custom_components.dynamic_ocpp_evse.calculations.models import (
+from custom_components.load_juggler.calculations.models import (
     LoadContext,
     PhaseConstraints,
     PhaseValues,
     SiteContext,
 )
-from custom_components.dynamic_ocpp_evse.calculations.target_calculator import (
+from custom_components.load_juggler.calculations.target_calculator import (
     calculate_all_load_targets,
 )
 

@@ -2,7 +2,7 @@
 phase each of a meter's channels really carries. Pure, stdlib only.
 
 Canonical here in Load Insights. Load Juggler
-(``custom_components/dynamic_ocpp_evse/phases.py``) carries a verbatim copy,
+(``custom_components/load_juggler/phases.py``) carries a verbatim copy,
 kept in sync by hand: change this file, then copy it there whole -
 tests/test_phases.py fails while the two differ.
 
