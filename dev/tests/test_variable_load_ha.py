@@ -653,6 +653,9 @@ async def test_unload_writes_the_fallback_setpoint_only_when_set(hass, mock_hub_
         entry.add_to_hass(hass)
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
+        # after the load: a site-only hub (3.0.0) forwards no platforms, so the number integration - which
+        # registers the real number.set_value - first loads with the load
+        hass.services.async_register("number", "set_value", record)
         calls.clear()  # whatever the first cycle wrote
         assert await hass.config_entries.async_unload(entry.entry_id)
         await hass.async_block_till_done()

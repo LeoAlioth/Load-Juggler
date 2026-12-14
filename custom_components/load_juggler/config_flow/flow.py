@@ -190,8 +190,8 @@ class LoadJugglerConfigFlow(SectionedFlowMixin, config_entries.ConfigFlow, domai
     """Handle a config flow for Load Juggler."""
 
     GROUPS = CONFIG_GROUPS
-    VERSION = 2
-    MINOR_VERSION = 12
+    VERSION = 3
+    MINOR_VERSION = 1
 
     def __init__(self):
         self._data = {}

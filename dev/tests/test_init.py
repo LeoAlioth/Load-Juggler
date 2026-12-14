@@ -85,6 +85,9 @@ async def test_a_hub_with_legacy_inverter_fields_is_split_before_its_platforms(
         options={**legacy, CONF_GRID_EXPORT_LIMIT: 5000, CONF_BATTERY_SOC_HYSTERESIS: 3},
     )
     hub.add_to_hass(hass)
+    # a hub with nothing to control starts no platforms (3.0.0); every real site has a load
+    MockConfigEntry(domain=DOMAIN, version=2, minor_version=8, title="Plug",
+                    data={ENTRY_TYPE: "load", CONF_HUB_ENTRY_ID: hub.entry_id, CONF_ENTITY_ID: "plug"}).add_to_hass(hass)
 
     # What the hub's platforms would find when they start.
     at_platforms = []
@@ -262,8 +265,8 @@ async def test_migration_v1_to_v2(
     await hass.config_entries.async_setup(legacy_entry.entry_id)
     await hass.async_block_till_done()
 
-    # After migration, entry should be v2
-    assert legacy_entry.version == 2
+    # After migration: the 2.x chain, then 3.1 (3.0.0)
+    assert legacy_entry.version == 3
 
     # Should be marked as hub
     assert legacy_entry.data[ENTRY_TYPE] == ENTRY_TYPE_HUB

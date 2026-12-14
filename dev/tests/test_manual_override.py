@@ -77,9 +77,8 @@ def _load_entry(hub, device_type, timeout=30, **data):
 
 async def _setup(hass, hub, load):
     hub.add_to_hass(hass)
-    await hass.config_entries.async_setup(hub.entry_id)
-    load.add_to_hass(hass)
-    await hass.config_entries.async_setup(load.entry_id)
+    load.add_to_hass(hass)      # as at Home Assistant's start: every entry exists before the hub sets up
+    await hass.config_entries.async_setup(hub.entry_id)     # sets up the domain's every entry, the load too
     await hass.async_block_till_done()
     assert er.async_get(hass).async_get_entity_id(
         "switch", DOMAIN, "lj_load_dynamic_control"

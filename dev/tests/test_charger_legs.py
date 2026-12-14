@@ -12,7 +12,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.load_juggler import async_migrate_entry
+from custom_components.load_juggler.legacy.juggler import async_upgrade as async_migrate_entry  # the 2.x chain
 from custom_components.load_juggler.config_flow.helpers import _fill_hidden_legs
 from custom_components.load_juggler.const import (
     CONF_CHARGE_PAUSE_DURATION,

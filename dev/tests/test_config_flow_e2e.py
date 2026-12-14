@@ -1463,7 +1463,7 @@ async def test_migration_seeds_grid_export_limit_in_one_pass(hass: HomeAssistant
     used to return early, stranding entries one step per restart), and the
     grid export limit is seeded as old excess threshold + the default trigger
     margin, so the effective Excess trigger point does not move."""
-    from custom_components.load_juggler import async_migrate_entry
+    from custom_components.load_juggler.legacy.juggler import async_upgrade as async_migrate_entry  # the 2.x chain
     from custom_components.load_juggler.const import (
         DEFAULT_EXCESS_TRIGGER_MARGIN,
         CONF_EXCESS_TRIGGER_MARGIN,
@@ -1500,7 +1500,7 @@ async def test_migration_leaves_offgrid_hub_unlimited(hass: HomeAssistant):
     """An off-grid hub (no grid CTs) gets no export limit seeded - its Excess
     is battery-side only, and a seeded limit would wrongly enable the
     clipping forecast maths."""
-    from custom_components.load_juggler import async_migrate_entry
+    from custom_components.load_juggler.legacy.juggler import async_upgrade as async_migrate_entry  # the 2.x chain
 
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -1551,7 +1551,7 @@ def _legacy_plug_entry(hub_entry_id: str, **overrides) -> MockConfigEntry:
 
 async def test_migration_renames_stored_charger_strings(hass: HomeAssistant):
     """entry_type "charger" → "load" and charger_priority → load_priority."""
-    from custom_components.load_juggler import async_migrate_entry
+    from custom_components.load_juggler.legacy.juggler import async_upgrade as async_migrate_entry  # the 2.x chain
     from custom_components.load_juggler.const import CONF_LOAD_PRIORITY
 
     entry = _legacy_plug_entry("hub-1")
@@ -1574,7 +1574,7 @@ async def test_migration_of_stored_charger_strings_is_idempotent(
     hass: HomeAssistant,
 ):
     """An already-migrated entry survives a second pass unchanged."""
-    from custom_components.load_juggler import async_migrate_entry
+    from custom_components.load_juggler.legacy.juggler import async_upgrade as async_migrate_entry  # the 2.x chain
     from custom_components.load_juggler.const import CONF_LOAD_PRIORITY
 
     entry = _legacy_plug_entry("hub-1")
@@ -1598,7 +1598,7 @@ async def test_migration_of_stored_charger_strings_is_idempotent(
 
 async def test_migration_leaves_non_load_entries_alone(hass: HomeAssistant):
     """A hub entry carries neither string - only its minor_version moves."""
-    from custom_components.load_juggler import async_migrate_entry
+    from custom_components.load_juggler.legacy.juggler import async_upgrade as async_migrate_entry  # the 2.x chain
 
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -1626,7 +1626,7 @@ async def test_migration_clears_stored_zero_export_limit(hass: HomeAssistant):
     """2.11: a stored export limit of 0 meant "no limit"; 0 now means zero
     export, so the migration clears it (data and options, total and per phase)
     and leaves a real limit alone. A second run changes nothing."""
-    from custom_components.load_juggler import async_migrate_entry
+    from custom_components.load_juggler.legacy.juggler import async_upgrade as async_migrate_entry  # the 2.x chain
 
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -1707,7 +1707,7 @@ async def test_migrated_load_entry_sets_up(hass: HomeAssistant, mock_hub_entry):
     await hass.async_block_till_done()
 
     assert entry.state is ConfigEntryState.LOADED
-    assert entry.minor_version == 12
+    assert (entry.version, entry.minor_version) == (3, 1)   # the 2.x chain, then 3.1
     assert entry.data[ENTRY_TYPE] == ENTRY_TYPE_LOAD
     assert entry.entry_id in hass.data[DOMAIN]["loads"]
     assert entry.entry_id in hass.data[DOMAIN]["load_allocations"]
@@ -2262,7 +2262,7 @@ async def test_migration_infers_features_and_drops_the_phantom_battery(
     """A pre-2.7 PV-only inverter entry carrying the form's battery defaults
     comes out declared solar-only with those defaults cleared; a hybrid with a
     charge register comes out with all three features and nothing touched."""
-    from custom_components.load_juggler import async_migrate_entry
+    from custom_components.load_juggler.legacy.juggler import async_upgrade as async_migrate_entry  # the 2.x chain
     from custom_components.load_juggler.const import (
         CONF_CHARGE_LIMIT_ENTITY_ID,
         CONF_SOLAR_FORECAST_DEVICE_IDS,
@@ -2783,7 +2783,7 @@ def _migration_hub(hass):
 
 
 async def test_migration_turns_series_into_the_grid_tick(hass: HomeAssistant):
-    from custom_components.load_juggler import async_migrate_entry
+    from custom_components.load_juggler.legacy.juggler import async_upgrade as async_migrate_entry  # the 2.x chain
 
     hub = _migration_hub(hass)
     hybrid = _legacy_inverter(
@@ -2802,7 +2802,7 @@ async def test_migration_turns_series_into_the_grid_tick(hass: HomeAssistant):
 
 @pytest.mark.parametrize("topology", ["parallel", None])
 async def test_migration_gives_parallel_no_input(hass: HomeAssistant, topology):
-    from custom_components.load_juggler import async_migrate_entry
+    from custom_components.load_juggler.legacy.juggler import async_upgrade as async_migrate_entry  # the 2.x chain
 
     hub = _migration_hub(hass)
     pv = _legacy_inverter(
@@ -2824,7 +2824,7 @@ async def test_migration_gives_the_tick_to_the_lowest_series_entry(
 ):
     """Two series siblings: whatever order Home Assistant migrates them in, the
     one with the lowest entry_id gets the tick, and a rerun changes nothing."""
-    from custom_components.load_juggler import async_migrate_entry
+    from custom_components.load_juggler.legacy.juggler import async_upgrade as async_migrate_entry  # the 2.x chain
 
     hub = _migration_hub(hass)
     entries = {
@@ -2853,7 +2853,7 @@ async def test_migration_of_a_mixed_fleet_warns_once(
     """A PV inverter beside a hybrid has no exact equivalent: both migrate,
     and the hub is told one thing to check."""
     import logging
-    from custom_components.load_juggler import async_migrate_entry
+    from custom_components.load_juggler.legacy.juggler import async_upgrade as async_migrate_entry  # the 2.x chain
 
     hub = _migration_hub(hass)
     hybrid = _legacy_inverter(hass, hub, "inv_a", "series")
@@ -2875,7 +2875,7 @@ async def test_migration_leaves_a_hubs_legacy_topology_for_the_import(
 ):
     """A hub entry only moves its minor_version: the import reads the legacy
     key off it (and converts it there)."""
-    from custom_components.load_juggler import async_migrate_entry
+    from custom_components.load_juggler.legacy.juggler import async_upgrade as async_migrate_entry  # the 2.x chain
 
     hub = MockConfigEntry(
         domain=DOMAIN, version=2, minor_version=8, title="Old Hub",
@@ -2896,7 +2896,7 @@ async def test_migration_12_drops_the_pv_clipping_forecast_settings(
 ):
     """2.1.8 removed the PV clipping forecast: its stored settings leave every
     entry, data and options alike, and nothing else moves. Idempotent."""
-    from custom_components.load_juggler import async_migrate_entry
+    from custom_components.load_juggler.legacy.juggler import async_upgrade as async_migrate_entry  # the 2.x chain
 
     legacy_hub = {
         "base_consumption": 400,
