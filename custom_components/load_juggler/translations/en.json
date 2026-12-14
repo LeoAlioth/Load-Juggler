@@ -3060,6 +3060,10 @@
         "legacy_folders": {
             "title": "Old integration folders left",
             "description": "Load Juggler 3.0 has taken over their settings. Remove {folders} - through the Marketplace, or by deleting the folder - then restart Home Assistant."
+        },
+        "deprecated_service": {
+            "title": "{old} is deprecated",
+            "description": "Automations and scripts calling {old} keep working until Load Juggler 3.2.0. Change them to {new}."
         }
     },
     "exceptions": {

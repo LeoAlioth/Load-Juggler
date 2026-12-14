@@ -222,6 +222,11 @@ async def async_setup(hass: HomeAssistant, config: dict):
 
     await async_setup_component_parts(hass)
 
+    # 3.0.0: the old service names forward to the new ones until 3.2.0
+    from .legacy.services import async_register_legacy_services
+
+    async_register_legacy_services(hass)
+
     # 3.0.0: the old dynamic_ocpp_evse / load_insights entries become load_juggler ones, in the background
     from .migration import legacy_entries
 

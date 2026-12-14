@@ -3060,6 +3060,10 @@
         "legacy_folders": {
             "title": "Ostale so stare mape integracij",
             "description": "Load Juggler 3.0 je prevzel njihove nastavitve. Odstranite {folders} - prek Marketplacea ali z brisanjem mape - in znova zaženite Home Assistant."
+        },
+        "deprecated_service": {
+            "title": "{old} je zastarel",
+            "description": "Avtomatizacije in skripte, ki kličejo {old}, delujejo do Load Juggler 3.2.0. Zamenjajte ga z {new}."
         }
     },
     "exceptions": {
