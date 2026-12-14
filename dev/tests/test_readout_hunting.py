@@ -34,8 +34,8 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from .conftest import INPUT_GRID, input_options, with_inverter
 
-from custom_components.load_juggler import sensor as sensor_platform
-from custom_components.load_juggler.const import (
+from custom_components.dynamic_ocpp_evse import sensor as sensor_platform
+from custom_components.dynamic_ocpp_evse.const import (
     CONF_CHARGE_PAUSE_DURATION,
     CONF_CHARGE_RATE_UNIT,
     CONF_CHARGER_ID,
@@ -69,7 +69,7 @@ from custom_components.load_juggler.const import (
     ENTRY_TYPE_LOAD,
     EVSE_RT_READOUT_WATCH,
 )
-from custom_components.load_juggler.engine import (
+from custom_components.dynamic_ocpp_evse.engine import (
     hub_calculation,
     readout_watch,
 )
@@ -327,7 +327,7 @@ async def _session(hass, site, *, lockstep_enabled, frozen_minutes=20, car_draws
     # stuck-at-0 case at half the room instead of letting the charger hunt.
     patches = [] if lockstep_enabled else [
         patch.object(hub_calculation, "_watch_readouts_against_household", lambda *a, **k: None),
-        patch("custom_components.load_juggler.entities.load.cut_now", lambda *a: None),
+        patch("custom_components.dynamic_ocpp_evse.entities.load.cut_now", lambda *a: None),
     ]
     with clocked(world.accept, *patches, wall=True) as clock:
         first = []
@@ -531,7 +531,7 @@ async def test_a_slow_meter_hunts_when_its_old_reading_is_believed(hass, site):
                      lambda *a: None),
         patch.object(hub_calculation, "_watch_readouts_against_household",
                      lambda *a, **k: None),
-        patch("custom_components.load_juggler.entities.load.cut_now", lambda *a: None),
+        patch("custom_components.dynamic_ocpp_evse.entities.load.cut_now", lambda *a: None),
     )
     assert _stops(log) >= 2, f"expected the charger to hunt, it stopped {_stops(log)} times"
 

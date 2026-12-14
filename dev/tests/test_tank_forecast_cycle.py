@@ -23,8 +23,8 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from .conftest import INPUT_GRID, input_options, with_inverter
 
-from custom_components.load_juggler import sensor as sensor_platform
-from custom_components.load_juggler.const import (
+from custom_components.dynamic_ocpp_evse import sensor as sensor_platform
+from custom_components.dynamic_ocpp_evse.const import (
     CONF_BATTERY_MAX_CHARGE_POWER,
     CONF_BATTERY_MAX_DISCHARGE_POWER,
     CONF_BATTERY_POWER_ENTITY_ID,
@@ -292,7 +292,7 @@ async def test_a_tank_in_the_group_stays_until_one_kelvin_from_boost(hass):
 async def test_without_the_band_the_same_tank_cycles(hass, monkeypatch):
     """The old single line (leave and join at 2 K) on the same morning: the boiler is
     withdrawn at 73 C and boosted again - the test above would fail on it."""
-    from custom_components.load_juggler.calculations import forecast_excess
+    from custom_components.dynamic_ocpp_evse.calculations import forecast_excess
     monkeypatch.setattr(forecast_excess, "EARLY_RELEASE_HEADROOM_K", forecast_excess.EARLY_MIN_HEADROOM_K)
     tanks = _hovering_group()
     tanks[0].water_c = 72.5

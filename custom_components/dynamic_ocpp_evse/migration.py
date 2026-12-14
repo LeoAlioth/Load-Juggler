@@ -1,17 +1,18 @@
-"""The import of the old domains' entries (3.0.0, spec 6.1-6.2 steps 1-3): every dynamic_ocpp_evse entry and the
-load_insights entry become load_juggler entries, one at a time - hubs first, then loads, groups and inverters,
-then Load Insights - each through the import flow, so it is set up the normal way. Steps 4-8 (the registry
-rows, the stores, the Energy dashboard link, the old entry's removal) run in the new entry's setup while its
-data still carries ``migrated_from`` (Task 13).
+"""The import of the Load Insights entry (3.0.0, spec 6.1-6.2 steps 1-3). Load Juggler's own entries keep their
+domain (dynamic_ocpp_evse - the Marketplace refuses an update that changes it, Gitea #56) and migrate in place
+through async_migrate_entry; the load_insights entry becomes a Load detection and a Forecasts part under a hub, its
+inverters merged onto the hub's inverter entries, through the import flow. Steps 4-8 (the registry rows, the stores,
+the Energy dashboard link, the old entry's removal) run in the new entry's setup while its data still carries
+``migrated_from`` (Task 13).
 
-Run once in the background from async_setup; running it again creates nothing new (an old entry a new
-entry's migrated_from names is skipped)."""
+Run once in the background after Home Assistant has started; running it again creates nothing new (an old entry a
+new entry's migrated_from names is skipped)."""
 from __future__ import annotations
 
 import logging
 from datetime import timedelta
 
-from homeassistant.config_entries import SOURCE_IGNORE, SOURCE_IMPORT, ConfigEntryDisabler
+from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntryDisabler
 from homeassistant.helpers import entity_registry as er, issue_registry as ir
 from homeassistant.util import dt as dt_util
 
@@ -21,28 +22,21 @@ from .const import (
     CONF_PHASE_C_CURRENT_ENTITY_ID, CONF_PHASE_VOLTAGE, DOMAIN, ENTRY_TYPE, ENTRY_TYPE_DETECTION,
     ENTRY_TYPE_FORECASTS, ENTRY_TYPE_HUB, ENTRY_TYPE_INVERTER, LEGACY_INSIGHTS_DOMAIN,
 )
-from .legacy import insights as legacy_insights, juggler as legacy_juggler
+from .legacy import insights as legacy_insights
 from .migration_inverters import (
     agree, apply_insights_description, description_of, house_rows, pair, same_point,
 )
 
 _LOGGER = logging.getLogger(__name__)
 
-LEGACY_JUGGLER_DOMAIN = "dynamic_ocpp_evse"
 MIGRATED_FROM = "migrated_from"
-_ORDER = {ENTRY_TYPE_HUB: 0, "load": 1, "charger": 1, "group": 2, ENTRY_TYPE_INVERTER: 3}
 _CTS = (CONF_PHASE_A_CURRENT_ENTITY_ID, CONF_PHASE_B_CURRENT_ENTITY_ID, CONF_PHASE_C_CURRENT_ENTITY_ID)
 STATS_DAYS = 3
 
 
-def legacy_entries(hass) -> tuple[list, list]:
-    """(the old entries to import, in order; the ignored ones, apart - Task 14 carries them)."""
-    juggler = hass.config_entries.async_entries(LEGACY_JUGGLER_DOMAIN)
-    insights = hass.config_entries.async_entries(LEGACY_INSIGHTS_DOMAIN)
-    ignored = [e for e in juggler + insights if e.source == SOURCE_IGNORE]
-    juggler = sorted((e for e in juggler if e.source != SOURCE_IGNORE),
-                     key=lambda e: _ORDER.get(e.data.get(ENTRY_TYPE, ENTRY_TYPE_HUB), 4))
-    return juggler + [e for e in insights if e.source != SOURCE_IGNORE], ignored
+def legacy_entries(hass) -> list:
+    """The Load Insights entries to import (it has no discovery, so none is ever ignored)."""
+    return hass.config_entries.async_entries(LEGACY_INSIGHTS_DOMAIN)
 
 
 def _done(hass) -> dict:
@@ -73,21 +67,6 @@ async def _retire(hass, old) -> bool:
 
 def _marker(old, was_disabled) -> dict:
     return {MIGRATED_FROM: {"domain": old.domain, "entry_id": old.entry_id, "was_disabled": was_disabled}}
-
-
-async def _import_juggler(hass, old, idmap) -> None:
-    was_disabled = await _retire(hass, old)
-    await legacy_juggler.async_upgrade(hass, old)      # in place: the old entry is removed at the end (step 8)
-    data, options = legacy_juggler.to_v3(old.data, old.options)
-    data = {**data, ENTRY_TYPE: "load" if data.get(ENTRY_TYPE) == "charger" else data.get(ENTRY_TYPE, ENTRY_TYPE_HUB)}
-    if data.get(CONF_HUB_ENTRY_ID):
-        data[CONF_HUB_ENTRY_ID] = idmap.get(data[CONF_HUB_ENTRY_ID], data[CONF_HUB_ENTRY_ID])
-    unique_id = old.unique_id.replace(LEGACY_JUGGLER_DOMAIN, DOMAIN) if old.unique_id else None
-    if unique_id:
-        for old_id, new_id in idmap.items():
-            unique_id = unique_id.replace(old_id, new_id)
-    new = await _create(hass, old.title, {**data, **_marker(old, was_disabled)}, options, unique_id, was_disabled)
-    idmap[old.entry_id] = new.entry_id
 
 
 async def _dashboard(hass):
@@ -160,8 +139,7 @@ async def _import_insights(hass, old, idmap) -> None:
     if parts.dropped:
         _LOGGER.info("Load Insights options no part keeps: %s", sorted(parts.dropped))
     site, suggestion = await _dashboard(hass)
-    hubs = [hass.config_entries.async_get_entry(i) for i in idmap.values()]
-    hubs = [h for h in hubs if h is not None and h.data.get(ENTRY_TYPE) == ENTRY_TYPE_HUB]
+    hubs = [h for h in hass.config_entries.async_entries(DOMAIN) if h.data.get(ENTRY_TYPE) == ENTRY_TYPE_HUB]
     meter = suggestion.get(CONF_GRID_METER_DEVICE)
     hub_id = insights_hub(hass, hubs, meter)
     if hub_id is None:
@@ -169,7 +147,7 @@ async def _import_insights(hass, old, idmap) -> None:
         name = old.data.get(CONF_NAME) or old.title or "Home"
         # marked as the Load Insights entry's hub, so a retry after a failure further on finds it (idmap) again
         marker = {MIGRATED_FROM: {"domain": old.domain, "entry_id": f"{old.entry_id}_hub", "was_disabled": False}}
-        hub = await _create(hass, name, {CONF_NAME: name, CONF_ENTITY_ID: "load_juggler", ENTRY_TYPE: ENTRY_TYPE_HUB,
+        hub = await _create(hass, name, {CONF_NAME: name, CONF_ENTITY_ID: "dynamic_ocpp_evse", ENTRY_TYPE: ENTRY_TYPE_HUB,
                                          **marker}, {k: v for k, v in suggestion.items() if v not in (None, "", [])})
         hub_id = idmap[f"{old.entry_id}_hub"] = hub.entry_id
     else:
@@ -228,15 +206,12 @@ async def async_import_all(hass) -> dict:
 
 async def _import_all(hass) -> dict:
     idmap = _done(hass)
-    entries, _ignored = legacy_entries(hass)
+    entries = legacy_entries(hass)
     for old in entries:
         if old.entry_id in idmap:
             continue
         try:
-            if old.domain == LEGACY_INSIGHTS_DOMAIN:
-                await _import_insights(hass, old, idmap)
-            else:
-                await _import_juggler(hass, old, idmap)
+            await _import_insights(hass, old, idmap)
             ir.async_delete_issue(hass, DOMAIN, f"import_failed_{old.entry_id}")
         except Exception as err:  # noqa: BLE001
             _LOGGER.exception("Importing %s (%s) failed", old.title, old.domain)
@@ -427,17 +402,7 @@ async def async_complete_import(hass, entry) -> None:
 
 # --- after every entry is in (spec 6.3) ------------------------------------------------------------------------
 
-OLD_DOMAINS = (LEGACY_JUGGLER_DOMAIN, LEGACY_INSIGHTS_DOMAIN)
-
-
-def _swap_ids(value, id_map):
-    if isinstance(value, str):
-        return id_map.get(value, value)
-    if isinstance(value, list):
-        return [_swap_ids(v, id_map) for v in value]
-    if isinstance(value, dict):
-        return {(id_map.get(k, k) if isinstance(k, str) else k): _swap_ids(v, id_map) for k, v in value.items()}
-    return value
+OLD_DOMAINS = (LEGACY_INSIGHTS_DOMAIN,)
 
 
 def _clear_linked_fields(hass, entry, data: dict, options: dict, parts: set) -> None:
@@ -458,16 +423,6 @@ def _clear_linked_fields(hass, entry, data: dict, options: dict, parts: set) -> 
         if linked_entity(hass, probe, key) == value:
             options.pop(key, None)
             data.pop(key, None)
-
-
-async def _carry_ignored(hass, ignored) -> None:
-    for old in ignored:
-        if old.unique_id:
-            uid = old.unique_id.replace(LEGACY_JUGGLER_DOMAIN, DOMAIN)
-            if not any(e.unique_id == uid for e in hass.config_entries.async_entries(DOMAIN, include_ignore=True)):
-                await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_IGNORE},
-                                                          data={"unique_id": uid, "title": old.title})
-        await hass.config_entries.async_remove(old.entry_id)
 
 
 async def _drop_old_card_resources(hass) -> None:
@@ -496,20 +451,17 @@ async def _check_old_folders(hass) -> None:
 
 
 async def async_finish_import(hass, id_map: dict) -> None:
-    """Old entry ids replaced, direct-link fields cleared, ignored entries carried over, old card resources removed,
-    leftover folders reported; each step on its own so one failing leaves the rest done."""
+    """Direct-link fields cleared, old card resources removed, leftover folders reported; each step on its own so
+    one failing leaves the rest done."""
     entries = hass.config_entries.async_entries(DOMAIN)
     parts = {e.entry_id for e in entries if e.data.get(ENTRY_TYPE) in (ENTRY_TYPE_DETECTION, ENTRY_TYPE_FORECASTS)}
     for e in entries:
-        # the migrated_from marker names the OLD entry on purpose (a retry finds it by it): never swapped
-        data = {k: (v if k == MIGRATED_FROM else _swap_ids(v, id_map)) for k, v in e.data.items()}
-        options = _swap_ids(dict(e.options), id_map)
+        data, options = dict(e.data), dict(e.options)
         if e.entry_id not in parts:
             _clear_linked_fields(hass, e, data, options, parts)
         if data != dict(e.data) or options != dict(e.options):
             hass.config_entries.async_update_entry(e, data=data, options=options)
-    _, ignored = legacy_entries(hass)
-    for step in (lambda: _carry_ignored(hass, ignored), lambda: _drop_old_card_resources(hass),
+    for step in (lambda: _drop_old_card_resources(hass),
                  lambda: _check_old_folders(hass)):
         try:
             await step()

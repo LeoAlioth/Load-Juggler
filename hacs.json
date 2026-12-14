@@ -1,7 +1,7 @@
 {
     "name": "Load Juggler",
     "content_in_root": false,
-    "domains": ["load_juggler"],
+    "domains": ["dynamic_ocpp_evse"],
     "homeassistant": "2026.8.0",
     "render_readme": true,
     "icon": "mdi:lightning-bolt",

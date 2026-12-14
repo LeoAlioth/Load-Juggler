@@ -1,4 +1,4 @@
-"""The old service names (3.0.0, spec 6.6): dynamic_ocpp_evse.* and load_insights.* forward to load_juggler.*
+"""The old service names (3.0.0, spec 6.6): dynamic_ocpp_evse.* and load_insights.* forward to dynamic_ocpp_evse.*
 with their old fields, log a warning once and raise a repair naming the replacement. Remove in 3.2.0."""
 from __future__ import annotations
 
@@ -11,8 +11,6 @@ from ..const import DOMAIN
 _LOGGER = logging.getLogger(__name__)
 
 LEGACY_SERVICES = {
-    "dynamic_ocpp_evse": ("reset_ocpp_evse", "move_priority", "set_operating_mode", "set_distribution_mode",
-                          "set_max_current", "set_min_current"),
     "load_insights": ("reset_detection", "name_load", "backfill_statistics", "profile_passes"),
 }
 

@@ -15,8 +15,8 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "dev" / "tests" / "insights"))
 
 from _load import run_main  # noqa: E402
-import custom_components.load_juggler.insights.coordinator as C  # noqa: E402
-from custom_components.load_juggler.insights.const import (  # noqa: E402
+import custom_components.dynamic_ocpp_evse.insights.coordinator as C  # noqa: E402
+from custom_components.dynamic_ocpp_evse.insights.const import (  # noqa: E402
     CONF_SOLAR_CORRECTION, CONF_SOLAR_DEFAULT_TILT, CONF_SOLAR_LIMIT_ENTITIES, CONF_SOLAR_RAW_ENTRIES)
 
 TZ = ZoneInfo("Europe/Ljubljana")
@@ -155,8 +155,8 @@ def test_sun_window_and_base_read_the_raw_sun():
 
 def _sensor_data():
     from homeassistant.util import dt as dt_util
-    from custom_components.load_juggler.insights.core import snow
-    from custom_components.load_juggler.insights.core.grid import build
+    from custom_components.dynamic_ocpp_evse.insights.core import snow
+    from custom_components.dynamic_ocpp_evse.insights.core.grid import build
     base = dt_util.now().replace(hour=0, minute=0, second=0, microsecond=0)
     keys = [(base + timedelta(hours=i)).timestamp() for i in range(48)]
     corr = {k: ((1.0 if i < 24 else 0.5) if 8 <= i % 24 <= 15 else 0.0) for i, k in enumerate(keys)}
@@ -167,7 +167,7 @@ def _sensor_data():
 
 
 def test_sensors_split_by_local_day():
-    import custom_components.load_juggler.insights.sensor as SE
+    import custom_components.dynamic_ocpp_evse.insights.sensor as SE
     keys, data = _sensor_data()
     coord = SimpleNamespace(data=data, weather_fetched="t", last_update_success=True)
     e = SimpleNamespace(entry_id="LI")
@@ -182,7 +182,7 @@ def test_sensors_split_by_local_day():
 
 
 def test_energy_platform_returns_corrected_wh_hours():
-    import custom_components.load_juggler.insights.energy as EN
+    import custom_components.dynamic_ocpp_evse.insights.energy as EN
     keys, data = _sensor_data()
     entry = SimpleNamespace(runtime_data=SimpleNamespace(coordinator=SimpleNamespace(data=data)))
     hass = SimpleNamespace(config_entries=SimpleNamespace(async_get_entry=lambda i: entry if i == "LI" else None))
@@ -216,7 +216,7 @@ class _Store:
 
 
 def test_frozen_hours_persist_and_feed_the_dashboard():
-    from custom_components.load_juggler.insights.core import snow
+    from custom_components.dynamic_ocpp_evse.insights.core import snow
     c = coordinator([])
     c._frozen, c._frozen_store = None, _Store({"hours": {str(H[9]): 0.4}})
     corr = snow.Correction({H[9]: 1.9, H[12]: 1.1, H[13]: 1.2}, {H[9]: 2.0, H[11]: 2.0, H[12]: 2.0, H[13]: 2.0},
@@ -229,7 +229,7 @@ def test_frozen_hours_persist_and_feed_the_dashboard():
 
 
 def test_energy_platform_draws_the_dashboard_hours():
-    import custom_components.load_juggler.insights.energy as EN
+    import custom_components.dynamic_ocpp_evse.insights.energy as EN
     keys, data = _sensor_data()
     data.solar_dashboard = {keys[0]: 0.25}
     entry = SimpleNamespace(runtime_data=SimpleNamespace(coordinator=SimpleNamespace(data=data)))

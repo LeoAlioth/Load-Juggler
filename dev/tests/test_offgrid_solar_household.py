@@ -28,7 +28,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from .conftest import INPUT_GRID, INPUT_NONE, input_options, with_inverter
 
-from custom_components.load_juggler.const import (
+from custom_components.dynamic_ocpp_evse.const import (
     CONF_BATTERY_MAX_CHARGE_POWER,
     CONF_BATTERY_MAX_DISCHARGE_POWER,
     CONF_BATTERY_POWER_ENTITY_ID,
@@ -187,8 +187,8 @@ async def test_solar_remaining_is_unknown_with_nothing_to_measure_the_house(
     stay 0, as the inverter pool has nothing to offer with no household
     figure.
     """
-    from custom_components.load_juggler.entities.hub import publish_hub_data
-    from custom_components.load_juggler.sensor import (
+    from custom_components.dynamic_ocpp_evse.entities.hub import publish_hub_data
+    from custom_components.dynamic_ocpp_evse.sensor import (
         LoadJugglerHubDataSensor,
         HUB_SENSOR_DEFINITIONS,
     )

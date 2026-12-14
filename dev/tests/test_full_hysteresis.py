@@ -4,7 +4,7 @@ reach full without the bands overlapping (2026-10-10)."""
 
 from types import SimpleNamespace
 
-from custom_components.load_juggler.engine.hub_calculation import _latch_full
+from custom_components.dynamic_ocpp_evse.engine.hub_calculation import _latch_full
 
 
 def _full_seen(rt, soc, full=90.0, hyst=2.0):

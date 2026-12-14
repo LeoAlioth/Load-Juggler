@@ -21,6 +21,6 @@ services:
       # Restart in the UI (or Developer tools → YAML → Restart), and the change
       # is in - no image rebuild, and no second copy of the component to drift
       # from the one the test suites run against.
-      - ../../custom_components/load_juggler:/config/custom_components/load_juggler
+      - ../../custom_components/dynamic_ocpp_evse:/config/custom_components/dynamic_ocpp_evse
     environment:
       TZ: Europe/Ljubljana

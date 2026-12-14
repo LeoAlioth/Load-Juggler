@@ -5,11 +5,11 @@ Machine-authored tests - not yet human-reviewed.
 
 from types import SimpleNamespace
 
-from custom_components.load_juggler.const import (
+from custom_components.dynamic_ocpp_evse.const import (
     CONF_INVERTER_MAX_POWER,
     CONF_INVERTER_MAX_POWER_ENTITY_ID,
 )
-from custom_components.load_juggler.engine.readers import _inverter_capacity
+from custom_components.dynamic_ocpp_evse.engine.readers import _inverter_capacity
 
 SENSOR = "sensor.inverter_capacity"
 

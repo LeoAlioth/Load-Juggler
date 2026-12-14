@@ -8,9 +8,9 @@ from homeassistant.config_entries import ConfigEntryDisabler
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.load_juggler import migration
-from custom_components.load_juggler.const import DOMAIN
-from custom_components.load_juggler.insights.parts import part_of
+from custom_components.dynamic_ocpp_evse import migration
+from custom_components.dynamic_ocpp_evse.const import DOMAIN
+from custom_components.dynamic_ocpp_evse.insights.parts import part_of
 
 OLD = "dynamic_ocpp_evse"
 
@@ -95,7 +95,7 @@ async def _run(hass):
 
     # _forget drops planning sensors a site with no battery cannot have; these sites have none
     with patch.object(migration, "_dashboard", nothing), patch.object(migration, "_async_point_energy", no_energy), \
-         patch("custom_components.load_juggler.insights.sensor._forget"):
+         patch("custom_components.dynamic_ocpp_evse.insights.sensor._forget"):
         idmap = await migration.async_import_all(hass)
         await hass.async_block_till_done()
     return idmap
@@ -111,12 +111,12 @@ async def test_entities_devices_and_stores_move(hass, site, hass_storage):
     hub, li = site
     await _run(hass)
     ents, devs = er.async_get(hass), dr.async_get(hass)
-    new_hub = next(e for e in hass.config_entries.async_entries(DOMAIN) if e.data.get("entry_type") == "hub")
     detection = next(e for e in hass.config_entries.async_entries(DOMAIN) if e.data.get("entry_type") == "detection")
     forecasts = next(e for e in hass.config_entries.async_entries(DOMAIN) if e.data.get("entry_type") == "forecasts")
-    # Juggler: same entity id and unique id, the new domain and entry
+    # Juggler keeps its domain: its entry and entities are untouched
     e = ents.async_get("sensor.hub_status")
-    assert (e.platform, e.config_entry_id, e.unique_id) == (DOMAIN, new_hub.entry_id, "lj_site_load_management_hub_status")
+    assert (e.platform, e.config_entry_id, e.unique_id) == (DOMAIN, hub.entry_id, "lj_site_load_management_hub_status")
+    assert detection.data["hub_entry_id"] == forecasts.data["hub_entry_id"] == hub.entry_id
     # Insights: each to its part, unique id on the part's id
     e = ents.async_get("sensor.fridge_power")
     assert (e.platform, e.config_entry_id, e.unique_id) == (DOMAIN, detection.entry_id,
@@ -134,10 +134,11 @@ async def test_entities_devices_and_stores_move(hass, site, hass_storage):
     # stores
     assert hass_storage[f"{DOMAIN}.{forecasts.entry_id}.scoring"]["data"] == {"s": 1}
     assert hass_storage[f"{DOMAIN}.{detection.entry_id}.autoname"]["data"] == {"a": 1}
-    assert hass_storage[f"{DOMAIN}.{new_hub.entry_id}.ocpp_refused"]["data"] == {"r": 1}
-    assert not any(k.startswith(("load_insights.", f"{OLD}.")) for k in hass_storage)
-    # old entries gone, no marker left
-    assert not hass.config_entries.async_entries(OLD) and not hass.config_entries.async_entries("load_insights")
+    assert hass_storage[f"{DOMAIN}.{hub.entry_id}.ocpp_refused"]["data"] == {"r": 1}
+    assert not any(k.startswith("load_insights.") for k in hass_storage)
+    # the old entry gone, no marker left
+    assert hass.config_entries.async_get_entry(hub.entry_id) is not None
+    assert not hass.config_entries.async_entries("load_insights")
     assert not any("migrated_from" in e.data for e in hass.config_entries.async_entries(DOMAIN))
 
 
@@ -211,7 +212,7 @@ async def test_a_stop_halfway_finishes_at_the_next_try(hass, site, hass_storage)
     from homeassistant.exceptions import ConfigEntryNotReady
     from homeassistant.helpers import issue_registry as ir
 
-    hub, _ = site
+    _, li = site
     real = migration._move_stores
     calls = []
 
@@ -224,21 +225,21 @@ async def test_a_stop_halfway_finishes_at_the_next_try(hass, site, hass_storage)
     async def nothing(hass):
         return SimpleNamespace(grid_import=[], grid_export=[], grid_power=[]), {}
 
-    with patch("custom_components.load_juggler.async_setup_entry", return_value=True), \
+    with patch("custom_components.dynamic_ocpp_evse.async_setup_entry", return_value=True), \
          patch.object(migration, "_dashboard", nothing):
         await migration.async_import_all(hass)
-    new_hub = _new(hass, hub.entry_id)
-    with patch.object(migration, "_move_stores", once):
+    new = _new(hass, li.entry_id, "forecasts")
+    with patch.object(migration, "_move_stores", once), \
+         patch("custom_components.dynamic_ocpp_evse.insights.sensor._forget"):
         with pytest.raises(ConfigEntryNotReady):
-            await migration.async_complete_import(hass, new_hub)
-        assert ir.async_get(hass).async_get_issue(DOMAIN, f"migration_failed_{new_hub.entry_id}") is not None
-        assert "migrated_from" in new_hub.data
-        await migration.async_complete_import(hass, new_hub)
+            await migration.async_complete_import(hass, new)
+        assert ir.async_get(hass).async_get_issue(DOMAIN, f"migration_failed_{new.entry_id}") is not None
+        assert "migrated_from" in new.data
+        await migration.async_complete_import(hass, new)
         await hass.async_block_till_done()
-    assert "migrated_from" not in new_hub.data
-    assert ir.async_get(hass).async_get_issue(DOMAIN, f"migration_failed_{new_hub.entry_id}") is None
-    assert hass_storage[f"{DOMAIN}.{new_hub.entry_id}.ocpp_refused"]["data"] == {"r": 1}
-    assert hass.config_entries.async_get_entry(hub.entry_id) is None
+    assert "migrated_from" not in new.data
+    assert ir.async_get(hass).async_get_issue(DOMAIN, f"migration_failed_{new.entry_id}") is None
+    assert hass_storage[f"{DOMAIN}.{new.entry_id}.scoring"]["data"] == {"s": 1}
 
 
 async def test_a_forecast_only_load_device_goes_to_forecasts_with_its_entities(hass):

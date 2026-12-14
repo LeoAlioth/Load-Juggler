@@ -18,16 +18,16 @@ capacity. That single term is the difference between a gate that sheds a
 grid-fed load and a one-way latch that can never shed anything once it is on.
 """
 
-from custom_components.load_juggler.calculations.models import (
+from custom_components.dynamic_ocpp_evse.calculations.models import (
     LoadContext,
     PhaseConstraints,
     PhaseValues,
     SiteContext,
 )
-from custom_components.load_juggler.calculations.target_calculator import (
+from custom_components.dynamic_ocpp_evse.calculations.target_calculator import (
     _source_limit,
 )
-from custom_components.load_juggler.const.common import (
+from custom_components.dynamic_ocpp_evse.const.common import (
     BEHAVIOR_BINARY_ABOVE_MIN,
     BEHAVIOR_BINARY_ABOVE_TARGET,
     BEHAVIOR_BINARY_EXCESS,

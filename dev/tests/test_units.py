@@ -9,7 +9,7 @@ publishing ~300 kW of grid power. The matrix below states one physical
 quantity in every accepted unit and insists all spellings agree.
 """
 
-from custom_components.load_juggler import units
+from custom_components.dynamic_ocpp_evse import units
 
 V = 230.0
 

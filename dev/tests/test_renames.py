@@ -5,8 +5,8 @@ from types import SimpleNamespace
 import pytest
 from homeassistant.exceptions import ServiceValidationError
 
-from custom_components.load_juggler.const import DOMAIN
-from custom_components.load_juggler.insights import async_setup_component_parts
+from custom_components.dynamic_ocpp_evse.const import DOMAIN
+from custom_components.dynamic_ocpp_evse.insights import async_setup_component_parts
 
 
 class _Fleet:
@@ -31,7 +31,7 @@ async def _with_runner(hass, monkeypatch):
         return True
 
     runner = SimpleNamespace(fleet=fleet, async_rename=rename)
-    import custom_components.load_juggler.insights as ins
+    import custom_components.dynamic_ocpp_evse.insights as ins
     monkeypatch.setattr(ins, "_loaded", lambda hass: SimpleNamespace(runtime_data=SimpleNamespace(runner=runner)))
     monkeypatch.setattr(ins, "runner_of", lambda entry: runner)
     await async_setup_component_parts(hass)
@@ -50,7 +50,7 @@ async def test_name_load_takes_pair_id_and_signature_id(hass, monkeypatch):
 def test_effective_priority_publishes_load_priority_and_charger_priority():
     import inspect
 
-    from custom_components.load_juggler.entities import load
+    from custom_components.dynamic_ocpp_evse.entities import load
 
     src = inspect.getsource(load)
     assert '"load_priority": priority' in src and '"charger_priority": priority' in src

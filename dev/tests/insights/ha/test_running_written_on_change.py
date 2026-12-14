@@ -7,7 +7,7 @@ import sys
 from types import SimpleNamespace
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "..", ".."))
-from custom_components.load_juggler.insights.detection import DetectionRunner  # noqa: E402
+from custom_components.dynamic_ocpp_evse.insights.detection import DetectionRunner  # noqa: E402
 
 
 def test_written_when_the_running_set_changes_and_only_then():

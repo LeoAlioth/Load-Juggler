@@ -209,7 +209,7 @@ The engine's own cycle log is the fastest read on what it is thinking - faster
 than the Overview page, which only re-renders when you reopen it:
 
 ```bash
-docker logs -f load-juggler-test 2>&1 | grep load_juggler
+docker logs -f load-juggler-test 2>&1 | grep dynamic_ocpp_evse
 ```
 
 It prints the three pools, every load's permit and measured draw, and the

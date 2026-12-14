@@ -12,7 +12,7 @@ The contract, from the function's own docstring: discharge stops AT the
 configured floor and resumes only a full hysteresis above it.
 """
 
-from custom_components.load_juggler.engine.hub_calculation import (
+from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
     _apply_soc_hysteresis,
 )
 
@@ -130,7 +130,7 @@ def test_hysteresis_disabled_leaves_both_thresholds_raw():
 # floor is protective. For a binary load the two ARE distinguishable here: the
 # floor the engine gated on is published alongside the live SOC.
 
-from custom_components.load_juggler.entities.load import (  # noqa: E402
+from custom_components.dynamic_ocpp_evse.entities.load import (  # noqa: E402
     grace_modes,
     rides_grace,
     soc_floor_reached,
@@ -198,7 +198,7 @@ def test_a_tank_boosting_on_excess_rides_a_cloud_like_an_excess_load():
 # withhold a permit, never grant or hold one, so it cannot keep a load running
 # past a protective shed - which is why it needs no notion of cause at all.
 
-from custom_components.load_juggler.entities.load import (  # noqa: E402
+from custom_components.dynamic_ocpp_evse.entities.load import (  # noqa: E402
     min_off_hold,
 )
 

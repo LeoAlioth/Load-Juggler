@@ -8,8 +8,8 @@ import sys
 from types import SimpleNamespace
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "..", ".."))
-from custom_components.load_juggler.insights.detection import device_uid  # noqa: E402
-from custom_components.load_juggler.insights.sensor import DeviceRoomModelSensor, room_model_devices  # noqa: E402
+from custom_components.dynamic_ocpp_evse.insights.detection import device_uid  # noqa: E402
+from custom_components.dynamic_ocpp_evse.insights.sensor import DeviceRoomModelSensor, room_model_devices  # noqa: E402
 
 ENERGY = "sensor.bee_room_heater_energy"
 MODES = {"setpoints": {"away": 3.0, "normal": 16.0, "boost": 24.0}, "boost_share": 0.07,

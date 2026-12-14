@@ -22,9 +22,9 @@ Both work by reading the source, so they cover code no runtime test touches.
 import re
 from pathlib import Path
 
-from custom_components.load_juggler import const, units
+from custom_components.dynamic_ocpp_evse import const, units
 
-_COMPONENT = Path(__file__).parents[2] / "custom_components" / "load_juggler"
+_COMPONENT = Path(__file__).parents[2] / "custom_components" / "dynamic_ocpp_evse"
 
 # Probe values: one physical quantity per domain, in every unit, so a
 # conversion that silently passes the number through is caught.

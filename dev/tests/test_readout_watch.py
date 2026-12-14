@@ -29,17 +29,17 @@ CTs. What the tests pin:
 
 from datetime import datetime, timedelta, timezone
 
-from custom_components.load_juggler.engine import readout_watch as rw
-from custom_components.load_juggler.calculations.models import (
+from custom_components.dynamic_ocpp_evse.engine import readout_watch as rw
+from custom_components.dynamic_ocpp_evse.calculations.models import (
     LoadContext,
     PhaseValues,
     SiteContext,
 )
-from custom_components.load_juggler.calculations.target_calculator import (
+from custom_components.dynamic_ocpp_evse.calculations.target_calculator import (
     _pool_deduction,
     calculate_all_load_targets,
 )
-from custom_components.load_juggler.const import (
+from custom_components.dynamic_ocpp_evse.const import (
     LEG_DRAWING_CURRENT,
     SETTLE_PERMIT_MARGIN,
 )

@@ -1,15 +1,14 @@
-"""After every old entry is in (3.0.0, spec 6.3): ids, direct-link fields, ignored entries, card resources,
-leftover folders, old issues."""
+"""After the Load Insights entry is in (3.0.0, spec 6.3): direct-link fields, card resources, leftover folders,
+old issues."""
 import os
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from homeassistant.config_entries import SOURCE_IGNORE
 from homeassistant.helpers import entity_registry as er, issue_registry as ir
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.load_juggler import migration
-from custom_components.load_juggler.const import DOMAIN
+from custom_components.dynamic_ocpp_evse import migration
+from custom_components.dynamic_ocpp_evse.const import DOMAIN
 
 from .test_migration_complete import _old, _run, _unload_after  # noqa: F401 - the autouse clean-up
 
@@ -18,16 +17,6 @@ OLD = "dynamic_ocpp_evse"
 
 def _by_type(hass, kind):
     return [e for e in hass.config_entries.async_entries(DOMAIN) if e.data.get("entry_type") == kind]
-
-
-async def test_old_entry_ids_in_settings_are_replaced(hass):
-    hub = _old(hass, OLD, {"entry_type": "hub", "name": "Hub", "entity_id": "site"})
-    load = _old(hass, OLD, {"entry_type": "load", "name": "EV", "hub_entry_id": hub.entry_id})
-    _old(hass, OLD, {"entry_type": "group", "name": "G", "hub_entry_id": hub.entry_id},
-         {"circuit_group_members": [load.entry_id]})
-    idmap = await _run(hass)
-    [group] = _by_type(hass, "group")
-    assert group.options["circuit_group_members"] == [idmap[load.entry_id]]
 
 
 def _pacing_site(hass, field_value):
@@ -65,19 +54,10 @@ async def test_a_field_whose_direct_read_would_differ_is_kept(hass):
     assert hub.options["pacing_energy_entity_id"] == "sensor.home_max_soc"
 
 
-async def test_ignored_entries_carry_over_as_ignored(hass):
-    _old(hass, OLD, {"entry_type": "hub", "name": "Hub", "entity_id": "site"})
-    MockConfigEntry(domain=OLD, source=SOURCE_IGNORE, unique_id=f"{OLD}_cp9", title="Ignored", data={}).add_to_hass(hass)
-    await _run(hass)
-    ignored = [e for e in hass.config_entries.async_entries(DOMAIN, include_ignore=True) if e.source == SOURCE_IGNORE]
-    assert [e.unique_id for e in ignored] == [f"{DOMAIN}_cp9"]
-    assert not hass.config_entries.async_entries(OLD, include_ignore=True)
-
-
 async def test_old_card_resources_go_and_the_new_ones_stay():
     items = [{"id": "1", "url": "/dynamic_ocpp_evse/load-juggler-priorities-card.js?v=1"},
              {"id": "2", "url": "/load_insights/load-insights-card.js"},
-             {"id": "3", "url": "/load_juggler/load-insights-card.js?v=2"}, {"id": "4", "url": "/hacsfiles/x.js"}]
+             {"id": "3", "url": "/dynamic_ocpp_evse/load-insights-card.js?v=2"}, {"id": "4", "url": "/hacsfiles/x.js"}]
     deleted = []
 
     async def info():
@@ -93,7 +73,7 @@ async def test_old_card_resources_go_and_the_new_ones_stay():
 
     hass.data[LOVELACE_DATA] = data
     await migration._drop_old_card_resources(hass)
-    assert deleted == ["1", "2"]
+    assert deleted == ["2"]   # the old load_insights path only: the kept domain's are the new ones
 
 
 async def test_a_leftover_old_folder_raises_legacy_folders(hass):

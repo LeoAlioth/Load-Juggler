@@ -19,7 +19,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _load import run_main  # noqa: E402
 
-ROOT = Path(__file__).resolve().parents[3] / "custom_components" / "load_juggler" / "insights"
+ROOT = Path(__file__).resolve().parents[3] / "custom_components" / "dynamic_ocpp_evse" / "insights"
 # what a Home Assistant base class provides that a subclass may read
 INHERITED = {
     "hass", "config_entry", "data", "schema", "async_write_ha_state", "coordinator", "entity_id",
@@ -114,7 +114,7 @@ def test_every_way_the_library_is_thrown_away_carries_the_names():
     named devices, their energy sensors and their place on the Energy
     dashboard with it, silently, on every installation at once. This fails
     when one appears (2026-09-22)."""
-    root = pathlib.Path(__file__).resolve().parents[3] / "custom_components" / "load_juggler" / "insights"
+    root = pathlib.Path(__file__).resolve().parents[3] / "custom_components" / "dynamic_ocpp_evse" / "insights"
     tree = ast.parse((root / "detection.py").read_text(encoding="utf-8"))
     bad = []
     for fn in [n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]:

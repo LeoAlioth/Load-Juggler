@@ -4,10 +4,10 @@ split between the hub, its inverters and the two parts."""
 
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.load_juggler import async_migrate_entry
-from custom_components.load_juggler.const import DOMAIN
-from custom_components.load_juggler.insights import const as IC
-from custom_components.load_juggler.legacy import insights, juggler
+from custom_components.dynamic_ocpp_evse import async_migrate_entry
+from custom_components.dynamic_ocpp_evse.const import DOMAIN
+from custom_components.dynamic_ocpp_evse.insights import const as IC
+from custom_components.dynamic_ocpp_evse.legacy import insights, juggler
 
 
 def _old(hass, data, options, minor):
@@ -92,7 +92,7 @@ def test_split_puts_every_option_in_exactly_one_part():
 
 def test_a_hub_that_never_stored_a_breaker_keeps_the_2x_default():
     # 2.x fell back to the default; 3.0 hubs (with a site type) have none - the import must not change behaviour
-    from custom_components.load_juggler.const import DEFAULT_MAIN_BREAKER_RATING
+    from custom_components.dynamic_ocpp_evse.const import DEFAULT_MAIN_BREAKER_RATING
 
     _, opts = juggler.to_v3({"entry_type": "hub"}, {})
     assert opts["main_breaker_rating"] == DEFAULT_MAIN_BREAKER_RATING

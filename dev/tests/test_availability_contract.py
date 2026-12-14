@@ -27,8 +27,8 @@ import re
 import time
 from pathlib import Path
 
-from custom_components.load_juggler import units
-from custom_components.load_juggler.const import (
+from custom_components.dynamic_ocpp_evse import units
+from custom_components.dynamic_ocpp_evse.const import (
     CONF_BATTERY_CAPACITY_KWH,
     CONF_BATTERY_CAPACITY_ENTITY_ID,
     CONF_BATTERY_SOC_ENTITY_ID,
@@ -56,17 +56,17 @@ from custom_components.load_juggler.const import (
     GRID_STALE_TIMEOUT,
     INPUT_STALE_TIMEOUT,
 )
-from custom_components.load_juggler.calculations.models import (
+from custom_components.dynamic_ocpp_evse.calculations.models import (
     INACTIVE_STATUSES,
     LoadContext,
 )
-from custom_components.load_juggler.engine.hub_result import _draw_is_unknown
-from custom_components.load_juggler.engine.load_builders import (
+from custom_components.dynamic_ocpp_evse.engine.hub_result import _draw_is_unknown
+from custom_components.dynamic_ocpp_evse.engine.load_builders import (
     _build_hot_water_tank_load,
     _build_plug_load,
     _build_power_station_load,
 )
-from custom_components.load_juggler.engine.readers import (
+from custom_components.dynamic_ocpp_evse.engine.readers import (
     _UNAVAILABLE,
     _read_entity,
     _read_fleet_member,
@@ -76,7 +76,7 @@ from custom_components.load_juggler.engine.readers import (
     _track_grid_stale,
 )
 
-COMPONENT = Path(__file__).resolve().parents[2] / "custom_components" / "load_juggler"
+COMPONENT = Path(__file__).resolve().parents[2] / "custom_components" / "dynamic_ocpp_evse"
 
 V = 230.0
 BREAKER = 25.0
@@ -1038,7 +1038,7 @@ def test_the_smoothing_time_constant_does_not_depend_on_the_refresh_rate():
     value after a given number of SECONDS must agree - rather than against a
     table of weights, which would just restate the formula.
     """
-    from custom_components.load_juggler.engine.readers import (
+    from custom_components.dynamic_ocpp_evse.engine.readers import (
         ema_alpha_for, set_ema_interval, _smooth,
     )
 
@@ -1072,7 +1072,7 @@ def test_a_slow_refresh_no_longer_means_a_slow_filter():
     could never track. Time-based, one sample at 60 s covers many time
     constants and is nearly unfiltered, which is correct: there is nothing
     between samples that far apart left to smooth."""
-    from custom_components.load_juggler.engine.readers import ema_alpha_for
+    from custom_components.dynamic_ocpp_evse.engine.readers import ema_alpha_for
 
     assert ema_alpha_for(60) > 0.99, ema_alpha_for(60)
     assert ema_alpha_for(10) > 0.8, ema_alpha_for(10)
@@ -1103,10 +1103,10 @@ def test_the_directional_fast_weight_is_its_own_time_constant():
     Asserted as a property: at each cadence the fast weight must be the one
     CTRL_FAST_TAU_S implies, and must stay faster than the slow weight, which
     is the whole point of the pair."""
-    from custom_components.load_juggler.engine.readers import (
+    from custom_components.dynamic_ocpp_evse.engine.readers import (
         _smooth_directional, ema_alpha_for, set_ema_interval,
     )
-    from custom_components.load_juggler.const import CTRL_FAST_TAU_S
+    from custom_components.dynamic_ocpp_evse.const import CTRL_FAST_TAU_S
 
     for dt in (1, 2, 3, 10):
         ema = {}
@@ -1139,8 +1139,8 @@ def test_the_permit_filter_smooths_in_seconds_not_in_cycles():
     Under test is the property, not the arithmetic: the SAME wall-clock span
     must close the same fraction of the error at any cadence."""
     from types import SimpleNamespace
-    from custom_components.load_juggler.control.smoothing import apply_smoothing
-    from custom_components.load_juggler.const import CONF_SITE_UPDATE_FREQUENCY
+    from custom_components.dynamic_ocpp_evse.control.smoothing import apply_smoothing
+    from custom_components.dynamic_ocpp_evse.const import CONF_SITE_UPDATE_FREQUENCY
 
     span_s = 10.0
     closed = {}
@@ -1169,7 +1169,7 @@ def test_the_permit_filter_smooths_in_seconds_not_in_cycles():
     # went back to 5.6 - reporting a filter regression where the only thing
     # that had changed was the tuning it was pinned to.
     import math
-    from custom_components.load_juggler.const import PERMIT_TAU_S
+    from custom_components.dynamic_ocpp_evse.const import PERMIT_TAU_S
 
     expected = 1.0 - math.exp(-span_s / PERMIT_TAU_S)
     for dt, frac in closed.items():
@@ -1185,8 +1185,8 @@ def test_the_ramp_closes_the_same_error_in_the_same_seconds_at_any_cadence():
     per cycle, so a 10 s site ramped with tau ~4.3 s where a 1 s site used
     ~6.2 s and tracked WORSE for a reason no setting described."""
     from types import SimpleNamespace
-    from custom_components.load_juggler.control.smoothing import apply_smoothing
-    from custom_components.load_juggler.const import CONF_SITE_UPDATE_FREQUENCY
+    from custom_components.dynamic_ocpp_evse.control.smoothing import apply_smoothing
+    from custom_components.dynamic_ocpp_evse.const import CONF_SITE_UPDATE_FREQUENCY
 
     span_s = 30.0
     closed = {}
@@ -1215,7 +1215,7 @@ def test_the_permit_filter_and_the_input_filter_share_one_time_constant():
     restated - a second copy of the formula would let them drift apart with no
     test to notice."""
     import inspect
-    from custom_components.load_juggler.control import smoothing
+    from custom_components.dynamic_ocpp_evse.control import smoothing
 
     src = inspect.getsource(smoothing)
     assert "ema_alpha_for" in src, "the control EMA must use the shared conversion"

@@ -43,10 +43,10 @@ bare export, every watt of it the battery's at night (4 000 W in
 grid-battery-power-unread-2kw-import).
 """
 
-from custom_components.load_juggler.calculations.target_calculator import (
+from custom_components.dynamic_ocpp_evse.calculations.target_calculator import (
     household_unknown,
 )
-from custom_components.load_juggler.engine.hub_result import (
+from custom_components.dynamic_ocpp_evse.engine.hub_result import (
     _build_hub_result,
 )
 

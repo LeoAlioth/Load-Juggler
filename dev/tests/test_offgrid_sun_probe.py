@@ -37,8 +37,8 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from .conftest import INPUT_GRID, input_options, with_inverter
 
-from custom_components.load_juggler import sensor as sensor_platform
-from custom_components.load_juggler.const import (
+from custom_components.dynamic_ocpp_evse import sensor as sensor_platform
+from custom_components.dynamic_ocpp_evse.const import (
     CONF_CHARGE_PAUSE_DURATION,
     CONF_CHARGE_RATE_UNIT,
     CONF_CHARGER_ID,
@@ -76,7 +76,7 @@ from custom_components.load_juggler.const import (
     SETTLE_DRAW_SECONDS,
     SUN_PROBE_MAX_PAUSE_S,
 )
-from custom_components.load_juggler.control import status
+from custom_components.dynamic_ocpp_evse.control import status
 
 from .closed_loop import clocked
 
@@ -663,7 +663,7 @@ async def test_the_car_shows_its_failed_tries_and_when_it_tries_next(hass, site)
     the attributes empty."""
     from homeassistant.util import dt as dt_util
 
-    from custom_components.load_juggler.entities.load_sensors import (
+    from custom_components.dynamic_ocpp_evse.entities.load_sensors import (
         LoadJugglerDeviceStatusSensor,
     )
 

@@ -14,9 +14,9 @@ from types import SimpleNamespace
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from .translation_steps import helps, labels
-from custom_components.load_juggler.config_flow.sections import flat_fields
-from custom_components.load_juggler import sensor as sensor_platform
-from custom_components.load_juggler.const import (
+from custom_components.dynamic_ocpp_evse.config_flow.sections import flat_fields
+from custom_components.dynamic_ocpp_evse import sensor as sensor_platform
+from custom_components.dynamic_ocpp_evse.const import (
     CONF_CHARGER_L1_PHASE,
     CONF_CHARGER_L2_PHASE,
     CONF_CHARGER_L3_PHASE,
@@ -249,10 +249,10 @@ import voluptuous as vol  # noqa: E402
 from homeassistant.config_entries import ConfigEntryState  # noqa: E402
 from homeassistant.data_entry_flow import FlowResultType  # noqa: E402
 
-from custom_components.load_juggler.config_flow.schemas import (  # noqa: E402
+from custom_components.dynamic_ocpp_evse.config_flow.schemas import (  # noqa: E402
     _variable_load_schema,
 )
-from custom_components.load_juggler.const import (  # noqa: E402
+from custom_components.dynamic_ocpp_evse.const import (  # noqa: E402
     CONF_VL_PHASE_MIN_INTERVAL,
     CONF_VL_PHASE_MULTI_ABOVE,
     CONF_VL_PHASE_SINGLE_BELOW,
@@ -399,7 +399,7 @@ def test_variable_load_strings_exist_in_both_languages():
     """Every field of both pages has a label and help text, and both errors
     exist, in en and sl alike."""
     fields = {str(k) for k in _variable_load_schema({}, 3).schema}
-    base = Path("custom_components/load_juggler")
+    base = Path("custom_components/dynamic_ocpp_evse")
     for name in ("translations/en.json", "translations/sl.json"):
         data = json.loads((base / name).read_text(encoding="utf-8"))
         for section, step, extra in (
@@ -417,7 +417,7 @@ def test_variable_load_strings_exist_in_both_languages():
 # ── Single-phase mode: sized on the legs it draws on (owner, 2026-10-21) ──
 
 
-from custom_components.load_juggler.const import (  # noqa: E402
+from custom_components.dynamic_ocpp_evse.const import (  # noqa: E402
     CONF_PHASE_B_CURRENT_ENTITY_ID,
     CONF_PHASE_C_CURRENT_ENTITY_ID,
     CONF_VL_CURRENT_L2_ENTITY_ID,
@@ -546,7 +546,7 @@ async def test_phase_advice_on_one_leg_reads_what_all_its_legs_could_take(hass):
     and C (2760 W on three legs) is between the thresholds: multi holds. To 2 A
     (1380 W): single, but only once the minimum time since the last change
     (5 min here) has passed."""
-    from custom_components.load_juggler.const import CONF_VL_PHASE_MIN_INTERVAL
+    from custom_components.dynamic_ocpp_evse.const import CONF_VL_PHASE_MIN_INTERVAL
 
     site = _site3(hass, **{CONF_VL_PHASE_MIN_INTERVAL: 5})
     world = World3(hass, house=[5.0, 5.0, 5.0], legs_on=1, value=16.0)
@@ -568,7 +568,7 @@ async def test_hold_keeps_the_multi_advice_while_all_legs_have_room(hass):
     goes to 0, but every phase still has 20 A of room, so the advice is what it
     would resume on - multi - and stays so past the minimum time between changes
     (5 min here), instead of dropping to the single of its 0 A."""
-    from custom_components.load_juggler.const import CONF_VL_PHASE_MIN_INTERVAL
+    from custom_components.dynamic_ocpp_evse.const import CONF_VL_PHASE_MIN_INTERVAL
 
     site = _site3(hass, **{CONF_VL_PHASE_MIN_INTERVAL: 5})
     world = World3(hass, house=[5.0, 5.0, 5.0], legs_on=3, value=16.0)
@@ -628,7 +628,7 @@ async def test_stale_grid_gives_an_idle_device_nothing(hass):
 
 
 async def test_unload_writes_the_fallback_setpoint_only_when_set(hass, mock_hub_entry):
-    from custom_components.load_juggler.const import CONF_VL_FALLBACK_SETPOINT
+    from custom_components.dynamic_ocpp_evse.const import CONF_VL_FALLBACK_SETPOINT
 
     mock_hub_entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(mock_hub_entry.entry_id)

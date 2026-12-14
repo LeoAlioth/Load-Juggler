@@ -1,9 +1,9 @@
-"""The dashboard cards: served from /load_juggler/<file>, kept as Lovelace resources."""
+"""The dashboard cards: served from /dynamic_ocpp_evse/<file>, kept as Lovelace resources."""
 
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
-from custom_components.load_juggler import cards
+from custom_components.dynamic_ocpp_evse import cards
 
 
 class _Resources:
@@ -55,14 +55,14 @@ async def test_each_card_is_served_under_load_juggler_and_kept_a_resource(tmp_pa
     hass = _hass(res, tmp_path)
     await cards.async_register_cards(hass, cards.CARD_FILES)
     paths = hass.http.async_register_static_paths.call_args.args[0]
-    assert [p.url_path for p in paths] == [f"/load_juggler/{n}" for n in cards.CARD_FILES]
+    assert [p.url_path for p in paths] == [f"/dynamic_ocpp_evse/{n}" for n in cards.CARD_FILES]
     urls = [c["url"] for c in res.created]
-    assert [u.split("?")[0] for u in urls] == [f"/load_juggler/{n}" for n in cards.CARD_FILES]
+    assert [u.split("?")[0] for u in urls] == [f"/dynamic_ocpp_evse/{n}" for n in cards.CARD_FILES]
     assert all("?v=" in u and len(u.split("?v=")[1]) == 10 for u in urls)
 
 
 async def test_an_existing_resource_is_updated_not_duplicated(tmp_path):
-    res = _Resources([{"id": "r1", "url": "/load_juggler/load-insights-card.js?v=old", "type": "module"}])
+    res = _Resources([{"id": "r1", "url": "/dynamic_ocpp_evse/load-insights-card.js?v=old", "type": "module"}])
     hass = _hass(res, tmp_path)
     await cards.async_register_cards(hass, ("load-insights-card.js",))
     assert res.created == []

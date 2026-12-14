@@ -1,10 +1,10 @@
 """The EVSE send gate: back-off after a failed send, slow while not Charging."""
-from custom_components.load_juggler.const import (
+from custom_components.dynamic_ocpp_evse.const import (
     EVSE_RT_SEND_BACKOFF_UNTIL,
     IDLE_SEND_INTERVAL_S,
     SEND_BACKOFF_S,
 )
-from custom_components.load_juggler.control.ocpp import send_slot_open
+from custom_components.dynamic_ocpp_evse.control.ocpp import send_slot_open
 
 INF = float("inf")
 

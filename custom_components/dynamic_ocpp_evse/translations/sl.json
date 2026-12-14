@@ -2964,7 +2964,7 @@
         },
         "inverter_readings_keep": {
             "options": {
-                "load_juggler": "Meritve Load Jugglerja",
+                "dynamic_ocpp_evse": "Meritve Load Jugglerja",
                 "insights": "Meritve Load Insightsa"
             }
         },

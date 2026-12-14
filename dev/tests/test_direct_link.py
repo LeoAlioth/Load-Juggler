@@ -4,13 +4,13 @@ Forecasts part's figure - found by unique id, so no rename can break it; a field
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.load_juggler.const import (
+from custom_components.dynamic_ocpp_evse.const import (
     CONF_EARLY_RATE_ENTITY_ID, CONF_EARLY_ROOM_ENTITY_ID, CONF_ENTITY_ID, CONF_FORECAST_EXCESS_FULL_ENTITY_ID,
     CONF_HUB_ENTRY_ID, CONF_NAME, CONF_PACING_ENERGY_ENTITY_ID, CONF_PACING_HORIZON_ENTITY_ID,
     CONF_SG_HOUSE_FORECAST_ENTITY_ID, CONF_SOC_LIMIT_NORMAL_ENTITY_ID, DOMAIN, ENTRY_TYPE, ENTRY_TYPE_FORECASTS,
     ENTRY_TYPE_HUB, ENTRY_TYPE_INVERTER,
 )
-from custom_components.load_juggler.insights.link import linked_entity
+from custom_components.dynamic_ocpp_evse.insights.link import linked_entity
 
 
 def _entry(hass, data, **options):

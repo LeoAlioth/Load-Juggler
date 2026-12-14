@@ -19,8 +19,8 @@ sys.path.insert(0, str(ROOT / "dev" / "tests" / "insights"))
 from homeassistant.core import State  # noqa: E402
 
 from _load import run_main  # noqa: E402
-import custom_components.load_juggler.insights.detection as D  # noqa: E402
-from custom_components.load_juggler.insights.const import CONF_INPUT_ENTITIES  # noqa: E402
+import custom_components.dynamic_ocpp_evse.insights.detection as D  # noqa: E402
+from custom_components.dynamic_ocpp_evse.insights.const import CONF_INPUT_ENTITIES  # noqa: E402
 
 T0 = datetime(2026, 11, 11, 6, 0, tzinfo=timezone.utc)
 

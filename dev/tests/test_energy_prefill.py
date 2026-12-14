@@ -16,8 +16,8 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.load_juggler.config_flow.sections import flat_fields
-from custom_components.load_juggler.const import (
+from custom_components.dynamic_ocpp_evse.config_flow.sections import flat_fields
+from custom_components.dynamic_ocpp_evse.const import (
     CONF_BATTERY_CAPACITY_ENTITY_ID,
     CONF_BATTERY_CAPACITY_KWH,
     CONF_BATTERY_POWER_ENTITY_ID,
@@ -38,7 +38,7 @@ from custom_components.load_juggler.const import (
 
 from .conftest import add_inverter
 
-HELPERS = "custom_components.load_juggler.config_flow.helpers"
+HELPERS = "custom_components.dynamic_ocpp_evse.config_flow.helpers"
 POWER = {"device_class": "power", "unit_of_measurement": "W"}
 
 HOME = {
@@ -325,7 +325,7 @@ async def test_hub_grid_without_a_dashboard_grid_meter_keeps_the_detection(hass:
 async def test_new_hub_takes_site_type_and_grid_meter_from_the_dashboard(hass: HomeAssistant, energy):
     """3.0.0: the hub is the site - grid-tied, its grid meter's device and total power from the
     dashboard, the breaker left empty; no grid source at all makes it off-grid."""
-    from custom_components.load_juggler.const import (
+    from custom_components.dynamic_ocpp_evse.const import (
         CONF_GRID_METER_DEVICE, CONF_GRID_TOTAL_POWER_ENTITY_ID, CONF_MAIN_BREAKER_RATING, CONF_SITE_TYPE,
         SITE_TYPE_GRID_TIED, SITE_TYPE_OFF_GRID,
     )
@@ -351,7 +351,7 @@ async def test_new_hub_takes_site_type_and_grid_meter_from_the_dashboard(hass: H
 
 
 async def test_configure_pages_never_prefill(hass: HomeAssistant, energy, mock_setup):
-    from custom_components.load_juggler.const import INVERTER_FEATURE_BATTERY, INVERTER_FEATURE_SOLAR
+    from custom_components.dynamic_ocpp_evse.const import INVERTER_FEATURE_BATTERY, INVERTER_FEATURE_SOLAR
 
     energy["prefs"] = KOZOLEC
     _states(hass, "sensor.mppt_150_70_pv_yield_power", "sensor.gx_device_dc_battery_power_inverted")
@@ -390,7 +390,7 @@ def test_a_suggested_phase_set_is_one_naming_family():
     input_power_l1 and again 0_line_1_input_power / 0_line_l2_input_power (the L2
     always 0); the new-hub page took phase B from the second family. A meter that
     only names its phases unevenly keeps them (test_grid_ct_detection's Huawei)."""
-    from custom_components.load_juggler.config_flow.helpers import _one_family
+    from custom_components.dynamic_ocpp_evse.config_flow.helpers import _one_family
 
     mp = "sensor.multiplus_ii_48_15000_200_100_id_276_"
     ids = [mp + "input_power_l1", mp + "0_line_1_input_power", mp + "0_line_l2_input_power"]

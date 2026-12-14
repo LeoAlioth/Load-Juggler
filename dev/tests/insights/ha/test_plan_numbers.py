@@ -7,9 +7,9 @@ import sys
 from types import SimpleNamespace as NS
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "..", ".."))
-from custom_components.load_juggler.insights import _async_options_changed  # noqa: E402
-from custom_components.load_juggler.insights.const import CONF_PLAN_FULL_SOC, CONF_PLAN_TARGET_MARGIN  # noqa: E402
-from custom_components.load_juggler.insights.number import PLAN_NUMBERS, PlanNumber  # noqa: E402
+from custom_components.dynamic_ocpp_evse.insights import _async_options_changed  # noqa: E402
+from custom_components.dynamic_ocpp_evse.insights.const import CONF_PLAN_FULL_SOC, CONF_PLAN_TARGET_MARGIN  # noqa: E402
+from custom_components.dynamic_ocpp_evse.insights.number import PLAN_NUMBERS, PlanNumber  # noqa: E402
 
 
 def setup(options):

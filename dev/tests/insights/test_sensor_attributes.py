@@ -21,7 +21,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _load import run_main  # noqa: E402
 
-SENSOR = Path(__file__).resolve().parents[3] / "custom_components" / "load_juggler" / "insights" / "sensor.py"
+SENSOR = Path(__file__).resolve().parents[3] / "custom_components" / "dynamic_ocpp_evse" / "insights" / "sensor.py"
 
 # Classes whose attributes are deliberately RECORDED - a handful of small
 # scalars each, worth having a history of.

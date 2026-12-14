@@ -10,6 +10,13 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-14-merge-insights-design.md`
 
+> **Superseded 2026-12-14 (the owner): the domain stays `dynamic_ocpp_evse`.** Home Assistant's Marketplace
+> refuses an update whose release changes an installed repository's domain, and uninstalling is refused while
+> config entries exist (core #197217); stage 0 also showed the new domain is never loaded on its own. So
+> Load Juggler's 2.x entries migrate in place (`async_migrate_entry`), only the `load_insights` entry is
+> imported (after Home Assistant has started), and only `load_insights.*` service names are aliased. Wherever
+> this document says `load_juggler` as a domain, read `dynamic_ocpp_evse`. The rename is parked as Gitea #56.
+
 ## Global Constraints
 
 - Domain `load_juggler`; the old domains are `dynamic_ocpp_evse` and `load_insights` (constants `LEGACY_JUGGLER_DOMAIN`, `LEGACY_INSIGHTS_DOMAIN`).

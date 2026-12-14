@@ -13,12 +13,12 @@ outlast the readout's own longest gap, as the stuck-readout watch learned it.
 import asyncio
 import time
 
-from custom_components.load_juggler.const import (
+from custom_components.dynamic_ocpp_evse.const import (
     CONF_CHARGER_ID,
     CONF_EVSE_CURRENT_OFFERED_ENTITY_ID,
     EVSE_RT_READOUT_WATCH,
 )
-from custom_components.load_juggler.control.compliance import check_profile_compliance
+from custom_components.dynamic_ocpp_evse.control.compliance import check_profile_compliance
 
 
 class FakeState:

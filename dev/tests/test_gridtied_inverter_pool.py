@@ -42,8 +42,8 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from .conftest import INPUT_GRID, INPUT_NONE, input_options, with_inverter
 
-from custom_components.load_juggler import sensor as sensor_platform
-from custom_components.load_juggler.const import (
+from custom_components.dynamic_ocpp_evse import sensor as sensor_platform
+from custom_components.dynamic_ocpp_evse.const import (
     CONF_BATTERY_MAX_CHARGE_POWER,
     CONF_BATTERY_MAX_DISCHARGE_POWER,
     CONF_BATTERY_POWER_ENTITY_ID,
@@ -76,7 +76,7 @@ from custom_components.load_juggler.const import (
     ENTRY_TYPE_HUB,
     ENTRY_TYPE_LOAD,
 )
-from custom_components.load_juggler.engine import hub_calculation
+from custom_components.dynamic_ocpp_evse.engine import hub_calculation
 
 from .closed_loop import clocked
 
@@ -511,7 +511,7 @@ async def test_solar_remaining_is_the_sun_the_house_leaves(hass, site):
     battery's discharge carrying the car - handed back as export - was
     published as spare sun.
     """
-    from custom_components.load_juggler.sensor import (
+    from custom_components.dynamic_ocpp_evse.sensor import (
         LoadJugglerHubDataSensor,
         HUB_SENSOR_DEFINITIONS,
     )
@@ -589,7 +589,7 @@ async def test_meter_only_solar_power_is_the_sun_not_the_battery(
     The forecast observers take no part: they learn from fleet.solar_total,
     which is None wherever no member knows its production.
     """
-    from custom_components.load_juggler.sensor import (
+    from custom_components.dynamic_ocpp_evse.sensor import (
         LoadJugglerHubDataSensor,
         HUB_SENSOR_DEFINITIONS,
     )
@@ -655,7 +655,7 @@ async def test_solar_remaining_is_unknown_with_the_battery_unread(hass, site):
     meter shows no export and the figure read 0 W.) What the car is offered
     is unchanged.
     """
-    from custom_components.load_juggler.sensor import (
+    from custom_components.dynamic_ocpp_evse.sensor import (
         LoadJugglerHubDataSensor,
         HUB_SENSOR_DEFINITIONS,
     )

@@ -2964,7 +2964,7 @@
         },
         "inverter_readings_keep": {
             "options": {
-                "load_juggler": "Load Juggler's readings",
+                "dynamic_ocpp_evse": "Load Juggler's readings",
                 "insights": "Load Insights' readings"
             }
         },

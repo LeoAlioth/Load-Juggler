@@ -1,6 +1,6 @@
 """Import the pure tier without executing the component package.
 
-``custom_components/load_juggler/__init__.py`` imports Home Assistant, which
+``custom_components/dynamic_ocpp_evse/__init__.py`` imports Home Assistant, which
 the pure tier must never need. Register stub parent packages whose only job
 is to carry ``__path__``, then import the pure modules normally through them.
 """
@@ -10,27 +10,27 @@ import types
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-INSIGHTS = ROOT / "custom_components" / "load_juggler" / "insights"
+INSIGHTS = ROOT / "custom_components" / "dynamic_ocpp_evse" / "insights"
 
 
 def load(name: str):
     """``load("core.profile")`` -> that module, HA-free."""
     for pkg, path in (
         ("custom_components", ROOT / "custom_components"),
-        ("custom_components.load_juggler", ROOT / "custom_components" / "load_juggler"),
-        ("custom_components.load_juggler.insights", INSIGHTS),
+        ("custom_components.dynamic_ocpp_evse", ROOT / "custom_components" / "dynamic_ocpp_evse"),
+        ("custom_components.dynamic_ocpp_evse.insights", INSIGHTS),
     ):
         if pkg not in sys.modules:
             m = types.ModuleType(pkg)
             m.__path__ = [str(path)]
             sys.modules[pkg] = m
-    return importlib.import_module(f"custom_components.load_juggler.insights.{name}")
+    return importlib.import_module(f"custom_components.dynamic_ocpp_evse.insights.{name}")
 
 
 def load_component(name: str):
     """``load_component("phases")`` -> a pure module at the package root, HA-free."""
     load("core")  # registers the stub packages
-    return importlib.import_module(f"custom_components.load_juggler.{name}")
+    return importlib.import_module(f"custom_components.dynamic_ocpp_evse.{name}")
 
 
 def run_main(namespace: dict) -> None:

@@ -15,8 +15,8 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "dev" / "tests" / "insights"))
 
 from _load import run_main  # noqa: E402
-import custom_components.load_juggler.insights.detection as D  # noqa: E402
-from custom_components.load_juggler.insights.const import CONF_DETECTION, CONF_INVERTERS, GRID_PREFIX  # noqa: E402
+import custom_components.dynamic_ocpp_evse.insights.detection as D  # noqa: E402
+from custom_components.dynamic_ocpp_evse.insights.const import CONF_DETECTION, CONF_INVERTERS, GRID_PREFIX  # noqa: E402
 
 TOTAL = "sensor.solaredge_i2_ac_power"
 M1 = {p: f"sensor.solaredge_i2_m1_ac_power_{p}" for p in "abc"}

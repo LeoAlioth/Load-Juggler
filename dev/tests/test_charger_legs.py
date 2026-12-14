@@ -12,9 +12,9 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.load_juggler.legacy.juggler import async_upgrade as async_migrate_entry  # the 2.x chain
-from custom_components.load_juggler.config_flow.helpers import _fill_hidden_legs
-from custom_components.load_juggler.const import (
+from custom_components.dynamic_ocpp_evse.legacy.juggler import async_upgrade as async_migrate_entry  # the 2.x chain
+from custom_components.dynamic_ocpp_evse.config_flow.helpers import _fill_hidden_legs
+from custom_components.dynamic_ocpp_evse.const import (
     CONF_CHARGE_PAUSE_DURATION,
     CONF_CHARGE_RATE_UNIT,
     CONF_CHARGER_ID,
@@ -35,7 +35,7 @@ from custom_components.load_juggler.const import (
     ENTRY_TYPE,
     ENTRY_TYPE_LOAD,
 )
-from custom_components.load_juggler.helpers import (
+from custom_components.dynamic_ocpp_evse.helpers import (
     stored_legs,
     unuse_repeated_legs,
     validate_charger_settings,
@@ -145,7 +145,7 @@ def test_phase_count_is_the_set_legs():
 async def test_engine_builds_phases_and_mask_from_the_legs(
     hass: HomeAssistant, mock_hub_entry, legs, phases, mask
 ):
-    from custom_components.load_juggler.engine.load_builders import (
+    from custom_components.dynamic_ocpp_evse.engine.load_builders import (
         _build_evse_load,
     )
 
@@ -166,7 +166,7 @@ async def test_engine_builds_phases_and_mask_from_the_legs(
 def test_one_phase_charger_gets_its_16_amps_on_one_phase_only():
     """A L1-only charger is one 16 A leg on its phase - never three legs'
     worth - and the calculation permits it exactly what a phases=1 load gets."""
-    from custom_components.load_juggler.calculations.models import LoadContext
+    from custom_components.dynamic_ocpp_evse.calculations.models import LoadContext
 
     load = LoadContext(
         load_id="x", entity_id="x", min_current=6, max_current=16, phases=1,

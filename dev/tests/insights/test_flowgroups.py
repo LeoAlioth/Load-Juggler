@@ -1,4 +1,4 @@
-"""The setup pages' headings (custom_components/load_juggler/insights/flowgroups.py).
+"""The setup pages' headings (custom_components/dynamic_ocpp_evse/insights/flowgroups.py).
 
 Every grouped field must be labelled under its section in both languages, every
 section must have a heading, no grouped label may be left behind at the top of
@@ -11,7 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _load import load, run_main  # noqa: E402
 
-BASE = Path(__file__).resolve().parents[3] / "custom_components" / "load_juggler" / "insights"
+BASE = Path(__file__).resolve().parents[3] / "custom_components" / "dynamic_ocpp_evse" / "insights"
 GROUPS = load("flowgroups")
 PARTS = (("options", GROUPS.OPTIONS),)   # the parts are created by Load Juggler's flow (3.0.0)
 

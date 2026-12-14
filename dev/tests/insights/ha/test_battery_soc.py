@@ -12,7 +12,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "dev" / "tests" / "insights"))
 
 from _load import run_main  # noqa: E402
-import custom_components.load_juggler.insights.coordinator as C  # noqa: E402
+import custom_components.dynamic_ocpp_evse.insights.coordinator as C  # noqa: E402
 
 SITE = SimpleNamespace(battery_soc=["sensor.soc"])
 HISTORY = ((1.0, 80.0), (2.0, 84.5))

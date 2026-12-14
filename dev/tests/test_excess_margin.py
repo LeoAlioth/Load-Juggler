@@ -24,12 +24,12 @@ margin the load-off surplus by conservation.
 
 import pytest
 
-from custom_components.load_juggler.calculations import (
+from custom_components.dynamic_ocpp_evse.calculations import (
     excess_margin,
     reconstructed_export_power,
 )
-from custom_components.load_juggler.const import EXCESS_URGENCY_TIER
-from custom_components.load_juggler.calculations.models import (
+from custom_components.dynamic_ocpp_evse.const import EXCESS_URGENCY_TIER
+from custom_components.dynamic_ocpp_evse.calculations.models import (
     LoadContext,
     PhaseValues,
     SiteContext,

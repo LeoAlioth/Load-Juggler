@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from custom_components.load_juggler.calculations.forecast_excess import (
+from custom_components.dynamic_ocpp_evse.calculations.forecast_excess import (
     FORECAST_EXCESS_MIN_KWH,
     early_blocker,
     early_group,
@@ -20,14 +20,14 @@ from custom_components.load_juggler.calculations.forecast_excess import (
     forecast_excess_verdict,
     starts_early,
 )
-from custom_components.load_juggler.calculations.pacing import pace_watts
-from custom_components.load_juggler.calculations.models import (
+from custom_components.dynamic_ocpp_evse.calculations.pacing import pace_watts
+from custom_components.dynamic_ocpp_evse.calculations.models import (
     LoadContext,
     PhaseConstraints,
     PhaseValues,
     SiteContext,
 )
-from custom_components.load_juggler.calculations.target_calculator import (
+from custom_components.dynamic_ocpp_evse.calculations.target_calculator import (
     _calculate_excess_available,
     _excess_permits,
     _excess_phase_is_importing,
@@ -36,7 +36,7 @@ from custom_components.load_juggler.calculations.target_calculator import (
     excess_figures,
     excess_margin,
 )
-from custom_components.load_juggler.const import (
+from custom_components.dynamic_ocpp_evse.const import (
     BEHAVIOR_BINARY_EXCESS,
     BEHAVIOR_SOLAR_ONLY,
     BEHAVIOR_SOLAR_PRIORITY,
@@ -49,12 +49,12 @@ from custom_components.load_juggler.const import (
     FORECAST_EXCESS_SOURCE_TARGET,
     FORECAST_SOC_HYSTERESIS,
 )
-from custom_components.load_juggler.engine.hub_calculation import (
+from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
     _apply_forecast_excess,
     _load_watts,
     _publish_early_start,
 )
-from custom_components.load_juggler.control.status import with_early_start
+from custom_components.dynamic_ocpp_evse.control.status import with_early_start
 
 MIN, TARGET = 20.0, 80.0
 
@@ -389,12 +389,12 @@ def _rig(hass, **extra):
     from freezegun import freeze_time
     from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-    from custom_components.load_juggler.const import (
+    from custom_components.dynamic_ocpp_evse.const import (
         CONF_PACING_ENERGY_ENTITY_ID,
         CONF_PACING_HORIZON_ENTITY_ID,
         DOMAIN,
     )
-    from custom_components.load_juggler.engine.hub_calculation import (
+    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
         run_hub_calculation,
     )
 
@@ -534,7 +534,7 @@ def test_early_group_shares_the_energy_and_starts_together_at_full_power():
 
 
 def test_early_blocker_names_why_a_load_sits_out():
-    from custom_components.load_juggler.const import DEVICE_TYPE_EVSE, DEVICE_TYPE_HOT_WATER_TANK
+    from custom_components.dynamic_ocpp_evse.const import DEVICE_TYPE_EVSE, DEVICE_TYPE_HOT_WATER_TANK
 
     ev = LoadContext(load_id="ev", entity_id="ev", min_current=6, max_current=16, phases=1,
                      device_type=DEVICE_TYPE_EVSE, connector_status="Available")
@@ -599,7 +599,7 @@ def test_the_engine_starts_every_taker_together_when_the_group_is_due():
 
 
 def test_a_blocked_load_says_why_and_the_group_says_when_and_how_much():
-    from custom_components.load_juggler.const import DOMAIN
+    from custom_components.dynamic_ocpp_evse.const import DOMAIN
 
     entry = _entry(**{CONF_FORECAST_EXCESS_ENABLED: True})
     boiler, other, full = _tank(), _tank(), _tank(thermal_headroom_k=0.5)
@@ -618,7 +618,7 @@ def test_a_blocked_load_says_why_and_the_group_says_when_and_how_much():
 
 
 def test_a_waiting_load_says_when_it_will_start_and_at_what_power():
-    from custom_components.load_juggler.const import DOMAIN
+    from custom_components.dynamic_ocpp_evse.const import DOMAIN
 
     waiting, due = _tank(early_start_ok=False), _tank(early_start_ok=True)
     due.load_id = "due"
@@ -648,8 +648,8 @@ def test_the_note_names_the_time_the_group_actually_starts():
     from datetime import datetime, timedelta, timezone
     from unittest.mock import patch
 
-    from custom_components.load_juggler.calculations.forecast_excess import early_group
-    from custom_components.load_juggler.const import DOMAIN
+    from custom_components.dynamic_ocpp_evse.calculations.forecast_excess import early_group
+    from custom_components.dynamic_ocpp_evse.const import DOMAIN
 
     site = _site()
     site.loads = [_tank(early_start_ok=False), _tank(early_start_ok=False)]
@@ -657,8 +657,8 @@ def test_the_note_names_the_time_the_group_actually_starts():
     planned, hours = 2.4, 8.0
     now = datetime(2026, 11, 23, 5, 0, tzinfo=timezone.utc)
     hass = SimpleNamespace(data={DOMAIN: {"loads": {"tank": {}, "other": {}}}})
-    with patch("custom_components.load_juggler.engine.hub_calculation.dt_util.utcnow", return_value=now), \
-            patch("custom_components.load_juggler.engine.hub_calculation.dt_util.as_local", side_effect=lambda t: t):
+    with patch("custom_components.dynamic_ocpp_evse.engine.hub_calculation.dt_util.utcnow", return_value=now), \
+            patch("custom_components.dynamic_ocpp_evse.engine.hub_calculation.dt_util.as_local", side_effect=lambda t: t):
         _publish_early_start(hass, {"_excess_by_forecast_on": True}, site, planned, hours, False)
     note = hass.data[DOMAIN]["loads"]["tank"]["early_start_note"]
     hhmm = note.split()[2]
@@ -682,7 +682,7 @@ def test_a_load_not_due_does_not_start_on_the_top_up():
 def test_a_tank_at_its_normal_setpoint_still_gets_the_note_and_counts_as_a_taker():
     # a Normal-mode tank is not an Excess BEHAVIOUR until it boosts, but its boost
     # setpoint reads the verdict, so it waits its turn like one
-    from custom_components.load_juggler.const import (
+    from custom_components.dynamic_ocpp_evse.const import (
         BEHAVIOR_FULL_POWER, DEVICE_TYPE_HOT_WATER_TANK, DOMAIN,
     )
 

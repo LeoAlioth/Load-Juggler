@@ -30,7 +30,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from .conftest import INPUT_GRID, input_options, with_inverter
 
-from custom_components.load_juggler.const import (
+from custom_components.dynamic_ocpp_evse.const import (
     CONF_BATTERY_MAX_CHARGE_POWER,
     CONF_BATTERY_MAX_DISCHARGE_POWER,
     CONF_BATTERY_POWER_ENTITY_ID,
@@ -186,7 +186,7 @@ async def test_a_one_reading_house_transient_is_still_filtered(hass):
     The budget is the filter's own weight on the spike, plus the permit's
     0.1 A rounding.
     """
-    from custom_components.load_juggler.const import ema_alpha_for
+    from custom_components.dynamic_ocpp_evse.const import ema_alpha_for
 
     spike_a = SPIKE_W / V
     trace = await _run(

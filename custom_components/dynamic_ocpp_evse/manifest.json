@@ -1,5 +1,5 @@
 {
-  "domain": "load_juggler",
+  "domain": "dynamic_ocpp_evse",
   "name": "Load Juggler",
   "documentation": "https://github.com/LeoAlioth/Load-Juggler",
   "issue_tracker": "https://github.com/LeoAlioth/Load-Juggler/issues",

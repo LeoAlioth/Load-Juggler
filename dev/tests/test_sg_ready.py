@@ -1,9 +1,9 @@
 """JUG-24: the SG Ready state machine (calculations/sg_ready.py) - pure, no Home Assistant."""
 import pytest
 
-from custom_components.load_juggler.calculations import sg_ready as sg
-from custom_components.load_juggler.calculations.models import PhaseValues, SiteContext
-from custom_components.load_juggler.calculations.target_calculator import grid_headroom_w
+from custom_components.dynamic_ocpp_evse.calculations import sg_ready as sg
+from custom_components.dynamic_ocpp_evse.calculations.models import PhaseValues, SiteContext
+from custom_components.dynamic_ocpp_evse.calculations.target_calculator import grid_headroom_w
 
 CFG = sg.SgConfig(breaker_hold_s=0.0)  # the debounce has its own tests below
 MARGIN = 500.0
@@ -308,7 +308,7 @@ def test_max_import_overload_that_drops_under_starts_the_two_minutes_over():
 
 
 def test_the_two_headrooms_are_kept_apart():
-    from custom_components.load_juggler.calculations.target_calculator import grid_headrooms_w
+    from custom_components.dynamic_ocpp_evse.calculations.target_calculator import grid_headrooms_w
     site = _site(cons=(10.0, 0.0, 0.0), max_grid_import_power=2000)
     breaker, imported = grid_headrooms_w(site, "A")
     assert breaker == pytest.approx(15 * 230) and imported == pytest.approx(2000 - 2300)

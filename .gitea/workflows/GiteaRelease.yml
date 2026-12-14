@@ -2,7 +2,7 @@ name: Release
 
 # The per-integration settings of the release build.
 env:
-  COMPONENT: load_juggler        # custom_components/<this>, whose manifest.json has the version
+  COMPONENT: dynamic_ocpp_evse     # custom_components/<this>, whose manifest.json has the version
   ZIP: load-juggler.zip          # the release asset - hacs.json's filename
   GH_REPO: LeoAlioth/Load-Juggler     # the GitHub repository HACS reads
   RELEASE_NAME: Load Juggler          # releases are titled "<this> <tag>"

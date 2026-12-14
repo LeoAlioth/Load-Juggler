@@ -15,7 +15,7 @@ from _load import load, run_main  # noqa: E402
 
 A = load("core.autoname")
 C = load("core.classify")
-BASE = Path(__file__).resolve().parents[3] / "custom_components" / "load_juggler" / "insights"
+BASE = Path(__file__).resolve().parents[3] / "custom_components" / "dynamic_ocpp_evse" / "insights"
 
 FLAT = [100.0] * 24
 NIGHT = [188, 149, 169, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 24, 113, 160, 132]

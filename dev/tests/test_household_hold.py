@@ -10,11 +10,11 @@ engine hands the real household's power out as phantom headroom.
 ``hold_per_phase_floor`` bridges that window: instant rise, wall-clock decay.
 """
 
-from custom_components.load_juggler.calculations.models import PhaseValues
-from custom_components.load_juggler.calculations.utils import (
+from custom_components.dynamic_ocpp_evse.calculations.models import PhaseValues
+from custom_components.dynamic_ocpp_evse.calculations.utils import (
     hold_per_phase_floor,
 )
-from custom_components.load_juggler.const.common import (
+from custom_components.dynamic_ocpp_evse.const.common import (
     HOUSEHOLD_HOLD_BRIDGE_SECONDS,
     HOUSEHOLD_HOLD_RESIDUAL,
 )

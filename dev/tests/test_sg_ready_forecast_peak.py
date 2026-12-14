@@ -8,9 +8,9 @@ from datetime import timedelta
 
 from homeassistant.util import dt as dt_util
 
-from custom_components.load_juggler.calculations import sg_ready as sg
-from custom_components.load_juggler.calculations.target_calculator import grid_supply_w
-from custom_components.load_juggler.const import CONF_SG_HOUSE_FORECAST_ENTITY_ID
+from custom_components.dynamic_ocpp_evse.calculations import sg_ready as sg
+from custom_components.dynamic_ocpp_evse.calculations.target_calculator import grid_supply_w
+from custom_components.dynamic_ocpp_evse.const import CONF_SG_HOUSE_FORECAST_ENTITY_ID
 
 from .test_sg_ready_engine import Hass, decide, device, site, state_of
 

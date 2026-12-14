@@ -1,5 +1,5 @@
-"""The import of the old dynamic_ocpp_evse / load_insights entries (3.0.0, spec 6.2 steps 1-3). The new entries'
-setup is patched away, so only what the import creates is checked."""
+"""The import of the load_insights entry (3.0.0, spec 6.2 steps 1-3); Load Juggler's own entries keep their domain
+and migrate in place. The new entries' setup is patched away, so only what the import creates is checked."""
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -7,8 +7,8 @@ import pytest
 from homeassistant.helpers import device_registry as dr, entity_registry as er, issue_registry as ir
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.load_juggler import migration
-from custom_components.load_juggler.const import DOMAIN
+from custom_components.dynamic_ocpp_evse import migration
+from custom_components.dynamic_ocpp_evse.const import DOMAIN
 
 OLD = "dynamic_ocpp_evse"
 
@@ -18,7 +18,7 @@ def _no_setup():
     async def nothing(hass):
         return SimpleNamespace(grid_import=[], grid_export=[], grid_power=[]), {}
 
-    with patch("custom_components.load_juggler.async_setup_entry", return_value=True), \
+    with patch("custom_components.dynamic_ocpp_evse.async_setup_entry", return_value=True), \
          patch.object(migration, "_dashboard", nothing):
         yield
 
@@ -45,48 +45,39 @@ def _two_hubs(hass):
     return a, b, load, inv
 
 
-async def test_one_new_entry_per_old_entry_in_order(hass):
-    a, b, load, inv = _two_hubs(hass)
-    order = [e.entry_id for e in migration.legacy_entries(hass)[0]]
-    assert order[:2] == [a.entry_id, b.entry_id] and order[2:] == [load.entry_id, inv.entry_id]
-    idmap = await migration.async_import_all(hass)
-    assert set(idmap) == {a.entry_id, b.entry_id, load.entry_id, inv.entry_id}
-    new = _new(hass)
-    assert new[load.entry_id].data["entry_type"] == "load" and new[load.entry_id].data["load_priority"] == 1
-    assert new[b.entry_id].options["site_type"] == "off_grid" and new[a.entry_id].options["site_type"] == "grid_tied"
+def _li(hass, options=None, **kw):
+    return _old(hass, "load_insights", {"name": "Home"}, options or {}, version=1, minor=1, **kw)
 
 
-async def test_each_child_points_at_its_own_hubs_new_entry(hass):
-    a, b, load, inv = _two_hubs(hass)
-    idmap = await migration.async_import_all(hass)
-    new = _new(hass)
-    assert new[load.entry_id].data["hub_entry_id"] == idmap[b.entry_id]
-    assert new[inv.entry_id].data["hub_entry_id"] == idmap[a.entry_id]
-
-
-async def test_a_discovered_charger_keeps_its_unique_id_in_the_new_domain(hass):
-    _, _, load, _ = _two_hubs(hass)
-    await migration.async_import_all(hass)
-    assert _new(hass)[load.entry_id].unique_id == f"{DOMAIN}_cp1"
-
-
-async def test_old_entries_are_disabled_not_removed(hass):
+async def test_only_the_insights_entry_is_imported(hass):
     a, *_ = _two_hubs(hass)
+    li = _li(hass)
+    assert migration.legacy_entries(hass) == [li]
+    idmap = await migration.async_import_all(hass)
+    assert set(idmap) == {li.entry_id}
+    assert hass.config_entries.async_get_entry(a.entry_id).disabled_by is None
+
+
+async def test_the_old_insights_entry_is_disabled_not_removed(hass):
+    _two_hubs(hass)
+    li = _li(hass)
     await migration.async_import_all(hass)
-    assert hass.config_entries.async_get_entry(a.entry_id).disabled_by is not None
+    assert hass.config_entries.async_get_entry(li.entry_id).disabled_by is not None
 
 
-async def test_an_old_entry_the_user_had_disabled_gives_a_disabled_new_entry(hass):
+async def test_an_insights_entry_the_user_had_disabled_gives_disabled_parts(hass):
     from homeassistant.config_entries import ConfigEntryDisabler
 
-    a = _old(hass, OLD, {"entry_type": "hub", "name": "A", "entity_id": "a"}, disabled_by=ConfigEntryDisabler.USER)
+    _two_hubs(hass)
+    li = _li(hass, disabled_by=ConfigEntryDisabler.USER)
     await migration.async_import_all(hass)
-    new = _new(hass)[a.entry_id]
+    new = _new(hass)[li.entry_id]
     assert new.disabled_by is not None and new.data["migrated_from"]["was_disabled"] is True
 
 
 async def test_running_the_import_twice_creates_nothing_new(hass):
     _two_hubs(hass)
+    _li(hass)
     await migration.async_import_all(hass)
     count = len(hass.config_entries.async_entries(DOMAIN))
     await migration.async_import_all(hass)
@@ -101,10 +92,12 @@ async def test_the_insights_entry_splits_into_detection_and_forecasts(hass):
     idmap = await migration.async_import_all(hass)
     parts = [e for e in hass.config_entries.async_entries(DOMAIN) if e.data.get("entry_type") in ("detection", "forecasts")]
     by = {e.data["entry_type"]: e for e in parts}
+    assert all(not isinstance(e.data.get("migrated_from"), dict) or e.data["migrated_from"]["domain"] == "load_insights"
+               for e in hass.config_entries.async_entries(DOMAIN))
     assert by["detection"].options == {"detection": {"x": 1}}
     assert by["forecasts"].options["weather_entity"] == "weather.home"
     assert by["forecasts"].options["input_entities"] == ["binary_sensor.d"]
-    assert {e.data["hub_entry_id"] for e in parts} == {idmap[a.entry_id]}
+    assert {e.data["hub_entry_id"] for e in parts} == {a.entry_id}
     assert idmap[li.entry_id] == by["forecasts"].entry_id
 
 
@@ -189,7 +182,7 @@ async def test_the_import_waits_until_home_assistant_has_started(hass):
     from homeassistant.core import CoreState
     from homeassistant.setup import async_setup_component
 
-    _old(hass, OLD, {"entry_type": "hub", "name": "A", "entity_id": "a"})
+    _li(hass)
     hass.set_state(CoreState.starting)
     with patch.object(migration, "async_import_all") as run:
         assert await async_setup_component(hass, DOMAIN, {})

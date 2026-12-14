@@ -15,7 +15,7 @@ until the load draws for 5 min.
 import asyncio
 import logging
 
-from custom_components.load_juggler.const import (
+from custom_components.dynamic_ocpp_evse.const import (
     CONF_EARLY_RATE_ENTITY_ID,
     CONF_PLUG_POWER_MONITOR_ENTITY_ID,
     CONF_PLUG_POWER_RATING,
@@ -23,8 +23,8 @@ from custom_components.load_juggler.const import (
     CONF_PLUG_SWITCH_ENTITY_ID,
     DOMAIN,
 )
-from custom_components.load_juggler.control.plug import send_plug_command
-from custom_components.load_juggler.entities.load_sensors import (
+from custom_components.dynamic_ocpp_evse.control.plug import send_plug_command
+from custom_components.dynamic_ocpp_evse.entities.load_sensors import (
     LoadJugglerPlugStatusSensor,
 )
 

@@ -13,18 +13,18 @@ turn_off powers down the whole unit.
 
 import asyncio
 
-from custom_components.load_juggler.const import (
+from custom_components.dynamic_ocpp_evse.const import (
     DOMAIN,
     CONF_CLIMATE_ENTITY_ID,
     CONF_CONNECTED_TO_PHASE,
     CONF_HEATING_ELEMENT_POWER,
     CONF_TANK_POWER_ENTITY_ID,
 )
-from custom_components.load_juggler.control.hot_water_tank import (
+from custom_components.dynamic_ocpp_evse.control.hot_water_tank import (
     send_hot_water_tank_command,
 )
-from custom_components.load_juggler.entities.mixins import LoadEntityMixin
-from custom_components.load_juggler.engine.load_builders import (
+from custom_components.dynamic_ocpp_evse.entities.mixins import LoadEntityMixin
+from custom_components.dynamic_ocpp_evse.engine.load_builders import (
     _build_hot_water_tank_load,
 )
 

@@ -16,11 +16,11 @@ import asyncio
 import time
 from datetime import datetime, timedelta, timezone
 
-from custom_components.load_juggler.const import (
+from custom_components.dynamic_ocpp_evse.const import (
     CONF_CHARGER_ID,
     CONF_EVSE_CURRENT_OFFERED_ENTITY_ID,
 )
-from custom_components.load_juggler.control.compliance import check_profile_compliance
+from custom_components.dynamic_ocpp_evse.control.compliance import check_profile_compliance
 
 NOW = datetime.now(timezone.utc)
 

@@ -170,8 +170,8 @@ def _seed_v2_options(options: dict, data) -> None:
 
 
 async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """3.x steps. A 2.x entry (never written under this domain; the import brings the old domain's) goes through
-    the old chain in legacy/ and then to 3.1."""
+    """3.x steps. A 2.x entry goes through the old chain in legacy/ and then to 3.1, in place (the domain stays
+    dynamic_ocpp_evse: the Marketplace refuses an update that changes it, Gitea #56)."""
     if entry.version > 3:
         return False
     if entry.version < 3:
@@ -230,7 +230,7 @@ async def async_setup(hass: HomeAssistant, config: dict):
     # 3.0.0: the old dynamic_ocpp_evse / load_insights entries become load_juggler ones, in the background
     from .migration import legacy_entries
 
-    if legacy_entries(hass)[0]:
+    if legacy_entries(hass):
         from homeassistant.helpers.start import async_at_started
 
         from . import migration

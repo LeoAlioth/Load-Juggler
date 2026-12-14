@@ -4,14 +4,14 @@ control and by Insights; a readings-only inverter is Insights' alone."""
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 
-from custom_components.load_juggler.const import (
+from custom_components.dynamic_ocpp_evse.const import (
     CONF_ENTITY_ID, CONF_HUB_ENTRY_ID, CONF_INSIGHTS_READINGS, CONF_INVERTER_INPUT_IS_GRID,
     CONF_INVERTER_OUTPUT_PHASE_A_ENTITY_ID, CONF_INVERTER_OUTPUT_PHASE_B_ENTITY_ID,
     CONF_INVERTER_OUTPUT_PHASE_C_ENTITY_ID, CONF_INVERTER_READINGS_ONLY, CONF_NAME, DOMAIN, ENTRY_TYPE,
     ENTRY_TYPE_HUB, ENTRY_TYPE_INVERTER,
 )
-from custom_components.load_juggler.insights.runtime import site_inverters, topology_of
-from custom_components.load_juggler.registry import get_inverters_for_hub
+from custom_components.dynamic_ocpp_evse.insights.runtime import site_inverters, topology_of
+from custom_components.dynamic_ocpp_evse.registry import get_inverters_for_hub
 
 OUT = (CONF_INVERTER_OUTPUT_PHASE_A_ENTITY_ID, CONF_INVERTER_OUTPUT_PHASE_B_ENTITY_ID,
        CONF_INVERTER_OUTPUT_PHASE_C_ENTITY_ID)
@@ -96,7 +96,7 @@ async def test_choosing_one_description_drops_the_other_and_the_repair(hass, moc
         ir.async_create_issue(hass, DOMAIN, f"inverter_readings_differ_{inv.entry_id}", is_fixable=False,
                               severity=ir.IssueSeverity.WARNING, translation_key="inverter_readings_differ")
 
-    await _keep(hass, juggler, "load_juggler")
+    await _keep(hass, juggler, "dynamic_ocpp_evse")
     assert CONF_INSIGHTS_READINGS not in juggler.options and juggler.options[OUT[0]] == "sensor.deye_load_l1"
     assert ir.async_get(hass).async_get_issue(DOMAIN, f"inverter_readings_differ_{juggler.entry_id}") is None
 

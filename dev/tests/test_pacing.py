@@ -13,21 +13,21 @@ from types import SimpleNamespace
 
 import pytest
 
-from custom_components.load_juggler.calculations.models import (
+from custom_components.dynamic_ocpp_evse.calculations.models import (
     LoadContext,
     PhaseConstraints,
     PhaseValues,
     SiteContext,
 )
-from custom_components.load_juggler.calculations.pacing import (
+from custom_components.dynamic_ocpp_evse.calculations.pacing import (
     PACE_START_MARGIN,
     pace_cap_current,
     pace_limit,
 )
-from custom_components.load_juggler.calculations.target_calculator import (
+from custom_components.dynamic_ocpp_evse.calculations.target_calculator import (
     _source_limit,
 )
-from custom_components.load_juggler.const import (
+from custom_components.dynamic_ocpp_evse.const import (
     BEHAVIOR_BINARY_EXCESS,
     BEHAVIOR_EXCESS,
     BEHAVIOR_SOLAR_ONLY,
@@ -36,7 +36,7 @@ from custom_components.load_juggler.const import (
     CONF_PACING_HORIZON_ENTITY_ID,
     INPUT_STALE_TIMEOUT,
 )
-from custom_components.load_juggler.engine import readers
+from custom_components.dynamic_ocpp_evse.engine import readers
 
 
 # --- the pure term ---------------------------------------------------------
@@ -255,7 +255,7 @@ def test_unavailable_full_charge_still_warns(monkeypatch):
 # --- the wiring: a load's own option decides --------------------------------
 
 def _load_entry(pace, phase="A", plug=False):
-    from custom_components.load_juggler.const import (
+    from custom_components.dynamic_ocpp_evse.const import (
         CONF_CONNECTED_TO_PHASE, CONF_DEVICE_TYPE, CONF_ENTITY_ID,
         CONF_PACE_OVER_HORIZON, CONF_PLUG_POWER_RATING, DEVICE_TYPE_PLUG,
         DEVICE_TYPE_POWER_STATION,
@@ -275,8 +275,8 @@ def _load_entry(pace, phase="A", plug=False):
 
 
 def _built_cap(pace, pacing, phase="A", plug=False):
-    from custom_components.load_juggler.const import DOMAIN
-    from custom_components.load_juggler.engine.load_builders import (
+    from custom_components.dynamic_ocpp_evse.const import DOMAIN
+    from custom_components.dynamic_ocpp_evse.engine.load_builders import (
         _add_loads_to_site,
     )
 

@@ -11,8 +11,8 @@ input less its own battery power. With a single member every aggregate
 must reduce to exactly the classic singleton value.
 """
 
-from custom_components.load_juggler.calculations import PhaseValues
-from custom_components.load_juggler.engine.fleet import (
+from custom_components.dynamic_ocpp_evse.calculations import PhaseValues
+from custom_components.dynamic_ocpp_evse.engine.fleet import (
     FleetMember,
     battery_power_total,
     charge_power_total,

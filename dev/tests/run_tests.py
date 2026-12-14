@@ -10,32 +10,32 @@ Every scenario runs a 30-cycle simulation:
 
 import yaml
 
-from custom_components.load_juggler.calculations.catch_up import (
+from custom_components.dynamic_ocpp_evse.calculations.catch_up import (
     catch_up_verdict,
     max_power_w,
 )
-from custom_components.load_juggler.calculations.forecast_excess import (
+from custom_components.dynamic_ocpp_evse.calculations.forecast_excess import (
     forecast_excess_gate,
     forecast_excess_verdict,
 )
-from custom_components.load_juggler.calculations.outage_window import precharge_target
-from custom_components.load_juggler.calculations.pacing import pace_cap_current, pace_watts
-from custom_components.load_juggler.calculations.models import LoadContext, SiteContext, PhaseValues, CircuitGroup
-from custom_components.load_juggler.calculations.target_calculator import (
+from custom_components.dynamic_ocpp_evse.calculations.outage_window import precharge_target
+from custom_components.dynamic_ocpp_evse.calculations.pacing import pace_cap_current, pace_watts
+from custom_components.dynamic_ocpp_evse.calculations.models import LoadContext, SiteContext, PhaseValues, CircuitGroup
+from custom_components.dynamic_ocpp_evse.calculations.target_calculator import (
     calculate_all_load_targets,
     excess_margin,
 )
-from custom_components.load_juggler.calculations.utils import (
+from custom_components.dynamic_ocpp_evse.calculations.utils import (
     grid_without_managed_draws,
     household_per_phase,
 )
-from custom_components.load_juggler.engine import fleet
-from custom_components.load_juggler.const import (
+from custom_components.dynamic_ocpp_evse.engine import fleet
+from custom_components.dynamic_ocpp_evse.const import (
     resolve_operating_mode,
     BEHAVIOR_EXCESS,
     BEHAVIOR_BINARY_EXCESS,
 )
-from custom_components.load_juggler.const.hot_water_tank import (
+from custom_components.dynamic_ocpp_evse.const.hot_water_tank import (
     DEFAULT_TANK_AWAY_TEMPERATURE,
     DEFAULT_TANK_BOOST_TEMPERATURE,
     TANK_MODE_FREEZE_PROTECTION,
@@ -43,7 +43,7 @@ from custom_components.load_juggler.const.hot_water_tank import (
     tank_boost_is_opportunistic,
     DEFAULT_TANK_NORMAL_TEMPERATURE,
 )
-from custom_components.load_juggler.const import DEFAULT_BATTERY_SOC_FULL, DEFAULT_PLUG_MAX_CURRENT
+from custom_components.dynamic_ocpp_evse.const import DEFAULT_BATTERY_SOC_FULL, DEFAULT_PLUG_MAX_CURRENT
 
 # ---------------------------------------------------------------------------
 # Simulation constants

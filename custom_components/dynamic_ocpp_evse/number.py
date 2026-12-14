@@ -1,4 +1,4 @@
-# filepath: custom_components/load_juggler/number.py
+# filepath: custom_components/dynamic_ocpp_evse/number.py
 import logging
 from functools import partial
 

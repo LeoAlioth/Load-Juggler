@@ -1,7 +1,7 @@
 """The inverter merge at the import (3.0.0, spec 4.3): two descriptions of one inverter become one when they
 give the same house figure over the last days' 5-minute statistics."""
 
-from custom_components.load_juggler.migration_inverters import (
+from custom_components.dynamic_ocpp_evse.migration_inverters import (
     agree, apply_insights_description, house_rows, pair, same_point,
 )
 

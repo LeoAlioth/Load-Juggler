@@ -7,16 +7,16 @@ from unittest.mock import patch
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.load_juggler.const import (
+from custom_components.dynamic_ocpp_evse.const import (
     CONF_ENTITY_ID, CONF_GRID_METER_DEVICE, CONF_HUB_ENTRY_ID, CONF_NAME, DOMAIN, ENTRY_TYPE, ENTRY_TYPE_DETECTION,
     ENTRY_TYPE_FORECASTS, ENTRY_TYPE_HUB,
 )
-from custom_components.load_juggler.insights import const as IC
-from custom_components.load_juggler.insights.config_flow import DetectionOptionsFlow, ForecastsOptionsFlow
-from custom_components.load_juggler.insights.detection import RuntimeData, named_load_energy
-from custom_components.load_juggler.insights.runtime import site_of, site_options
+from custom_components.dynamic_ocpp_evse.insights import const as IC
+from custom_components.dynamic_ocpp_evse.insights.config_flow import DetectionOptionsFlow, ForecastsOptionsFlow
+from custom_components.dynamic_ocpp_evse.insights.detection import RuntimeData, named_load_energy
+from custom_components.dynamic_ocpp_evse.insights.runtime import site_of, site_options
 
-HELPERS = "custom_components.load_juggler.config_flow.helpers"
+HELPERS = "custom_components.dynamic_ocpp_evse.config_flow.helpers"
 GRID = {"energy_sources": [{"type": "grid", "stat_energy_from": "sensor.imported"}]}
 
 
@@ -66,7 +66,7 @@ async def test_a_part_is_created_under_the_hub(hass, energy):
     hub = _hub(hass)
     result = await _choose(hass, ENTRY_TYPE_DETECTION)
     assert result["step_id"] == "insights_part"
-    with patch("custom_components.load_juggler.async_setup_entry", return_value=True):
+    with patch("custom_components.dynamic_ocpp_evse.async_setup_entry", return_value=True):
         result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_NAME: "Load detection"})
     assert result["type"] == "create_entry"
     assert result["data"] == {ENTRY_TYPE: ENTRY_TYPE_DETECTION, CONF_HUB_ENTRY_ID: hub.entry_id,
@@ -132,7 +132,7 @@ async def test_detection_works_without_forecasts(hass):
 
 async def test_with_both_the_forecast_uses_the_named_loads(hass):
     from homeassistant.helpers import entity_registry as er
-    from custom_components.load_juggler.insights.detection import load_uid
+    from custom_components.dynamic_ocpp_evse.insights.detection import load_uid
 
     hub = _hub(hass)
     detection = _part(hass, hub, ENTRY_TYPE_DETECTION)
@@ -150,7 +150,7 @@ async def test_with_both_the_forecast_uses_the_named_loads(hass):
 
 async def test_insights_reads_the_grid_meter_from_the_hub(hass):
     from homeassistant.helpers import device_registry as dr, entity_registry as er
-    from custom_components.load_juggler.insights.detection import hub_grid_readings
+    from custom_components.dynamic_ocpp_evse.insights.detection import hub_grid_readings
 
     source = MockConfigEntry(domain="meter")
     source.add_to_hass(hass)
@@ -171,15 +171,15 @@ async def test_insights_reads_the_grid_meter_from_the_hub(hass):
 
 def test_home_assistant_finds_the_insights_platforms_at_the_top_level():
     # Home Assistant imports <integration>.energy and <integration>.repairs, never a subpackage
-    from custom_components.load_juggler import energy, repairs
-    from custom_components.load_juggler.insights import energy as ie, repairs as ir_
+    from custom_components.dynamic_ocpp_evse import energy, repairs
+    from custom_components.dynamic_ocpp_evse.insights import energy as ie, repairs as ir_
 
     assert energy.async_get_solar_forecast is ie.async_get_solar_forecast
     assert repairs.async_create_fix_flow is ir_.async_create_fix_flow
 
 
 async def test_insights_services_are_under_load_juggler(hass):
-    from custom_components.load_juggler.insights import async_setup_component_parts
+    from custom_components.dynamic_ocpp_evse.insights import async_setup_component_parts
 
     await async_setup_component_parts(hass)
     for service in ("reset_detection", "name_load", "backfill_statistics", "profile_passes"):
@@ -187,7 +187,7 @@ async def test_insights_services_are_under_load_juggler(hass):
 
 
 async def test_solar_forecast_platform_answers_for_the_forecasts_part(hass):
-    from custom_components.load_juggler.energy import async_get_solar_forecast
+    from custom_components.dynamic_ocpp_evse.energy import async_get_solar_forecast
 
     hub = _hub(hass)
     forecasts = _part(hass, hub, ENTRY_TYPE_FORECASTS)

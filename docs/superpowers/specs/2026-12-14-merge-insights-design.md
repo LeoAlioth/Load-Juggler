@@ -5,6 +5,13 @@ Insights parts, the inverter merge and the direct link (sections 4 to 6), its op
 him, for his review. Tracked as
 Gitea Load-Juggler #55.
 
+> **Superseded 2026-12-14 (the owner): the domain stays `dynamic_ocpp_evse`.** Home Assistant's Marketplace
+> refuses an update whose release changes an installed repository's domain, and uninstalling is refused while
+> config entries exist (core #197217); stage 0 also showed the new domain is never loaded on its own. So
+> Load Juggler's 2.x entries migrate in place (`async_migrate_entry`), only the `load_insights` entry is
+> imported (after Home Assistant has started), and only `load_insights.*` service names are aliased. Wherever
+> this document says `load_juggler` as a domain, read `dynamic_ocpp_evse`. The rename is parked as Gitea #56.
+
 ## 1. Goal and agreed decisions
 
 Load Insights becomes part of Load Juggler: one integration, one repository, one release.

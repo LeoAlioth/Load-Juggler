@@ -16,7 +16,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _load import run_main  # noqa: E402
 
-BASE = Path(__file__).resolve().parents[3] / "custom_components" / "load_juggler" / "insights"
+BASE = Path(__file__).resolve().parents[3] / "custom_components" / "dynamic_ocpp_evse" / "insights"
 FILES = ("../translations/en.json", "../translations/sl.json")   # merged into Load Juggler's (3.0.0)
 
 

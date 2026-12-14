@@ -1,4 +1,4 @@
-# Load Juggler (domain `load_juggler`, with Load Insights merged in since 3.0.0)
+# Load Juggler (domain `dynamic_ocpp_evse`, with Load Insights merged in since 3.0.0)
 
 > **Setup note for agents:** this file holds this folder's instructions. Tools that read `AGENTS.md` (Codex and others) need nothing more. A tool with its own file name needs a file of that name here containing only a pointer to this file, if the folder does not already have one: Claude Code reads `CLAUDE.md` and needs the line `@AGENTS.md`; Gemini CLI reads `GEMINI.md`. Never copy this file's content into it.
 
@@ -20,7 +20,7 @@ Load Juggler is a Home Assistant custom component for intelligent load managemen
 
 **Versioning** - `manifest.json` carries the version being worked on, not the last one released: the first change after a release opens its `RELEASE_NOTES.md` section and bumps the manifest to match in the same commit, so every pre-release built from `dev` is named after the release it leads to (`2.1.4-dev.<timestamp>`, never `2.1.3-dev` after 2.1.3 shipped). A merge to `main` then releases that version (2026-09-25).
 
-**3.0.0 merge** (spec `docs/superpowers/specs/2026-12-14-merge-insights-design.md`, Gitea #55): Load Insights lives in `custom_components/load_juggler/insights/` (its own rules: `insights/AGENTS.md`, its tests `dev/tests/insights/`, its docs `docs/insights/`). The hub is the site; `detection` and `forecasts` are its child entry types beside loads, groups and inverters. `migration.py` imports the old `dynamic_ocpp_evse` / `load_insights` entries (Juggler 2.x chain kept in `legacy/juggler.py`, Insights' in `legacy/insights.py`, old service names in `legacy/services.py` until 3.2.0). Load Juggler reads Insights' figures through `insights/link.py` (empty field = the hub's Forecasts part, by unique id). `phases.py`, `energy_prefs.py` and `config_flow/sections.py` are single copies now, no hand-kept twins.
+**3.0.0 merge** (spec `docs/superpowers/specs/2026-12-14-merge-insights-design.md`, Gitea #55): Load Insights lives in `custom_components/dynamic_ocpp_evse/insights/` (its own rules: `insights/AGENTS.md`, its tests `dev/tests/insights/`, its docs `docs/insights/`). The hub is the site; `detection` and `forecasts` are its child entry types beside loads, groups and inverters. The domain stays `dynamic_ocpp_evse` (the Marketplace refuses an update that changes it; the rename is parked as Gitea #56): Load Juggler's 2.x entries migrate in place through `async_migrate_entry` (chain kept in `legacy/juggler.py`), and `migration.py` imports the `load_insights` entry, once Home Assistant has started (Insights' chain in `legacy/insights.py`, its old service names in `legacy/services.py` until 3.2.0). Load Juggler reads Insights' figures through `insights/link.py` (empty field = the hub's Forecasts part, by unique id). `phases.py`, `energy_prefs.py` and `config_flow/sections.py` are single copies now, no hand-kept twins.
 
 **Backwards compatibility** - stored config entries migrate via `async_migrate_entry` (`__init__.py`, config entry version 3, minor 1; the 2.x chain up to minor 12 runs from `legacy/juggler.py`); any change to stored keys/values needs a new idempotent step there plus a bump of `MINOR_VERSION` in `config_flow/flow.py`, covered by tests in `test_config_flow_e2e.py`. Published entity ids, unique_ids, attribute names and service fields are user-facing API - keep them stable unless a break is deliberate and called out in `RELEASE_NOTES.md`.
 
@@ -33,7 +33,7 @@ Load Juggler is a Home Assistant custom component for intelligent load managemen
 ### Code Structure
 
 ```text
-custom_components/load_juggler/
+custom_components/dynamic_ocpp_evse/
 ├── __init__.py                    # HA setup/unload, services (re-exports the registry helpers)
 ├── registry.py                    # Entry-relationship lookups (get_hub_for_load, get_*_for_hub) -
 │                                  #   HA-import-free, so it sits outside the package root without an import cycle
@@ -433,7 +433,7 @@ pytest run as everything else. The one local way to run it is the uv venv in `de
 
 ### Debugging
 
-1. **Enable verbose logging** in HA: `custom_components.load_juggler: debug`
+1. **Enable verbose logging** in HA: `custom_components.dynamic_ocpp_evse: debug`
 2. **Run specific test**: `pytest dev/tests/ -k "test-name"`
 3. **Debug a single scenario**: `pytest dev/tests/ -k "scenario-name" -s --log-cli-level=DEBUG` (cycle trace + engine debug log)
 4. **Check calculation steps**: Each step logs its output (site_limit, solar_available, target_power, etc.)

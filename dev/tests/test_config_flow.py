@@ -10,7 +10,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry, MockEn
 
 from .conftest import add_inverter
 
-from custom_components.load_juggler.const import (
+from custom_components.dynamic_ocpp_evse.const import (
     DOMAIN,
     ENTRY_TYPE,
     ENTRY_TYPE_HUB,
@@ -598,10 +598,10 @@ async def test_power_sensors_with_watts_unit_without_device_class(
 # flows. Machine-authored tests - not yet human-reviewed.
 # ---------------------------------------------------------------------------
 
-from custom_components.load_juggler.helpers import (  # noqa: E402
+from custom_components.dynamic_ocpp_evse.helpers import (  # noqa: E402
     validate_offgrid_battery_requirement,
 )
-from custom_components.load_juggler.const import (  # noqa: E402
+from custom_components.dynamic_ocpp_evse.const import (  # noqa: E402
     CONF_PHASE_A_CURRENT_ENTITY_ID,
     CONF_PHASE_B_CURRENT_ENTITY_ID,
     CONF_PHASE_C_CURRENT_ENTITY_ID,
@@ -685,11 +685,11 @@ async def test_a_disabled_inverters_battery_does_not_count(hass):
     (registry.get_inverters_for_hub), so its battery satisfies neither the
     off-grid requirement nor the hub's battery-entity gate."""
     from homeassistant.config_entries import ConfigEntryDisabler
-    from custom_components.load_juggler.const import (
+    from custom_components.dynamic_ocpp_evse.const import (
         CONF_HUB_ENTRY_ID,
         ENTRY_TYPE_INVERTER,
     )
-    from custom_components.load_juggler.helpers import hub_has_battery
+    from custom_components.dynamic_ocpp_evse.helpers import hub_has_battery
 
     hub = MockConfigEntry(domain=DOMAIN, data={ENTRY_TYPE: ENTRY_TYPE_HUB})
     hub.add_to_hass(hass)

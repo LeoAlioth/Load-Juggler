@@ -23,9 +23,9 @@ from pytest_homeassistant_custom_component.common import (
     mock_restore_cache,
 )
 
-from custom_components.load_juggler.config_flow.helpers import _normalize_optional_inputs
-from custom_components.load_juggler.config_flow.schemas import _plug_schema, _variable_load_schema
-from custom_components.load_juggler.const import (
+from custom_components.dynamic_ocpp_evse.config_flow.helpers import _normalize_optional_inputs
+from custom_components.dynamic_ocpp_evse.config_flow.schemas import _plug_schema, _variable_load_schema
+from custom_components.dynamic_ocpp_evse.const import (
     DOMAIN,
     ENTRY_TYPE,
     ENTRY_TYPE_LOAD,
@@ -44,8 +44,8 @@ from custom_components.load_juggler.const import (
     DEVICE_TYPE_VARIABLE_LOAD,
     manual_override_default,
 )
-from custom_components.load_juggler.control import call_device
-from custom_components.load_juggler.control.status import hands_off_status
+from custom_components.dynamic_ocpp_evse.control import call_device
+from custom_components.dynamic_ocpp_evse.control.status import hands_off_status
 
 PLUG = "switch.washer_relay"
 TANK = "climate.boiler"

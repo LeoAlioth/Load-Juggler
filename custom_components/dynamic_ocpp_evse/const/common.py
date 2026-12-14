@@ -9,9 +9,8 @@ import the shared ``OPERATING_MODE_*`` keys, ``BEHAVIOR_*`` constants and the
 import math
 from dataclasses import dataclass
 
-DOMAIN = "load_juggler"
-# The domains this integration replaced in 3.0.0; their config entries are imported at startup.
-LEGACY_JUGGLER_DOMAIN = "dynamic_ocpp_evse"
+DOMAIN = "dynamic_ocpp_evse"
+# The integration merged in 3.0.0; its config entry is imported at startup.
 LEGACY_INSIGHTS_DOMAIN = "load_insights"
 
 # Entry types for the hub/load architecture

@@ -10,15 +10,15 @@ to Nova - 6 -> 12.5 -> 6 A with every 30 s reading of Stara's. The hold is now
 a trim after the distribution (LoadContext.raise_hold).
 """
 
-from custom_components.load_juggler.calculations.models import (
+from custom_components.dynamic_ocpp_evse.calculations.models import (
     LoadContext,
     PhaseValues,
     SiteContext,
 )
-from custom_components.load_juggler.calculations.target_calculator import (
+from custom_components.dynamic_ocpp_evse.calculations.target_calculator import (
     calculate_all_load_targets,
 )
-from custom_components.load_juggler.const import DISTRIBUTION_MODE_PRIORITY
+from custom_components.dynamic_ocpp_evse.const import DISTRIBUTION_MODE_PRIORITY
 
 
 def _site(stara_hold=None):

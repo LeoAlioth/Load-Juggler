@@ -7,12 +7,12 @@ from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.entity import Entity
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.load_juggler.const import (
+from custom_components.dynamic_ocpp_evse.const import (
     CONF_ENTITY_ID, CONF_HUB_ENTRY_ID, CONF_NAME, DOMAIN, ENTRY_TYPE, ENTRY_TYPE_FORECASTS, ENTRY_TYPE_HUB,
 )
-from custom_components.load_juggler.insights.detection import RuntimeData
-from custom_components.load_juggler.insights.runtime import site_of
-from custom_components.load_juggler.insights.sensor import attach_to_source, part_device_info
+from custom_components.dynamic_ocpp_evse.insights.detection import RuntimeData
+from custom_components.dynamic_ocpp_evse.insights.runtime import site_of
+from custom_components.dynamic_ocpp_evse.insights.sensor import attach_to_source, part_device_info
 
 
 def _entries(hass):

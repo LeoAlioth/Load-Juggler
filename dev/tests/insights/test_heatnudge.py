@@ -13,7 +13,7 @@ from _load import load, run_main  # noqa: E402
 
 H = load("core.heatnudge")
 TZ = ZoneInfo("Europe/Ljubljana")
-BASE = Path(__file__).resolve().parents[3] / "custom_components" / "load_juggler" / "insights"
+BASE = Path(__file__).resolve().parents[3] / "custom_components" / "dynamic_ocpp_evse" / "insights"
 DAY = date(2026, 10, 20)
 KEYS = H.day_keys(DAY, TZ)
 

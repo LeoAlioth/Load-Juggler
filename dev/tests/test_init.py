@@ -3,7 +3,7 @@
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.load_juggler.const import (
+from custom_components.dynamic_ocpp_evse.const import (
     DOMAIN,
     ENTRY_TYPE,
     ENTRY_TYPE_HUB,
@@ -62,8 +62,8 @@ async def test_a_hub_with_legacy_inverter_fields_is_split_before_its_platforms(
     setup: a new inverter entry gets the values and the hub loses them - all
     BEFORE the hub's platforms (and so the engine) start, because nothing
     reads those fields off a hub any more. A reload imports nothing twice."""
-    from custom_components.load_juggler.registry import get_inverters_for_hub
-    from custom_components.load_juggler.const import (
+    from custom_components.dynamic_ocpp_evse.registry import get_inverters_for_hub
+    from custom_components.dynamic_ocpp_evse.const import (
         CONF_GRID_EXPORT_LIMIT,
         CONF_INVERTER_MAX_POWER,
         CONF_SOLAR_PRODUCTION_ENTITY_ID,
@@ -126,8 +126,8 @@ async def test_a_hub_with_only_leftover_inverter_settings_drops_them(
     """A hub with no inverter hardware to import, but still carrying settings
     the import would have moved (the v2 migration's charge/discharge defaults,
     SOC Full), loses them at setup - no inverter entry is made for them."""
-    from custom_components.load_juggler.registry import get_inverters_for_hub
-    from custom_components.load_juggler.const import (
+    from custom_components.dynamic_ocpp_evse.registry import get_inverters_for_hub
+    from custom_components.dynamic_ocpp_evse.const import (
         CONF_BATTERY_SOC_FULL,
         CONF_GRID_EXPORT_LIMIT,
     )
@@ -341,8 +341,8 @@ async def test_fleet_survives_a_hub_reload(
     missing inverters - silently taking their capacity out of the site limit -
     until the next Home Assistant restart.
     """
-    from custom_components.load_juggler.registry import get_inverters_for_hub
-    from custom_components.load_juggler.const import (
+    from custom_components.dynamic_ocpp_evse.registry import get_inverters_for_hub
+    from custom_components.dynamic_ocpp_evse.const import (
         ENTRY_TYPE_INVERTER,
         DEVICE_TYPE_INVERTER,
         CONF_DEVICE_TYPE,
@@ -394,7 +394,7 @@ async def test_chargers_are_readopted_after_a_hub_reload(
 ):
     """Same regression for chargers, which keep a runtime list because their
     allocation state lives beside it - the hub re-adopts them on setup."""
-    from custom_components.load_juggler.registry import get_loads_for_hub
+    from custom_components.dynamic_ocpp_evse.registry import get_loads_for_hub
 
     mock_hub_entry.add_to_hass(hass)
     await hass.config_entries.async_setup(mock_hub_entry.entry_id)
@@ -430,7 +430,7 @@ async def test_every_entry_registers_its_entities_under_the_hub_device(
     they patched platform setup or built entities by hand.
     """
     from homeassistant.helpers import device_registry as dr, entity_registry as er
-    from custom_components.load_juggler.const import (
+    from custom_components.dynamic_ocpp_evse.const import (
         ENTRY_TYPE_GROUP,
         ENTRY_TYPE_INVERTER,
         DEVICE_TYPE_GROUP,

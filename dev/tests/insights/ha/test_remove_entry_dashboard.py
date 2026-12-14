@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "dev" / "tests" / "insights"))
 
-import custom_components.load_juggler.insights.autonaming as N  # noqa: E402
+import custom_components.dynamic_ocpp_evse.insights.autonaming as N  # noqa: E402
 
 OURS, OWNERS = "sensor.hladilnik_3_energy", "sensor.computer_energy"
 

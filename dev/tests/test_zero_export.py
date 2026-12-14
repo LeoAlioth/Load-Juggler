@@ -6,25 +6,25 @@ Machine-authored tests - not yet human-reviewed.
 
 from types import SimpleNamespace
 
-from custom_components.load_juggler.calculations.models import (
+from custom_components.dynamic_ocpp_evse.calculations.models import (
     LoadContext,
     PhaseConstraints,
     PhaseValues,
     SiteContext,
 )
-from custom_components.load_juggler.calculations.target_calculator import (
+from custom_components.dynamic_ocpp_evse.calculations.target_calculator import (
     _source_limit,
 )
-from custom_components.load_juggler.const import (
+from custom_components.dynamic_ocpp_evse.const import (
     CONF_EXCESS_TRIGGER_MARGIN,
     CONF_GRID_EXPORT_LIMIT,
     SUN_RECENT_SECONDS,
 )
-from custom_components.load_juggler.const.common import (
+from custom_components.dynamic_ocpp_evse.const.common import (
     BEHAVIOR_BINARY_EXCESS,
     DEVICE_TYPE_PLUG,
 )
-from custom_components.load_juggler.engine.hub_calculation import (
+from custom_components.dynamic_ocpp_evse.engine.hub_calculation import (
     _read_hub_config,
     _sun_recent,
 )

@@ -1,7 +1,7 @@
 /*
  * Load Juggler Priorities card (the owner, 2026-11-01; docs/plans/2026-11-01/dashboard-cards.md): the loads in
  * lanes by mode urgency, sorted by effective rank, each with its draw / allowance and arrows that move its
- * configured priority (load_juggler.move_priority). Clicking a load's name opens its own entities.
+ * configured priority (dynamic_ocpp_evse.move_priority). Clicking a load's name opens its own entities.
  * Registered by the integration itself (__init__._register_card), so no dashboard resource is needed.
  *
  *   type: custom:load-juggler-priorities-card
@@ -10,7 +10,7 @@
  *   unit: A               # A or W to start with; the header switch changes it
  *   hub: <entry id>       # only with more than one hub; default: the hub of the first load found
  */
-const DOMAIN = "load_juggler";
+const DOMAIN = "dynamic_ocpp_evse";
 const TIERS = [
   { n: 1, label: "Always (Standard / Continuous / Normal)", color: "#e5534b" },
   { n: 2, label: "Solar Priority", color: "#e0a43a" },

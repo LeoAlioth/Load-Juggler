@@ -97,10 +97,10 @@ from contextlib import contextmanager
 from pathlib import Path
 from types import MethodType, SimpleNamespace
 
-from custom_components.load_juggler.calculations.models import (
+from custom_components.dynamic_ocpp_evse.calculations.models import (
     LoadContext,
 )
-from custom_components.load_juggler.const import (
+from custom_components.dynamic_ocpp_evse.const import (
     CONF_CONNECTED_TO_PHASE,
     CONF_DEVICE_TYPE,
     CONF_ENTITY_ID,
@@ -126,17 +126,17 @@ from custom_components.load_juggler.const import (
     DEVICE_TYPE_POWER_STATION,
     DOMAIN,
 )
-from custom_components.load_juggler.entities.mixins import LoadEntityMixin
-from custom_components.load_juggler.control.power_station import (
+from custom_components.dynamic_ocpp_evse.entities.mixins import LoadEntityMixin
+from custom_components.dynamic_ocpp_evse.control.power_station import (
     send_power_station_command,
 )
-from custom_components.load_juggler.control.smoothing import (
+from custom_components.dynamic_ocpp_evse.control.smoothing import (
     apply_smoothing,
 )
-from custom_components.load_juggler.engine import (
+from custom_components.dynamic_ocpp_evse.engine import (
     hub_calculation,
 )
-from custom_components.load_juggler.helpers import (
+from custom_components.dynamic_ocpp_evse.helpers import (
     get_entry_value,
 )
 
@@ -856,7 +856,7 @@ def permit_tau(tau):
     so it is rebound on that module rather than on ``const`` - patching const
     would change nothing already imported.
     """
-    from custom_components.load_juggler.control import smoothing
+    from custom_components.dynamic_ocpp_evse.control import smoothing
 
     original = smoothing.PERMIT_TAU_S
     smoothing.PERMIT_TAU_S = tau

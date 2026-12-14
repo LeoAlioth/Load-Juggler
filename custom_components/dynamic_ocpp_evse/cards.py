@@ -1,4 +1,4 @@
-"""The dashboard cards in frontend/: served at /load_juggler/<file> and kept as Lovelace resources.
+"""The dashboard cards in frontend/: served at /dynamic_ocpp_evse/<file> and kept as Lovelace resources.
 
 A resource, not frontend.add_extra_js_url: HA's frontend (2026.10) swaps in a scoped custom-element
 registry polyfill after the extra modules have run, and forgets what they defined ("Custom element
@@ -47,7 +47,7 @@ async def _ensure_lovelace_resource(hass: HomeAssistant, url: str) -> None:
 
 
 async def async_register_cards(hass: HomeAssistant, files: tuple[str, ...] | list[str] = CARD_FILES) -> None:
-    """Serve each card file at /load_juggler/<file> and keep it a dashboard resource."""
+    """Serve each card file at /dynamic_ocpp_evse/<file> and keep it a dashboard resource."""
     from homeassistant.components.http import StaticPathConfig
 
     if hass.http is None:  # no web server (tests)

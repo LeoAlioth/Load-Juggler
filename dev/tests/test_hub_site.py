@@ -1,7 +1,7 @@
 """The hub as the site (3.0.0): site type, one grid meter, grid total power, optional breaker."""
 
-from custom_components.load_juggler.calculations.models import PhaseValues
-from custom_components.load_juggler.engine.readers import phases_from_total
+from custom_components.dynamic_ocpp_evse.calculations.models import PhaseValues
+from custom_components.dynamic_ocpp_evse.engine.readers import phases_from_total
 
 
 def test_grid_total_import_is_the_worst_case_on_every_phase():
@@ -19,17 +19,17 @@ def test_grid_total_on_one_phase_is_exact():
 
 def _hub(**opts):
     from pytest_homeassistant_custom_component.common import MockConfigEntry
-    from custom_components.load_juggler.const import DOMAIN, ENTRY_TYPE, ENTRY_TYPE_HUB
+    from custom_components.dynamic_ocpp_evse.const import DOMAIN, ENTRY_TYPE, ENTRY_TYPE_HUB
 
     return MockConfigEntry(domain=DOMAIN, data={ENTRY_TYPE: ENTRY_TYPE_HUB}, options=opts)
 
 
 async def test_off_grid_comes_from_the_setting_not_from_missing_cts(hass):
-    from custom_components.load_juggler.const import (
+    from custom_components.dynamic_ocpp_evse.const import (
         CONF_GRID_TOTAL_POWER_ENTITY_ID, CONF_PHASE_A_CURRENT_ENTITY_ID, CONF_SITE_TYPE,
         SITE_TYPE_GRID_TIED, SITE_TYPE_OFF_GRID,
     )
-    from custom_components.load_juggler.engine.hub_calculation import _read_site_phases
+    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import _read_site_phases
 
     hass.states.async_set("sensor.grid_total", "4600", {"unit_of_measurement": "W"})
     hass.states.async_set("sensor.ct_a", "5", {"unit_of_measurement": "A"})
@@ -44,10 +44,10 @@ async def test_off_grid_comes_from_the_setting_not_from_missing_cts(hass):
 
 
 async def test_per_phase_readings_win_over_the_total(hass):
-    from custom_components.load_juggler.const import (
+    from custom_components.dynamic_ocpp_evse.const import (
         CONF_GRID_TOTAL_POWER_ENTITY_ID, CONF_PHASE_A_CURRENT_ENTITY_ID, CONF_SITE_TYPE, SITE_TYPE_GRID_TIED,
     )
-    from custom_components.load_juggler.engine.hub_calculation import _read_site_phases
+    from custom_components.dynamic_ocpp_evse.engine.hub_calculation import _read_site_phases
 
     hass.states.async_set("sensor.grid_total", "4600", {"unit_of_measurement": "W"})
     hass.states.async_set("sensor.ct_a", "5", {"unit_of_measurement": "A"})
@@ -58,8 +58,8 @@ async def test_per_phase_readings_win_over_the_total(hass):
 
 
 def test_empty_breaker_gives_the_loads_no_grid_share():
-    from custom_components.load_juggler.calculations.models import PhaseConstraints, SiteContext
-    from custom_components.load_juggler.calculations.target_calculator import _calculate_grid_limit, grid_headrooms_w
+    from custom_components.dynamic_ocpp_evse.calculations.models import PhaseConstraints, SiteContext
+    from custom_components.dynamic_ocpp_evse.calculations.target_calculator import _calculate_grid_limit, grid_headrooms_w
 
     site = SiteContext(voltage=230, main_breaker_rating=None,
                        consumption=PhaseValues(2.0, 2.0, 2.0))
@@ -68,7 +68,7 @@ def test_empty_breaker_gives_the_loads_no_grid_share():
 
 
 def _site_hub(mock_hub_entry):
-    from custom_components.load_juggler.const import CONF_SITE_TYPE, SITE_TYPE_GRID_TIED
+    from custom_components.dynamic_ocpp_evse.const import CONF_SITE_TYPE, SITE_TYPE_GRID_TIED
 
     return type(mock_hub_entry)(
         domain=mock_hub_entry.domain, version=mock_hub_entry.version, minor_version=mock_hub_entry.minor_version,
@@ -82,7 +82,7 @@ def _forwarded(mock_setup, entry):
 
 
 async def test_hub_without_loads_runs_no_cycle_and_has_no_control_entities(hass, mock_hub_entry, mock_setup):
-    from custom_components.load_juggler.const import DOMAIN
+    from custom_components.dynamic_ocpp_evse.const import DOMAIN
 
     hub = _site_hub(mock_hub_entry)
     hub.add_to_hass(hass)
@@ -96,7 +96,7 @@ async def test_hub_without_loads_runs_no_cycle_and_has_no_control_entities(hass,
 
 async def test_adding_the_first_load_reloads_the_hub_and_starts_the_cycle(hass, mock_hub_entry, mock_setup):
     from pytest_homeassistant_custom_component.common import MockConfigEntry
-    from custom_components.load_juggler.const import (
+    from custom_components.dynamic_ocpp_evse.const import (
         CONF_HUB_ENTRY_ID, DOMAIN, ENTRY_TYPE, ENTRY_TYPE_LOAD,
     )
 
@@ -116,7 +116,7 @@ async def test_adding_the_first_load_reloads_the_hub_and_starts_the_cycle(hass, 
 async def test_empty_breaker_with_a_load_raises_breaker_rating_missing(hass, mock_hub_entry, mock_setup):
     from homeassistant.helpers import issue_registry as ir
     from pytest_homeassistant_custom_component.common import MockConfigEntry
-    from custom_components.load_juggler.const import (
+    from custom_components.dynamic_ocpp_evse.const import (
         CONF_HUB_ENTRY_ID, CONF_MAIN_BREAKER_RATING, DOMAIN, ENTRY_TYPE, ENTRY_TYPE_LOAD,
     )
 

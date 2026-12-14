@@ -8,7 +8,7 @@ data) pair get_entry_value reads, no Home Assistant fixtures.
 import math
 from types import SimpleNamespace
 
-from custom_components.load_juggler.const import (
+from custom_components.dynamic_ocpp_evse.const import (
     CONF_FILTER_CTRL_FAST_TAU_S,
     CONF_FILTER_DEAD_BAND,
     CONF_FILTER_INPUT_TAU_S,
@@ -28,10 +28,10 @@ from custom_components.load_juggler.const import (
     SETTLE_DRAW_SECONDS,
     ema_alpha_for,
 )
-from custom_components.load_juggler.control.smoothing import (
+from custom_components.dynamic_ocpp_evse.control.smoothing import (
     apply_smoothing,
 )
-from custom_components.load_juggler.engine.readers import (
+from custom_components.dynamic_ocpp_evse.engine.readers import (
     _ALPHA_KEY,
     _FAST_TAU_KEY,
     _smooth,

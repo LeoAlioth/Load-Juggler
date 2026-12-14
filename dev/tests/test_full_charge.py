@@ -15,14 +15,14 @@ from unittest.mock import AsyncMock, patch
 from homeassistant.core import State
 from homeassistant.util import dt as dt_util
 
-from custom_components.load_juggler.calculations.full_charge import (
+from custom_components.dynamic_ocpp_evse.calculations.full_charge import (
     days_since,
     full_charge_note,
     full_charge_state,
     full_since_after,
     stamp_last_full,
 )
-from custom_components.load_juggler.const import (
+from custom_components.dynamic_ocpp_evse.const import (
     DOMAIN,
     LAST_FULL_CHARGE_KEY,
     LAST_FULL_SEEDED_KEY,
@@ -275,7 +275,7 @@ async def test_an_off_grid_site_is_never_due(hass):
 async def _added(hass, runtime, last_state):
     from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-    from custom_components.load_juggler.entities.hub import (
+    from custom_components.dynamic_ocpp_evse.entities.hub import (
         LoadJugglerHubLastFullChargeSensor,
     )
 

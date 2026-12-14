@@ -468,8 +468,8 @@ class LoadJugglerOptionsFlow(SectionedFlowMixin, config_entries.OptionsFlow):
             return self.async_create_entry(data=options)
         return self.async_show_form(
             step_id="inverter_readings",
-            data_schema=vol.Schema({vol.Required("keep", default="load_juggler"): selector(
-                {"select": {"options": ["load_juggler", "insights"], "translation_key": "inverter_readings_keep"}})}),
+            data_schema=vol.Schema({vol.Required("keep", default="dynamic_ocpp_evse"): selector(
+                {"select": {"options": ["dynamic_ocpp_evse", "insights"], "translation_key": "inverter_readings_keep"}})}),
             description_placeholders={"insights": ", ".join(f"{k}: {v}" for k, v in own.items())},
         )
 

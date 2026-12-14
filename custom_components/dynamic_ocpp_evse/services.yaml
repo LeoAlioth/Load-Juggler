@@ -116,7 +116,7 @@ move_priority:
       required: true
       selector:
         entity:
-          integration: load_juggler
+          integration: dynamic_ocpp_evse
     direction:
       name: Direction
       description: up = one place sooner, down = one place later.

@@ -2,7 +2,7 @@
 
 import asyncio
 
-from custom_components.load_juggler.const import (
+from custom_components.dynamic_ocpp_evse.const import (
     CONF_CLIMATE_ENTITY_ID,
     CONF_DEVICE_TYPE,
     DEVICE_TYPE_HOT_WATER_TANK,
@@ -11,9 +11,9 @@ from custom_components.load_juggler.const import (
     behaviour_type,
     thermostat_defaults,
 )
-from custom_components.load_juggler.const.modes import modes_for, resolve_operating_mode
-from custom_components.load_juggler.control.hot_water_tank import send_hot_water_tank_command
-from custom_components.load_juggler.engine.load_builders import _build_hot_water_tank_load
+from custom_components.dynamic_ocpp_evse.const.modes import modes_for, resolve_operating_mode
+from custom_components.dynamic_ocpp_evse.control.hot_water_tank import send_hot_water_tank_command
+from custom_components.dynamic_ocpp_evse.engine.load_builders import _build_hot_water_tank_load
 
 from .test_water_heater_tank import FakeEntry, FakeHass, FakeSensor, FakeState
 

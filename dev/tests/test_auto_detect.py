@@ -3,10 +3,10 @@
 
 import time
 
-from custom_components.load_juggler.calculations.models import (
+from custom_components.dynamic_ocpp_evse.calculations.models import (
     LoadContext, SiteContext, PhaseValues,
 )
-from custom_components.load_juggler.engine.auto_detect import (
+from custom_components.dynamic_ocpp_evse.engine.auto_detect import (
     check_inversion, check_phase_mapping,
     _INV_HOLD_S,
     _PM_NOTIFY_SCORE, _PM_REMAP_SCORE,
@@ -67,7 +67,7 @@ class TestInversionDetection:
         found, state = self._night((-17.5, -16.8, -17.1))
         assert found is not None and "Inversion" in found["title"]
         assert "phase A, B, C" in found["message"]
-        assert found["notification_id"] == "load_juggler_grid_inversion_hub1"
+        assert found["notification_id"] == "dynamic_ocpp_evse_grid_inversion_hub1"
         assert state["inversion"]["notified"] is True
 
     def test_a_single_reversed_clamp_is_named(self):

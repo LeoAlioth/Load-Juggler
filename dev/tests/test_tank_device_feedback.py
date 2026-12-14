@@ -13,7 +13,7 @@ the tank heating and held its element power for it.
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import async_mock_service
 
-from custom_components.load_juggler.const import (
+from custom_components.dynamic_ocpp_evse.const import (
     CONF_CLIMATE_ENTITY_ID,
     CONF_CONNECTED_TO_PHASE,
     CONF_ENTITY_ID,
@@ -25,7 +25,7 @@ from custom_components.load_juggler.const import (
     DOMAIN,
     TANK_MODE_NORMAL,
 )
-from custom_components.load_juggler.control.hot_water_tank import (
+from custom_components.dynamic_ocpp_evse.control.hot_water_tank import (
     KEPT_SETTLE_S,
     NOT_HEATING_S,
     judge_kept_target,
@@ -50,7 +50,7 @@ def test_a_tank_that_never_heats_under_its_setpoint_is_flagged():
         (True, "idle", None, 7.0),
     ):
         assert judge_not_heating(since, *args, NOT_HEATING_S) is None, args
-from custom_components.load_juggler.engine.load_builders import (
+from custom_components.dynamic_ocpp_evse.engine.load_builders import (
     _build_hot_water_tank_load,
 )
 
@@ -258,7 +258,7 @@ def test_the_notification_reads_the_same_in_both_languages():
     from pathlib import Path
     import re
 
-    base = Path("custom_components/load_juggler/translations")
+    base = Path("custom_components/dynamic_ocpp_evse/translations")
     fields = None
     for name in ("en.json", "sl.json"):
         note = json.loads((base / name).read_text(encoding="utf-8"))[
@@ -341,7 +341,7 @@ def test_a_water_heater_with_an_off_mode_is_switched_to_it_and_back():
     """Vaillant-like: denied, stand_by - the mode it was in remembered; power
     back, that mode again and its target. Read as off by the builder."""
     import asyncio
-    from custom_components.load_juggler.control.hot_water_tank import _command_water_heater
+    from custom_components.dynamic_ocpp_evse.control.hot_water_tank import _command_water_heater
     state = FakeState("hot_water_only", current_temperature=50, temperature=55,
                       min_temp=35, operation_list=["heating", "hot_water_only", "stand_by"])
     hass = FakeHass({WH: state})

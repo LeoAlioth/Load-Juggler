@@ -14,12 +14,12 @@ from unittest.mock import patch
 from homeassistant.core import Context, State, SupportsResponse
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.load_juggler.calculations.variable_load import (
+from custom_components.dynamic_ocpp_evse.calculations.variable_load import (
     MULTI,
     SINGLE,
     phase_value,
 )
-from custom_components.load_juggler.const import (
+from custom_components.dynamic_ocpp_evse.const import (
     CONF_CHARGER_ID,
     CONF_CHARGER_L1_PHASE,
     CONF_CHARGER_L2_PHASE,
@@ -57,13 +57,13 @@ from custom_components.load_juggler.const import (
     PHASE_SWITCH_SETTLE_S,
     RT_PHASE_SWITCH_AT,
 )
-from custom_components.load_juggler.control import manual_change
-from custom_components.load_juggler.control.ocpp import (
+from custom_components.dynamic_ocpp_evse.control import manual_change
+from custom_components.dynamic_ocpp_evse.control.ocpp import (
     phase_switch_pause,
     probe_phase_switching,
     send_ocpp_command,
 )
-from custom_components.load_juggler.control.variable_load import _write_phase
+from custom_components.dynamic_ocpp_evse.control.variable_load import _write_phase
 
 from .closed_loop import AMPS, close_loop
 
@@ -233,10 +233,10 @@ async def test_hold_gives_the_charger_nothing_and_does_not_switch_it_to_one_phas
 
 
 def test_hold_is_a_mode_of_the_charger_and_the_variable_load_but_not_the_power_station():
-    from custom_components.load_juggler.const import (
+    from custom_components.dynamic_ocpp_evse.const import (
         DEVICE_TYPE_EVSE, DEVICE_TYPE_POWER_STATION, DEVICE_TYPE_VARIABLE_LOAD,
     )
-    from custom_components.load_juggler.const.modes import modes_for
+    from custom_components.dynamic_ocpp_evse.const.modes import modes_for
 
     held = lambda device: "Hold" in [m.key for m in modes_for(device)[0]]  # noqa: E731
     assert held(DEVICE_TYPE_EVSE) and held(DEVICE_TYPE_VARIABLE_LOAD)
@@ -412,8 +412,8 @@ async def test_a_phase_change_pauses_first_and_three_restarts_at_the_minimum(has
     at the slot, and with no profile in between; the way back to three, ten
     minutes after the change, pauses the same way and ramps up from the 6 A
     minimum, never starting at the 16 A one phase was allowed."""
-    from custom_components.load_juggler.const import CONF_UPDATE_FREQUENCY, EVSE_RT_COMMANDED_LIMIT
-    from custom_components.load_juggler.sensor import LoadJugglerDeviceSensor, async_run_hub_cycle
+    from custom_components.dynamic_ocpp_evse.const import CONF_UPDATE_FREQUENCY, EVSE_RT_COMMANDED_LIMIT
+    from custom_components.dynamic_ocpp_evse.sensor import LoadJugglerDeviceSensor, async_run_hub_cycle
 
     from .closed_loop import clocked
 
@@ -472,8 +472,8 @@ async def test_a_shortage_while_a_switch_settles_does_not_arm_the_charge_pause(h
     a couple of cycles; two such cycles armed the 3-minute pause, and the charger
     sat at 0 A with 9.6 A allocated. Within the settling window a shortage sends
     0 A while it lasts but arms no pause."""
-    from custom_components.load_juggler.const import CONF_UPDATE_FREQUENCY, EVSE_RT_COMMANDED_LIMIT
-    from custom_components.load_juggler.sensor import LoadJugglerDeviceSensor, async_run_hub_cycle
+    from custom_components.dynamic_ocpp_evse.const import CONF_UPDATE_FREQUENCY, EVSE_RT_COMMANDED_LIMIT
+    from custom_components.dynamic_ocpp_evse.sensor import LoadJugglerDeviceSensor, async_run_hub_cycle
 
     from .closed_loop import clocked
 
@@ -528,7 +528,7 @@ async def test_a_shortage_while_a_switch_settles_does_not_arm_the_charge_pause(h
 
 
 def test_the_last_switch_to_one_phase_survives_a_restart_of_home_assistant():
-    from custom_components.load_juggler.entities.load_sensors import LoadJugglerOnePhaseSensor
+    from custom_components.dynamic_ocpp_evse.entities.load_sensors import LoadJugglerOnePhaseSensor
 
     sensor = LoadJugglerOnePhaseSensor.__new__(LoadJugglerOnePhaseSensor)
     sensor._runtime = lambda: {}

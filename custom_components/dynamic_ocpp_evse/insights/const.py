@@ -4,7 +4,7 @@
 # definition; the rest of the integration keeps importing from here.
 from .core.grid import LAYOUT_PARALLEL, LAYOUT_SERIES  # noqa: F401  - one definition, re-exported
 
-from ..const.common import DOMAIN  # noqa: E402  (load_juggler since 3.0.0)
+from ..const.common import DOMAIN  # noqa: E402  (dynamic_ocpp_evse, shared with Load Juggler)
 
 CONF_NAME = "name"
 DEFAULT_NAME = "Home"

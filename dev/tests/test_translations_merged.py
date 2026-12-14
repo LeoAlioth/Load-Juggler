@@ -4,7 +4,7 @@ import json
 import re
 from pathlib import Path
 
-BASE = Path("custom_components/load_juggler")
+BASE = Path("custom_components/dynamic_ocpp_evse")
 
 
 def _steps(path):

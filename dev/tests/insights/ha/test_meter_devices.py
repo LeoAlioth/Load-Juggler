@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "dev" / "tests" / "insights"))
 from _load import run_main  # noqa: E402
-import custom_components.load_juggler.insights.detection as D  # noqa: E402
+import custom_components.dynamic_ocpp_evse.insights.detection as D  # noqa: E402
 
 
 def _registry(devices):

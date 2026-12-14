@@ -23,9 +23,9 @@ sys.path.insert(0, str(ROOT / "dev" / "tests" / "insights"))
 from homeassistant.const import COMPRESSED_STATE_LAST_UPDATED, COMPRESSED_STATE_STATE  # noqa: E402
 
 from _load import run_main  # noqa: E402
-import custom_components.load_juggler.insights.detection as D  # noqa: E402
-from custom_components.load_juggler.insights.const import CONF_DETECTION, CONF_INVERTERS, GRID_PREFIX  # noqa: E402
-from custom_components.load_juggler.insights.core.detect import Fleet  # noqa: E402
+import custom_components.dynamic_ocpp_evse.insights.detection as D  # noqa: E402
+from custom_components.dynamic_ocpp_evse.insights.const import CONF_DETECTION, CONF_INVERTERS, GRID_PREFIX  # noqa: E402
+from custom_components.dynamic_ocpp_evse.insights.core.detect import Fleet  # noqa: E402
 
 T0 = 1_762_840_800.37                     # 2025-11-11 06:00 UTC, off the whole second the windows end on
 HOURS = 3
