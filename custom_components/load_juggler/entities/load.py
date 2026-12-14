@@ -305,6 +305,7 @@ class LoadJugglerDeviceSensor(SiteFreshnessMixin, LoadEntityMixin, SensorEntity)
     @property
     def extra_state_attributes(self):
         """Return load-specific attributes only (site-level data is on hub sensor)."""
+        priority = get_entry_value(self.config_entry, CONF_LOAD_PRIORITY, DEFAULT_LOAD_PRIORITY)
         pause_remaining = None
         if self._pause_started_at is not None:
             pause_duration_min = get_entry_value(
@@ -334,11 +335,9 @@ class LoadJugglerDeviceSensor(SiteFreshnessMixin, LoadEntityMixin, SensorEntity)
             "grace_remaining_seconds": grace_remaining,
             "last_set_current": self._last_set_current,
             "last_set_power": self._last_set_power,
-            # Published attribute name predates the charger → load rename and
-            # is public API for automations/templates - kept as it shipped.
-            "charger_priority": get_entry_value(
-                self.config_entry, CONF_LOAD_PRIORITY, DEFAULT_LOAD_PRIORITY
-            ),
+            # load_priority since 3.0.0; charger_priority, the name it shipped under, beside it
+            "load_priority": priority,
+            "charger_priority": priority,  # remove in 3.2.0
             "hub_entry_id": self.config_entry.data.get(CONF_HUB_ENTRY_ID),
             "auto_reset_mismatch_count": self._mismatch_count,
             "last_auto_reset": self._last_auto_reset_at,

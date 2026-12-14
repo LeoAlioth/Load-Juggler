@@ -29,6 +29,7 @@ This file keeps only the translations to review.
 - **SOC ceiling from Load Insights** (sl, 2026-12-11): the sensor name *Priporočena omejitev hitrosti polnjenja baterije* (`entity.sensor.forecast_charge_limit`); the repair `issues.soc_source_missing` (title and description); the rewritten help texts under `inverter_control` (the page description, and `inverter_charge_limit_entity_id`, `inverter_charge_limit_normal`, `inverter_charge_limit_minimum`, `inverter_soc_limit_entity_ids`, `inverter_soc_limit_normal_entity_id`, `inverter_soc_limit_semantics`) and `battery_capacity_kwh` under `inverter_battery` > *Capacity*.
 - **Hub as the site** (sl, 2026-12-14, merge 3.0.0): the section *Lokacija* with *Vrsta lokacije* (*Na omrežju* / *Brez omrežja*), *Števec omrežja (neobvezno)*, *Senzor skupne moči omrežja (neobvezno)* and their help texts (`hub_grid` / `hub_connection` > `site`); the added sentence in the help text of the main breaker (*Neobvezno. Če je prazno, ...*); the repair `issues.breaker_rating_missing` (*Na {hub} ni nastavljene glavne varovalke* and its description).
 - **Inverter readings** (sl, 2026-12-14, merge 3.0.0): the page *Meritve razsmernika* (its description and *Obdrži*), the choices *Meritve Load Jugglerja* / *Meritve Load Insightsa*, the menu entry *Meritve razsmernika (izberi ene)* and the repair `issues.inverter_readings_differ` (*Dva opisa razsmernika*).
+- **name_load fields** (sl, 2026-12-14, merge 3.0.0): the signature field's label *Podpis* (was *Breme*).
 
 ### To translate (English-only so far)
 

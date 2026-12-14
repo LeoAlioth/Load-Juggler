@@ -2877,14 +2877,6 @@
             "name": "Poimenuj breme",
             "description": "Zaznanemu bremenu dajte ime po njegovi oznaki - tisti, ki jo ima vsako breme v diagnostiki - ali ga s praznim imenom počistite. Za breme, ki ga stran za poimenovanje še ne ponuja: ta prikaže le bremena, ki so se dovolj natančno ponovila, breme z zelo različnimi zagoni pa lahko čaka dolgo.",
             "fields": {
-                "load_id": {
-                    "name": "Breme",
-                    "description": "Oznaka podpisa zaznanega bremena - \"family\", ki jo ima vsak par v diagnostiki (shranjeni ključ je ostal star). Ime dobijo vsi pari podpisa. Ali ta ali oznaka para."
-                },
-                "signature_id": {
-                    "name": "Par",
-                    "description": "Namesto tega oznaka enega od parov bremena - # iz senzorja zaznanih bremen in kartic. Ime dobi ves njegov podpis."
-                },
                 "meter": {
                     "name": "Števec",
                     "description": "Za breme, ki ga je videl števec z več napravami - oznaka njegovega lastnega detektorja, kot jo senzor zaznanih bremen navaja pod tem števcem (Mansardin #11). Prazno za breme, ki ga je videl priključek."
@@ -2892,6 +2884,14 @@
                 "name": {
                     "name": "Ime",
                     "description": "Kako naj se imenuje. Bremena z enakim imenom so ena naprava. Prazno počisti ime."
+                },
+                "pair_id": {
+                    "name": "Par",
+                    "description": "Namesto tega oznaka enega od parov bremena - # iz senzorja zaznanih bremen in kartic. Ime dobi ves njegov podpis."
+                },
+                "signature_id": {
+                    "name": "Podpis",
+                    "description": "Oznaka podpisa zaznanega bremena - \"family\", ki jo ima vsak par v diagnostiki (shranjeni ključ je ostal star). Ime dobijo vsi pari podpisa. Ali ta ali oznaka para."
                 }
             }
         },

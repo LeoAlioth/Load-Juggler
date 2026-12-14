@@ -138,7 +138,7 @@ reset_detection:
 
 name_load:
   fields:
-    load_id:
+    pair_id:
       required: false
       selector:
         number:

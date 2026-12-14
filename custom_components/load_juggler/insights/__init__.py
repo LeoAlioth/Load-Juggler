@@ -69,16 +69,16 @@ async def async_setup_component_parts(hass: HomeAssistant) -> bool:
         """Name a load by its signature id, for one the naming page does not offer yet -
         Kozolec's fridge, whose runs the detector measures too loosely to clear
         the page's bar (2026-09-28). An empty name clears it. The name goes to every
-        pair of the signature (2026-10-26) - given as the signature id (the field
-        ``load_id``) or as any of its pairs' ids (the field ``signature_id``: the field names are
-        the ones old automations use, but it takes a pair id, the # the sensor and the cards show; the
-        two id spaces overlap, so the field says which, 2026-10-30)."""
+        pair of the signature (2026-10-26) - given as the signature id (``signature_id``) or as any of its
+        pairs' ids (``pair_id``, the # the sensor and the cards show). The two id spaces overlap, so the field
+        says which. 3.0.0 named the fields for what they take; load_insights.name_load keeps the old names
+        (signature_id = a pair id, load_id = a signature id) until 3.2.0."""
         # a meter's own load by the meter's name - Mansarda's #11 - the grid's with none
         meter = (call.data.get("meter") or "").strip()
-        by_signature = call.data.get("signature_id") is None
-        if by_signature and call.data.get("load_id") is None:
-            raise ServiceValidationError("Give the load's signature id (load_id) or one of its pair ids (signature_id)")
-        ref = (meter, int(call.data["load_id"] if by_signature else call.data["signature_id"]))
+        by_signature = call.data.get("pair_id") is None
+        if by_signature and call.data.get("signature_id") is None:
+            raise ServiceValidationError("Give the load's signature id (signature_id) or one of its pair ids (pair_id)")
+        ref = (meter, int(call.data["signature_id"] if by_signature else call.data["pair_id"]))
         name = (call.data.get("name") or "").strip() or None
         entry = _loaded(hass)
         runner = runner_of(entry)

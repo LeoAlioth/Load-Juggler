@@ -2877,14 +2877,6 @@
             "name": "Name a load",
             "description": "Give a detected load a name by its id - the one each load carries in the diagnostics - or clear it with an empty name. For a load the naming page does not offer yet: it only lists loads that have repeated tightly enough, and a load whose runs vary a lot can wait a long time.",
             "fields": {
-                "load_id": {
-                    "name": "Load",
-                    "description": "The detected load's signature id - the \"family\" each pair carries in the diagnostics (the stored key keeps its old name). The name goes to every pair of the signature. Either this or the pair id."
-                },
-                "signature_id": {
-                    "name": "Pair",
-                    "description": "One of the load's pair ids instead - the # the detected loads sensor and the cards show. Its whole signature takes the name."
-                },
                 "meter": {
                     "name": "Meter",
                     "description": "For a load a meter holding several devices saw - its own detector's id, as the detected loads sensor lists it under that meter (Mansarda's #11). Empty for one the grid saw."
@@ -2892,6 +2884,14 @@
                 "name": {
                     "name": "Name",
                     "description": "What to call it. Loads given the same name are one device. Empty clears the name."
+                },
+                "pair_id": {
+                    "name": "Pair",
+                    "description": "One of the load's pair ids instead - the # the detected loads sensor and the cards show. Its whole signature takes the name."
+                },
+                "signature_id": {
+                    "name": "Signature",
+                    "description": "The detected load's signature id - the \"family\" each pair carries in the diagnostics (the stored key keeps its old name). The name goes to every pair of the signature. Either this or the pair id."
                 }
             }
         },

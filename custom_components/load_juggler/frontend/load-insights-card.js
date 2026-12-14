@@ -282,7 +282,7 @@ class LoadInsightsCard extends HTMLElement {
     const button = form.querySelector("button");
     button.disabled = true;
     delete this._errors[key];
-    const data = { signature_id: id, name };
+    const data = { pair_id: id, name };
     if (meter) data.meter = meter;
     try {
       await this._hass.callService("load_juggler", "name_load", data);
