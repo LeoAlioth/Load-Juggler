@@ -1,0 +1,346 @@
+name: Release
+
+# Everything that differs between Load Juggler and Load Insights is in this
+# block. The rest of the file is the same in both repositories - a diff of the
+# two must show these lines and nothing else.
+env:
+  COMPONENT: load_insights            # custom_components/<this>, whose manifest.json has the version
+  ZIP: load-insights.zip              # the release asset - hacs.json's filename
+  GH_REPO: LeoAlioth/Load-Insights    # the GitHub repository HACS reads
+  RELEASE_NAME: Load Insights         # releases are titled "<this> <tag>"
+  PYTHON_VERSION: "3.12"
+  TEST_CMD: python tests/run_all.py
+
+on:
+  push:
+    branches:
+      - main          # A merge to main releases the version in manifest.json
+      - dev           # A push to dev or dev-* builds a pre-release
+      - 'dev-*'
+    tags:
+      - 'v*'          # Only trigger on version tags like v1.0.0, v2.1.3
+      - '[0-9]*'      # Or tags starting with numbers like 1.0.0, 2.1.3
+  workflow_dispatch:  # Enables manual trigger - always a release, whichever branch
+
+jobs:
+  release:
+    name: Release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      # true for a push to dev / dev-*: a pre-release. false for a merge to
+      # main, a tag push and a manual run: a release.
+      PRE: ${{ github.event_name == 'push' && github.ref_name != 'main' && !startsWith(github.ref, 'refs/tags/') }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # a pre-release's notes are the commits since the last tag
+
+      - name: Determine tag name
+        run: |
+          echo "GITHUB_REF: $GITHUB_REF"
+          echo "GITHUB_REF_NAME: $GITHUB_REF_NAME"
+          echo "Pre-release: $PRE"
+          VERSION=$(jq -r '.version' "custom_components/$COMPONENT/manifest.json")
+
+          if [ "$PRE" = "true" ]; then
+            # The manifest's version, the branch and a UTC timestamp to the
+            # second, so every push gets a new tag: 2.2.0-dev.20260217.211205
+            # off dev, 2.2.0-dev-glm.20260217.211205 off dev-glm. To the
+            # minute, two pushes built in the same minute shared a tag and the
+            # second's release replaced the first's under the same name, so
+            # the sites, already on that name, never installed it (2026-10-30).
+            TAG_NAME="${VERSION}-${GITHUB_REF_NAME}.$(date -u +"%Y%m%d.%H%M%S")"
+          elif echo "$GITHUB_REF" | grep -q "^refs/tags/"; then
+            # Triggered by tag push - use the tag name directly
+            TAG_NAME="$GITHUB_REF_NAME"
+          else
+            # A branch run - a merge to main, or a manual dispatch. The version
+            # to release is the one in the manifest.
+            TAG_NAME="$VERSION"
+            echo "Branch run on $GITHUB_REF_NAME: version '$TAG_NAME' from manifest.json"
+            # A merge to main is not by itself a release. Most of them do not
+            # touch the version, and releasing again would move the tag onto a
+            # later commit and replace the published release with an identical
+            # one - so the AUTOMATIC path stops as soon as the version already
+            # has a tag. Bump manifest.json and the next merge releases; do not,
+            # and the merge passes in silence. A tag push and a manual run are
+            # both deliberate acts and are never skipped (2026-09-22).
+            if [ "$GITHUB_EVENT_NAME" = "push" ] \
+               && git ls-remote --exit-code --tags origin "refs/tags/$TAG_NAME" >/dev/null 2>&1; then
+              echo "$TAG_NAME is already tagged - nothing to release."
+              echo "SKIP=true" >> "$GITHUB_ENV"
+              exit 0
+            fi
+          fi
+
+          # Validate TAG_NAME looks like a version (starts with v or digit)
+          if ! echo "$TAG_NAME" | grep -qE '^(v?[0-9])'; then
+            echo "ERROR: TAG_NAME '$TAG_NAME' does not look like a version tag - aborting"
+            exit 1
+          fi
+
+          echo "Using tag: $TAG_NAME"
+          echo "TAG_NAME=$TAG_NAME" >> "$GITHUB_ENV"
+
+      - name: Set up Python
+        if: env.SKIP != 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Run test suite
+        if: env.SKIP != 'true'
+        run: ${{ env.TEST_CMD }}
+
+      - name: Generate release notes
+        if: env.SKIP != 'true'
+        run: |
+          if [ "$PRE" = "true" ]; then
+            # A pre-release lists the commit messages since the last tag. A
+            # build off a branch is for trying a change, so what it wants to
+            # say is which changes it has - curated notes belong to a release.
+            LAST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
+            if [ -n "$LAST_TAG" ]; then
+              echo "Changes since $LAST_TAG:" > /tmp/release_body.md
+              echo "" >> /tmp/release_body.md
+              git log "$LAST_TAG..HEAD" --pretty=format:"- %s" >> /tmp/release_body.md
+            else
+              echo "All commits:" > /tmp/release_body.md
+              echo "" >> /tmp/release_body.md
+              git log --pretty=format:"- %s" -20 >> /tmp/release_body.md
+            fi
+          else
+            # A release takes its version's section of RELEASE_NOTES.md (the
+            # tag with any leading 'v' stripped).
+            VERSION=$(echo "$TAG_NAME" | sed 's/^v//')
+            awk -v ver="$VERSION" '
+              BEGIN { found=0 }
+              /^## / {
+                if (found) exit
+                if (index($0, "## " ver) == 1) { found=1; next }
+              }
+              /^---$/ { if (found) exit }
+              found { print }
+            ' RELEASE_NOTES.md > /tmp/release_body.md
+
+            if [ ! -s /tmp/release_body.md ]; then
+              echo "No matching section found for version $VERSION in RELEASE_NOTES.md" > /tmp/release_body.md
+            fi
+          fi
+
+          echo "--- Release body ---"
+          cat /tmp/release_body.md
+          echo "---"
+
+      - name: Create ZIP archive
+        if: env.SKIP != 'true'
+        run: |
+          # Create zip with full path for HACS (content_in_root: false)
+          # HACS expects: /manifest.json
+          cd "custom_components/$COMPONENT"
+          zip -r "$ZIP" .
+
+      - name: Delete this branch's previous pre-releases
+        if: env.PRE == 'true'
+        run: |
+          # dev: both the old tag format (dev-*) and the new (*-dev.*).
+          # dev-*: that branch's own tags, *-<branch>.*
+          if [ "$GITHUB_REF_NAME" = "dev" ]; then
+            PATTERN='(^dev-|.*-dev\.)'
+          else
+            ESCAPED_BRANCH=$(echo "$GITHUB_REF_NAME" | sed 's/[.[\*^$()+?{|\\]/\\&/g')
+            PATTERN=".*-${ESCAPED_BRANCH}\."
+          fi
+          echo "Deleting the releases and tags matching: $PATTERN"
+
+          # purge NAME API TAG_PATH CURL_HEADERS... - delete every release
+          # whose tag matches PATTERN, and the tag. The pattern goes to jq as
+          # an argument: spliced into the program, jq read "\." as a bad
+          # string escape, and a dev-* branch never deleted anything.
+          purge() {
+            NAME=$1; API=$2; TAG_PATH=$3; shift 3
+            echo "Fetching $NAME releases..."
+            curl -s "$@" "$API/releases" \
+              | jq -r --arg pat "$PATTERN" '.[] | select(.tag_name | test($pat)) | "\(.id) \(.tag_name)"' \
+              | while read -r RELEASE_ID RELEASE_TAG; do
+                  if [ -n "$RELEASE_ID" ] && [ "$RELEASE_ID" != "null" ]; then
+                    echo "Deleting $NAME release: $RELEASE_TAG (ID: $RELEASE_ID)"
+                    curl -s -X DELETE "$@" "$API/releases/$RELEASE_ID"
+                    echo "Deleting $NAME tag: $RELEASE_TAG"
+                    curl -s -X DELETE "$@" "$API/$TAG_PATH/$RELEASE_TAG"
+                  fi
+                done
+          }
+
+          purge Gitea "${{ github.server_url }}/api/v1/repos/${{ github.repository }}" tags \
+            -H "Authorization: token ${{ secrets.GITEA_TOKEN }}"
+          purge GitHub "https://api.github.com/repos/$GH_REPO" git/refs/tags \
+            -H "Authorization: token ${{ secrets.CLASSIC_TOKEN_GITHUB }}" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28"
+
+          echo "Cleanup complete!"
+
+      - name: Create Gitea release
+        if: env.SKIP != 'true'
+        run: |
+          echo "Creating Gitea release for tag: $TAG_NAME"
+          GITEA_API="${{ github.server_url }}/api/v1/repos/${{ github.repository }}"
+          AUTH="Authorization: token ${{ secrets.GITEA_TOKEN }}"
+
+          # Check if release already exists for this tag
+          EXISTING=$(curl -s -H "$AUTH" "${GITEA_API}/releases/tags/${TAG_NAME}")
+          EXISTING_ID=$(echo "$EXISTING" | jq -r '.id // empty')
+
+          if [ -n "$EXISTING_ID" ]; then
+            echo "Deleting existing Gitea release $EXISTING_ID for tag $TAG_NAME"
+            curl -s -X DELETE -H "$AUTH" "${GITEA_API}/releases/$EXISTING_ID"
+          fi
+
+          # Ensure the tag exists (only a tag push has created one)
+          git config user.name "Gitea Actions"
+          git config user.email "actions@gitea.local"
+          git tag -f "$TAG_NAME"
+          git push origin "$TAG_NAME" --force
+
+          # Create the release. Gitea keeps a release's notes in a 64 KB
+          # field and refuses a longer body with an empty error (0.5.0's notes
+          # were 68.7 KB, 2026-10-31): past 60,000 bytes the Gitea copy ends at
+          # the last whole line and points to the file. GitHub takes it whole.
+          if [ "$(wc -c < /tmp/release_body.md)" -gt 60000 ]; then
+            head -c 60000 /tmp/release_body.md | sed '$d' > /tmp/gitea_body.md
+            printf '\n\n... the rest is in RELEASE_NOTES.md.\n' >> /tmp/gitea_body.md
+          else
+            cp /tmp/release_body.md /tmp/gitea_body.md
+          fi
+          BODY=$(jq -Rs '.' < /tmp/gitea_body.md)
+          RELEASE_RESPONSE=$(curl -s -X POST \
+            -H "$AUTH" \
+            -H "Content-Type: application/json" \
+            -d "{\"tag_name\": \"$TAG_NAME\", \"name\": \"$RELEASE_NAME $TAG_NAME\", \"body\": $BODY, \"prerelease\": $PRE, \"draft\": false}" \
+            "${GITEA_API}/releases")
+
+          echo "Gitea Release response: $RELEASE_RESPONSE"
+          RELEASE_ID=$(echo "$RELEASE_RESPONSE" | jq -r '.id')
+          echo "Gitea Release ID: $RELEASE_ID"
+
+          if [ "$RELEASE_ID" = "null" ] || [ -z "$RELEASE_ID" ]; then
+            echo "Failed to create Gitea release"
+            exit 1
+          fi
+
+          # Upload the asset
+          curl -s -X POST \
+            -H "$AUTH" \
+            -H "Content-Type: application/zip" \
+            --data-binary "@custom_components/$COMPONENT/$ZIP" \
+            "${GITEA_API}/releases/$RELEASE_ID/assets?name=$ZIP"
+
+          echo "Gitea release created successfully!"
+
+      - name: Create GitHub release
+        if: env.SKIP != 'true'
+        env:
+          GH_TOKEN_SET: ${{ secrets.CLASSIC_TOKEN_GITHUB != '' }}
+        run: |
+          if [ "$GH_TOKEN_SET" != "true" ]; then
+            echo "CLASSIC_TOKEN_GITHUB secret not set - skipping the GitHub release (HACS will not see this build)."
+            exit 0
+          fi
+          echo "Creating GitHub release for tag: $TAG_NAME"
+          GH_API="https://api.github.com/repos/$GH_REPO"
+          GH=(-H "Authorization: token ${{ secrets.CLASSIC_TOKEN_GITHUB }}"
+              -H "Accept: application/vnd.github+json"
+              -H "X-GitHub-Api-Version: 2022-11-28")
+
+          # Wait a moment for the tag to sync to GitHub mirror
+          sleep 5
+
+          # Check if release already exists for this tag
+          EXISTING=$(curl -s "${GH[@]}" "${GH_API}/releases/tags/${TAG_NAME}")
+          EXISTING_ID=$(echo "$EXISTING" | jq -r '.id // empty')
+
+          if [ -n "$EXISTING_ID" ]; then
+            echo "Deleting existing GitHub release $EXISTING_ID for tag $TAG_NAME"
+            curl -s -X DELETE "${GH[@]}" "${GH_API}/releases/$EXISTING_ID"
+          fi
+
+          # Create the release
+          BODY=$(jq -Rs '.' < /tmp/release_body.md)
+          RELEASE_RESPONSE=$(curl -s -X POST "${GH[@]}" \
+            -d "{\"tag_name\": \"$TAG_NAME\", \"name\": \"$RELEASE_NAME $TAG_NAME\", \"body\": $BODY, \"prerelease\": $PRE, \"draft\": false}" \
+            "${GH_API}/releases")
+
+          echo "GitHub Release response: $RELEASE_RESPONSE"
+          RELEASE_ID=$(echo "$RELEASE_RESPONSE" | jq -r '.id')
+          echo "GitHub Release ID: $RELEASE_ID"
+
+          if [ "$RELEASE_ID" = "null" ] || [ -z "$RELEASE_ID" ]; then
+            echo "Failed to create GitHub release"
+            exit 1
+          fi
+
+          # Upload the asset to GitHub
+          curl -s -X POST "${GH[@]}" \
+            -H "Content-Type: application/zip" \
+            --data-binary "@custom_components/$COMPONENT/$ZIP" \
+            "https://uploads.github.com/repos/$GH_REPO/releases/$RELEASE_ID/assets?name=$ZIP"
+
+          echo "GitHub release created successfully!"
+
+      - name: Tell Home Assistant to download the new build
+        if: env.SKIP != 'true'
+        # Optional - skipped unless a webhook is configured. Fires a webhook per
+        # instance so HACS downloads this exact tag instead of waiting for its own
+        # update check. See Load Juggler's dev/HA_AUTO_UPDATE.md for the receiving
+        # automation.
+        #
+        # HA_WEBHOOK_URLS holds one URL per line (or space-separated) so several
+        # test systems can be notified; HA_WEBHOOK_URL is still honoured for a
+        # single instance.
+        env:
+          HA_WEBHOOK_URLS: ${{ secrets.HA_WEBHOOK_URLS }}
+          HA_WEBHOOK_URL: ${{ secrets.HA_WEBHOOK_URL }}
+        run: |
+          URLS="${HA_WEBHOOK_URLS:-$HA_WEBHOOK_URL}"
+          if [ -z "$URLS" ]; then
+            echo "No HA webhook secret set - skipping."
+            exit 0
+          fi
+
+          # The release asset was uploaded a moment ago. HACS downloads what
+          # GitHub serves, so wait until GitHub lists the release with its
+          # asset (up to two minutes) before telling anyone: a flat 5 s left
+          # build 0.4.1-dev.20261030.1901 installed on neither site - the
+          # automation ran 3 s before the release's created_at (2026-10-30).
+          for i in $(seq 1 24); do
+            if curl -fsS -H "Authorization: token ${{ secrets.CLASSIC_TOKEN_GITHUB }}" \
+                 -H "Accept: application/vnd.github+json" \
+                 "https://api.github.com/repos/$GH_REPO/releases/tags/$TAG_NAME" \
+                 | jq -e --arg zip "$ZIP" '.assets[] | select(.name == $zip and .state == "uploaded")' >/dev/null 2>&1; then
+              echo "GitHub serves $TAG_NAME with $ZIP"
+              break
+            fi
+            echo "GitHub does not list $TAG_NAME with $ZIP yet ($i)"
+            sleep 5
+          done
+          sleep 5
+
+          # Word-splitting on whitespace/newlines is what lets one secret carry
+          # several URLs. Never fail the release over an unreachable instance
+          # (it may be restarting, or off) - the build itself succeeded.
+          for url in $URLS; do
+            case "$url" in ''|\#*) continue ;; esac
+            host=$(printf '%s' "$url" | sed -E 's#^[a-z]+://([^/]+).*#\1#')
+            if curl -fsS -X POST "$url" \
+                 -H "Content-Type: application/json" \
+                 -d "{\"version\": \"$TAG_NAME\", \"repository\": \"${{ github.repository }}\"}"; then
+              echo "Notified $host: $TAG_NAME"
+            else
+              echo "Notify failed for $host - download $TAG_NAME manually in HACS"
+            fi
+          done

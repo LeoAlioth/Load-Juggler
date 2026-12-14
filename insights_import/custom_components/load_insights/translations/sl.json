@@ -1,0 +1,849 @@
+{
+    "config": {
+        "step": {
+            "user": {
+                "title": "Load Insights",
+                "description": "Prebere, kar vaša nadzorna plošča Energija že ve, in iz tega napove porabo. Tu se nič ne vnaša znova.\n\nNajdeno v nadzorni plošči Energija: {grid} omrežje, {solar} PV, {battery} baterija, {devices} posameznih naprav, {forecasts} vnosov napovedi PV.",
+                "data": {
+                    "name": "Ime"
+                },
+                "data_description": {
+                    "name": "Prikazano kot naprava, ki združuje senzorje napovedi."
+                },
+                "sections": {
+                    "weather": {
+                        "name": "Vreme",
+                        "data": {
+                            "weather_entity": "Vremenska entiteta",
+                            "outdoor_temperature_entity": "Senzor zunanje temperature"
+                        },
+                        "data_description": {
+                            "weather_entity": "Da temperature za prihodnji teden. Predizpolnjeno, kadar ima instanca natanko eno vremensko entiteto.",
+                            "outdoor_temperature_entity": "Iz svoje statistike da temperature preteklih tednov. Skupaj z vremensko entiteto omogoča, da se napoved odzove na mrzla in vroča obdobja; senzor, katerega temperatura za porabo ni pomembna, se samodejno prezre."
+                        }
+                    },
+                    "other": {
+                        "name": "Koledarji in drugi vhodi",
+                        "data": {
+                            "calendar_entities": "Koledarji",
+                            "input_entities": "Drugi vhodi",
+                            "battery_capacity_entity": "Senzor kapacitete baterije"
+                        },
+                        "data_description": {
+                            "calendar_entities": "Povežite poljubne koledarje. Load Insights iz preteklih dogodkov ugotovi, kaj vsak pomeni za porabo - koledar odsotnosti, koledar rezervacij - in prezre tistega, ki se izkaže za nepomembnega. Naslovi dogodkov se učijo ločeno, kjer se razlikujejo od povprečja koledarja.",
+                            "input_entities": "Poljubna entiteta, ki bi lahko pojasnila porabo - časovni blok tarife, cena elektrike, obsevanost, senzor prisotnosti. Load Insights iz zabeležene zgodovine ugotovi, ali porabo pojasnjuje, in jo sicer prezre. Senzor z malo vrednostmi se uporabi tak, kot je; številski se razdeli v razrede.",
+                            "battery_capacity_entity": "Neobvezno. Senzor (Wh ali kWh) z uporabno kapaciteto baterije - na primer vgrajeni Ah x zdravje baterije x nazivna napetost iz BMS, da velikost sledi staranju baterije. Dokler daje vrednost, nadomesti kapaciteto, vpisano na nadzorni plošči Energija; ko ni na voljo, velja njegova zadnja vrednost."
+                        }
+                    }
+                }
+            }
+        },
+        "abort": {
+            "no_energy_dashboard": "Nadzorna plošča Energija nima nastavljenega vira omrežja. Najprej tam nastavite vsaj omrežje; PV, baterija in posamezne naprave napoved izboljšajo.",
+            "single_instance_allowed": "Load Insights je že nastavljen."
+        }
+    },
+    "entity": {
+        "sensor": {
+            "consumption_forecast": {
+                "name": "Napoved porabe"
+            },
+            "remainder_forecast": {
+                "name": "Napoved nemerjene porabe"
+            },
+            "device_forecast": {
+                "name": "Napoved"
+            },
+            "detected_loads": {
+                "name": "Zaznani porabniki"
+            },
+            "signature_library": {
+                "name": "Knjižnica parov"
+            },
+            "unknown_load_power": {
+                "name": "Moč neznanih porabnikov"
+            },
+            "grid_forecast": {
+                "name": "Napoved omrežja"
+            },
+            "battery_soc_forecast": {
+                "name": "Napoved SOC baterije"
+            },
+            "base_load": {
+                "name": "Osnovna poraba"
+            },
+            "named_load_room": {
+                "name": "Prostor za porabo danes"
+            },
+            "named_load_power": {
+                "name": "Moč"
+            },
+            "named_load_energy": {
+                "name": "Energija"
+            },
+            "max_soc": {
+                "name": "Največji SOC"
+            },
+            "min_soc": {
+                "name": "Najmanjši SOC"
+            },
+            "daily_excess": {
+                "name": "Dnevni presežek"
+            },
+            "production_starts": {
+                "name": "Začetek proizvodnje"
+            },
+            "production_ends": {
+                "name": "Konec proizvodnje"
+            },
+            "next_full_charge": {
+                "name": "Baterija polna ob:"
+            },
+            "device_rate": {
+                "name": "Moč sprejema"
+            },
+            "device_room_model": {
+                "name": "Pričakovana energija danes"
+            },
+            "named_load_rate": {
+                "name": "Moč sprejema"
+            },
+            "base_consumption": {
+                "name": "Osnovna dnevna poraba"
+            },
+            "heat_index": {
+                "name": "Indeks učinkovitosti ogrevanja"
+            },
+            "heat_scorecard": {
+                "name": "Premik ogrevanja: dnevna primerjava"
+            },
+            "solar_forecast_today": {
+                "name": "Napoved sonca danes"
+            },
+            "solar_forecast_today_remaining": {
+                "name": "Napoved sonca danes preostanek"
+            },
+            "solar_forecast_tomorrow": {
+                "name": "Napoved sonca jutri"
+            },
+            "solar_forecast_d2": {
+                "name": "Napoved sonca dan 2"
+            },
+            "solar_forecast_d3": {
+                "name": "Napoved sonca dan 3"
+            },
+            "solar_forecast_d4": {
+                "name": "Napoved sonca dan 4"
+            },
+            "solar_forecast_power_now": {
+                "name": "Napoved sonca moč zdaj"
+            },
+            "usable_solar_today": {
+                "name": "Uporabno sonce danes"
+            },
+            "usable_solar_tomorrow": {
+                "name": "Uporabno sonce jutri"
+            },
+            "usable_solar_d2": {
+                "name": "Uporabno sonce dan 2"
+            },
+            "usable_solar_d3": {
+                "name": "Uporabno sonce dan 3"
+            },
+            "usable_solar_d4": {
+                "name": "Uporabno sonce dan 4"
+            }
+        },
+        "binary_sensor": {
+            "named_load_running": {
+                "name": "Deluje"
+            },
+            "heat_nudge_now": {
+                "name": "Zdaj je ugoden čas za ogrevanje"
+            }
+        },
+        "button": {
+            "refresh": {
+                "name": "Osveži napovedi"
+            },
+            "reset_detection": {
+                "name": "Ponastavi zaznavanje porabe"
+            }
+        },
+        "number": {
+            "plan_full_soc": {
+                "name": "Polna baterija"
+            },
+            "plan_top_buffer": {
+                "name": "Zgornja rezerva"
+            },
+            "plan_minimum_floor": {
+                "name": "Spodnja meja minimuma"
+            }
+        }
+    },
+    "options": {
+        "step": {
+            "init": {
+                "title": "Load Insights",
+                "description": "Izberite stran.",
+                "menu_options": {
+                    "overview": "Pregled",
+                    "inputs": "Pojasnjevalni vhodi",
+                    "input_links": "Poveži vhod s tem, kar pojasnjuje",
+                    "suggested_inputs": "Predlagani vhodi",
+                    "plan": "Načrtovanje SOC",
+                    "solar": "Napoved sonca",
+                    "detection": "Zaznavanje porabnikov",
+                    "naming": "Poimenuj zaznan porabnik",
+                    "grid": "Priključek na omrežje",
+                    "inverters": "Razsmerniki",
+                    "heat": "Ogrevalne naprave"
+                }
+            },
+            "inputs": {
+                "title": "Pojasnjevalni vhodi",
+                "description": "Vhodi, iz katerih se napoved lahko uči. Vsak ostane le, če porabo dejansko pojasnjuje.",
+                "sections": {
+                    "weather": {
+                        "name": "Vreme",
+                        "data": {
+                            "weather_entity": "Vremenska entiteta",
+                            "outdoor_temperature_entity": "Senzor zunanje temperature"
+                        },
+                        "data_description": {
+                            "weather_entity": "Da temperature za prihodnji teden. Predizpolnjeno, kadar ima instanca natanko eno vremensko entiteto.",
+                            "outdoor_temperature_entity": "Iz svoje statistike da temperature preteklih tednov. Skupaj z vremensko entiteto omogoča, da se napoved odzove na mrzla in vroča obdobja; senzor, katerega temperatura za porabo ni pomembna, se samodejno prezre."
+                        }
+                    },
+                    "other": {
+                        "name": "Koledarji in drugi vhodi",
+                        "data": {
+                            "calendar_entities": "Koledarji",
+                            "input_entities": "Drugi vhodi",
+                            "battery_capacity_entity": "Senzor kapacitete baterije"
+                        },
+                        "data_description": {
+                            "calendar_entities": "Povežite poljubne koledarje. Load Insights iz preteklih dogodkov ugotovi, kaj vsak pomeni za porabo - koledar odsotnosti, koledar rezervacij - in prezre tistega, ki se izkaže za nepomembnega. Naslovi dogodkov se učijo ločeno, kjer se razlikujejo od povprečja koledarja.",
+                            "input_entities": "Poljubna entiteta, ki bi lahko pojasnila porabo - časovni blok tarife, cena elektrike, obsevanost, senzor prisotnosti, termostat. Load Insights iz zabeležene zgodovine ugotovi, ali porabo pojasnjuje, in jo sicer prezre. Senzor z malo vrednostmi se uporabi tak, kot je; številski se razdeli v razrede. Bere jih tudi zaznavanje porabnikov: stikalo, ogrevanje termostata ali karkoli drugega, kar se vklaplja in izklaplja, pove, kdaj breme teče.",
+                            "battery_capacity_entity": "Neobvezno. Senzor (Wh ali kWh) z uporabno kapaciteto baterije - na primer vgrajeni Ah x zdravje baterije x nazivna napetost iz BMS, da velikost sledi staranju baterije. Dokler daje vrednost, nadomesti kapaciteto, vpisano na nadzorni plošči Energija; ko ni na voljo, velja njegova zadnja vrednost."
+                        }
+                    }
+                }
+            },
+            "detection": {
+                "title": "Nastavitve zaznavanja",
+                "description": "Kako deluje zaznavanje bremen. Kaj opazuje, se tu ne nastavlja več: iz omrežnega priklopa in razsmernikov se poraba hiše izračuna, ne izbere.\n\n{found}",
+                "sections": {
+                    "waiting": {
+                        "name": "Čakanje na števce",
+                        "data": {
+                            "meter_wait_s": "Počakaj na počasnejše števce, največ",
+                            "horizon_skip": "Števci, na katere ne čakaj"
+                        },
+                        "data_description": {
+                            "meter_wait_s": "Zaznavanje presodi vsako stopnico na priključku šele, ko so števci pod njim imeli čas, da jo sporočijo - toliko, kolikor najpočasnejši med njimi potrebuje, da pokaže stopnico, ki jo deli s priključkom, kot se nauči iz teh stopnic - tako da stopnico pripiše števcu, ki jo je zaznal, nikoli takemu, ki se ni spremenil, in enako, ne glede na to, ali je zgodovina prebrana naenkrat ali minuto za minuto. Nikoli dlje od tega: števec, počasnejši od tega, je presojen s tem, kar je sporočil do takrat. Sprotne meritve poimenovanih bremen zamujajo za ta čas, njihova energija ne; 0 presodi vsako stopnico takoj.",
+                            "horizon_skip": "Zaznavanje presodi vsako stopnico na priključku šele, ko je vsak števec pod njim imel čas, da jo pokaže. Označi števec, ki stopnice hiše kaže počasi - na primer vtičnico, brano vsake pol minute: še vedno je prebran in še vedno umešča bremena s tem, kar je sporočil do takrat, a njegov čas ne zadržuje več vseh drugih stopnic. Števec, ki nikoli ne pokaže stopnice, ki jo kaže števec hiše, sam po sebi ne določa čakanja."
+                        }
+                    },
+                    "meters": {
+                        "name": "Vloge števcev",
+                        "data": {
+                            "single_device": "Števci z eno samo napravo",
+                            "ignore_meters": "Števci, izpuščeni iz zaznavanja"
+                        },
+                        "data_description": {
+                            "single_device": "Označi števec, katerega meritve so ena naprava - vtičnica, na kateri je samo črpalka, števec bojlerja. Njegove meritve so ta naprava, zato v njem ni ničesar za poimenovanje, in sprejme le bremena na fazah, ki jih ta naprava uporablja. Števcev tokokrogov ne označi - 3EM na podrazdelilniku, hišni tokokrog: v njih se bremena zaznavajo. Dokler tega ne shraniš, so označeni števci, katerih bremena so skoraj vsa eno.",
+                            "ignore_meters": "Označi števec, ki ga zaznavanje naj sploh ne bere, kot da ga ne bi bilo na nadzorni plošči Energija: njegove meritve ne umeščajo bremen in ne delijo stopnic, in nanj nič ne čaka."
+                        }
+                    },
+                    "naming": {
+                        "name": "Samodejno poimenovanje",
+                        "data": {
+                            "autoname": "Samodejno poimenuj zanesljivo zaznana bremena",
+                            "autoname_dashboard": "Poimenovana bremena dodaj na nadzorno ploščo Energija"
+                        },
+                        "data_description": {
+                            "autoname": "Hladilnik ali zamrzovalnik (kompresor, ki se vklaplja in izklaplja) in grelnik, ki ju zaznavanje zelo zanesljivo prepozna in je videlo na več dni, dobita ime sama - Hladilnik 1, Grelnik 1 - in se kažeta kot zaznana bremena kot vsako, ki ga poimenuješ. Ime, ki ga daš, spremeniš ali pozabiš, vedno prevlada in se za podobno breme nikoli več ne da samo. Izklopljeno: nič se ne poimenuje samodejno.",
+                            "autoname_dashboard": "Doda energijo in moč vsakega poimenovanega bremena, ročno ali samodejno poimenovanega, na seznam naprav nadzorne plošče Energija. Vnos preimenovanega bremena sledi novemu imenu. Odstranjeni so lahko samo vnosi, dodani tu (ko ime izgine ali ko to izklopiš); vnosov, ki si jih naredil sam, se nikoli ne dotakne, in vnos, ki ga odstraniš, se ne vrne."
+                        }
+                    },
+                    "cadence": {
+                        "name": "Poročanje števcev",
+                        "data": {
+                            "change_meters": "Števci, ki poročajo ob spremembi",
+                            "periodic_meters": "Števci, ki poročajo po časovniku"
+                        },
+                        "data_description": {
+                            "change_meters": "Označi števec, ki pošlje meritev le ob spremembi vrednosti, občasno pa še srčni utrip - Shelly. Kratek sunek na njem je le nekaj meritev, zato ga potrdimo v manj lastnih ciklih. Če števca ni v nobenem seznamu, zaznavanje presodi iz njegovih lastnih presledkov.",
+                            "periodic_meters": "Označi števec, ki pošilja meritve po stalnem časovniku - števec omrežja, Victron, vtičnica z rednim branjem. Števec, ki ni v nobenem seznamu, se razvrsti samodejno."
+                        }
+                    },
+                    "base_load": {
+                        "name": "Osnovna poraba",
+                        "data": {
+                            "base_load_meters": "Števci, ki kažejo osnovno porabo",
+                            "base_load_phases": "Osnovna poraba po fazah"
+                        },
+                        "data_description": {
+                            "base_load_meters": "Kar označeni števec porabi, ko ni zaznano nobeno breme - njegova spodnja meja mirovanja - prikazano kot breme zase, \"Osnovna poraba\", z močjo in energijo: vedno vklopljeni del hiše (usmerjevalniki, stanje pripravljenosti, črpalka, ki nikoli ne ustavi). Meja pod 2 W ni prikazana. Dokler tega ne shraniš, so označeni omrežni števec in števci z več bremeni; spodnja meja končne naprave je njeno stanje pripravljenosti, ne osnovna poraba.",
+                            "base_load_phases": "Označi števec, katerega osnovna poraba naj bo eno breme na fazo (Osnovna poraba X, Y, Z) namesto enega za ves števec."
+                        }
+                    }
+                }
+            },
+            "naming": {
+                "title": "Poimenuj zaznan porabnik",
+                "description": "Zaznana bremena, po ena stran za vsak števec, ki jih je videl - najprej bremena, ki jih ni videl noben števec. Pod vsakim: koliko bremen je za poimenovati, koliko jih še čaka in kje je števec. Poimenovana bremena imajo svojo stran. Ko končate, izberite *končano* - to na novo zgradi entitete.",
+                "menu_options": {
+                    "group_0": "{group_0}",
+                    "group_1": "{group_1}",
+                    "group_2": "{group_2}",
+                    "group_3": "{group_3}",
+                    "group_4": "{group_4}",
+                    "group_5": "{group_5}",
+                    "group_6": "{group_6}",
+                    "group_7": "{group_7}",
+                    "group_8": "{group_8}",
+                    "group_9": "{group_9}",
+                    "group_10": "{group_10}",
+                    "group_11": "{group_11}",
+                    "naming_named": "Poimenovana bremena ({named})",
+                    "naming_done": "— končano, uporabi —"
+                },
+                "menu_option_descriptions": {
+                    "group_0": "{group_0_detail}",
+                    "group_1": "{group_1_detail}",
+                    "group_2": "{group_2_detail}",
+                    "group_3": "{group_3_detail}",
+                    "group_4": "{group_4_detail}",
+                    "group_5": "{group_5_detail}",
+                    "group_6": "{group_6_detail}",
+                    "group_7": "{group_7_detail}",
+                    "group_8": "{group_8_detail}",
+                    "group_9": "{group_9_detail}",
+                    "group_10": "{group_10_detail}",
+                    "group_11": "{group_11_detail}",
+                    "naming_named": "Preimenujte ali pozabite breme, ki ste ga poimenovali."
+                }
+            },
+            "naming_list": {
+                "title": "{group}",
+                "description": "Največja najprej - skupaj {count}, {hidden} jih tu ni. Kliknite eno, da si ga ogledate in poimenujete; po poimenovanju se vrnete sem.\n\nVsaka vrstica pove, koliko breme vleče in na katerih fazah, koliko traja en zagon in kaj bi lahko bilo. Pod njo: koliko porabi na teden in na zagon, kolikokrat je delovalo in v kolikšnem času, kdaj je nazadnje delovalo, kdaj običajno dela, njegov teden od ponedeljka do nedelje in - če je morda druga nastavitev iste naprave - kakšno je tisto drugo breme. Dvema dajte ISTO ime, če sta ena naprava na dveh nastavitvah. Ko končate, izberite *končano* - to na novo zgradi entitete.",
+                "menu_options": {
+                    "load_0": "{load_0}",
+                    "load_1": "{load_1}",
+                    "load_2": "{load_2}",
+                    "load_3": "{load_3}",
+                    "load_4": "{load_4}",
+                    "load_5": "{load_5}",
+                    "load_6": "{load_6}",
+                    "load_7": "{load_7}",
+                    "load_8": "{load_8}",
+                    "load_9": "{load_9}",
+                    "load_10": "{load_10}",
+                    "load_11": "{load_11}",
+                    "load_12": "{load_12}",
+                    "load_13": "{load_13}",
+                    "load_14": "{load_14}",
+                    "load_15": "{load_15}",
+                    "load_16": "{load_16}",
+                    "load_17": "{load_17}",
+                    "load_18": "{load_18}",
+                    "load_19": "{load_19}",
+                    "load_20": "{load_20}",
+                    "load_21": "{load_21}",
+                    "load_22": "{load_22}",
+                    "load_23": "{load_23}",
+                    "naming": "Nazaj na števce",
+                    "naming_done": "— končano, uporabi —"
+                },
+                "menu_option_descriptions": {
+                    "load_0": "{load_0_detail}",
+                    "load_1": "{load_1_detail}",
+                    "load_2": "{load_2_detail}",
+                    "load_3": "{load_3_detail}",
+                    "load_4": "{load_4_detail}",
+                    "load_5": "{load_5_detail}",
+                    "load_6": "{load_6_detail}",
+                    "load_7": "{load_7_detail}",
+                    "load_8": "{load_8_detail}",
+                    "load_9": "{load_9_detail}",
+                    "load_10": "{load_10_detail}",
+                    "load_11": "{load_11_detail}",
+                    "load_12": "{load_12_detail}",
+                    "load_13": "{load_13_detail}",
+                    "load_14": "{load_14_detail}",
+                    "load_15": "{load_15_detail}",
+                    "load_16": "{load_16_detail}",
+                    "load_17": "{load_17_detail}",
+                    "load_18": "{load_18_detail}",
+                    "load_19": "{load_19_detail}",
+                    "load_20": "{load_20_detail}",
+                    "load_21": "{load_21_detail}",
+                    "load_22": "{load_22_detail}",
+                    "load_23": "{load_23_detail}"
+                }
+            },
+            "overview": {
+                "title": "Pregled",
+                "description": "Kaj Load Insights vidi zdaj.\n\n{overview}",
+                "menu_options": {
+                    "overview": "🔄 Osveži",
+                    "reset_detection": "Ponastavi zaznavanje porabe",
+                    "init": "← Nazaj na meni"
+                }
+            },
+            "reset_detection": {
+                "title": "Ponastavim zaznavanje porabe?",
+                "description": "Knjižnica zaznanih bremen bo pozabljena, zadnjih deset dni meritev pa se prebere znova. Imena, ki ste jih dodelili, se ohranijo: vsako se vrne bremenu, ki mu je po rebuildu podobno, in kjer se ne ujema nič - kar je videti kot resnično spremenjen objekt - se ime ne vrne. Teče samodejno in traja nekaj časa. Uporabite po zamenjavi števca, prevezavi faze ali posodobitvi, ki spremeni način zaznavanja.",
+                "menu_options": {
+                    "reset_confirmed": "Da, pozabi vse",
+                    "overview": "← Prekliči"
+                }
+            },
+            "grid": {
+                "title": "Priključek na omrežje",
+                "description": "Kje se objekt stika z omrežjem, po fazah. To je druga VLOGA od zgornje strani, ne drug števec: isti razsmernik navadno objavlja obe strani, ta stran pa daje prednost meritvam vhoda, omrežja in dovoda, ki jih druga odriva.\n\nNamenjena je dopolnitvi signala porabe. Kjer razsmernik napaja bremena vzporedno z omrežjem, števec nosi hišo MINUS to, kar naredi razsmernik, zato nobena meritev sama ni poraba hiše, njuna vsota pa je. Za preklopnim stikalom ali v otočnem sistemu gre vse skozi razsmernik in prištevanje omrežja bi pretok štelo dvakrat.\n\n{found}",
+                "sections": {
+                    "meter": {
+                        "name": "Števec",
+                        "data": {
+                            "grid_device": "Naprava števca omrežja",
+                            "source_kind": "Kaj je priključeno"
+                        },
+                        "data_description": {
+                            "grid_device": "Izberite jo in meritve po fazah se izpolnijo spodaj. Pustite prazno za ročno izbiro.",
+                            "source_kind": "Pove, kaj pomeni primanjkljaj na priključku: energijo, kupljeno iz omrežja, generator, ki ga je treba zagnati, ali - pri otočnem sistemu - porabo, ki ostane brez napajanja. Izračun napovedi je v vseh primerih enak; to določa le, kako ga opiše pregled."
+                        }
+                    },
+                    "power": {
+                        "name": "Moč",
+                        "data": {
+                            "grid_power_a": "Moč omrežja A",
+                            "grid_power_b": "Moč omrežja B",
+                            "grid_power_c": "Moč omrežja C"
+                        }
+                    },
+                    "voltage": {
+                        "name": "Napetost",
+                        "data": {
+                            "grid_voltage_a": "Napetost omrežja A",
+                            "grid_voltage_b": "Napetost omrežja B",
+                            "grid_voltage_c": "Napetost omrežja C"
+                        }
+                    },
+                    "current": {
+                        "name": "Tok",
+                        "data": {
+                            "grid_current_a": "Tok omrežja A",
+                            "grid_current_b": "Tok omrežja B",
+                            "grid_current_c": "Tok omrežja C"
+                        }
+                    },
+                    "pf": {
+                        "name": "Faktor moči",
+                        "data": {
+                            "grid_pf_a": "Faktor moči omrežja A",
+                            "grid_pf_b": "Faktor moči omrežja B",
+                            "grid_pf_c": "Faktor moči omrežja C"
+                        }
+                    }
+                }
+            },
+            "naming_detail": {
+                "title": "To breme",
+                "description": "{detail}",
+                "menu_options": {
+                    "naming_name": "Poimenuj",
+                    "naming_adopt": "Daj mu tudi ime {was}",
+                    "naming_forget": "Pozabi ime {name}",
+                    "naming_list": "Nazaj na seznam"
+                },
+                "menu_option_descriptions": {
+                    "naming_name": "Vpišite ime, da dobi svoje entitete.",
+                    "naming_adopt": "Oba vnosa nosita ime, dve vedenji ene naprave: stari obdrži svojo zgodovino, energija vsakega se pod imenom šteje enkrat."
+                }
+            },
+            "naming_name": {
+                "title": "Poimenujte breme",
+                "description": "{row}\n\nVpišite ime, da dobi svoje entitete. Dvema bremenoma dajte ISTO ime, če sta ena naprava na dveh nastavitvah. Če polje pustite prazno, se vrnete nazaj brez sprememb. Označite vhod, ki je pomagal breme najti, da ga povežete z bremenom - še naprej šteje tudi za celotno lokacijo; povezava se naredi, ko zaključite poimenovanje.",
+                "data": {
+                    "name": "Ime",
+                    "link_inputs": "Poveži s tem bremenom",
+                    "same_as_meter": "Ista naprava kot"
+                },
+                "data_description": {
+                    "same_as_meter": "Naprava z lastnim števcem: izberite ta števec in breme dobi natanko njegovo ime ter je ta naprava - zanjo govorijo odčitki in napoved njenega števca, zato ne dobi lastnih zaznanih senzorjev. Izbrano ima prednost pred imenom, vpisanim zgoraj."
+                }
+            },
+            "inverters": {
+                "title": "Razsmerniki",
+                "description": "En razsmernik naenkrat. Hiša je vsota: omrežni števec plus to, kar vsak razsmernik da NA IZHODU, manj to, kar vzame NA VHODU. Sončni razsmernik nima vhoda in prispeva ves izhod; hibrid prispeva razliko. O vezavi za to ni treba povedati ničesar - vsota se izide tako ali tako.\n\nSonce, nastavljeno tukaj, prevlada nad viri v energijski nadzorni plošči, kar potrebuje stran z DC vezavo.\n\nPusti vse meritve moči prazne, da razsmernik odstraniš.\n\n{found}",
+                "sections": {
+                    "inverter": {
+                        "name": "Razsmernik",
+                        "data": {
+                            "device": "Naprava razsmernika",
+                            "topology": "Vezava"
+                        },
+                        "data_description": {
+                            "device": "Izberi napravo in spodnje meritve je mogoče izpolniti.",
+                            "topology": "Vzporedno: napaja zbiralko neposredno, baterija pa se polni z AC strani. Zaporedno: vse teče skozi njega, baterija pa je na DC zbiralki pred pretvorbo."
+                        }
+                    },
+                    "output": {
+                        "name": "Izhodna moč",
+                        "data": {
+                            "power": "Izhodna moč (skupna)",
+                            "power_a": "Izhodna moč A",
+                            "power_b": "Izhodna moč B",
+                            "power_c": "Izhodna moč C"
+                        },
+                        "data_description": {
+                            "power": "Uporabi, kjer razsmernik objavlja samo skupno moč. Po fazah je bolje, kjer jih ima: oblak se takrat izniči natančno."
+                        }
+                    },
+                    "grid_side": {
+                        "name": "Moč na omrežni strani",
+                        "data": {
+                            "in_power": "Moč na omrežni strani (skupna)",
+                            "in_power_a": "Moč na omrežni strani A",
+                            "in_power_b": "Moč na omrežni strani B",
+                            "in_power_c": "Moč na omrežni strani C"
+                        },
+                        "data_description": {
+                            "in_power": "Kar razsmernik jemlje iz omrežja na svojem AC vhodu. Sončni razsmernik tega nima - pusti prazno in prispeva ves izhod. Hibrid ga ima, razlika pa je tisto, kar dejansko doda, tako da se omrežje, ki teče skozenj, ne šteje dvakrat."
+                        }
+                    },
+                    "voltage": {
+                        "name": "Izhodna napetost",
+                        "data": {
+                            "voltage_a": "Izhodna napetost A",
+                            "voltage_b": "Izhodna napetost B",
+                            "voltage_c": "Izhodna napetost C"
+                        }
+                    },
+                    "current": {
+                        "name": "Izhodni tok",
+                        "data": {
+                            "current_a": "Izhodni tok A",
+                            "current_b": "Izhodni tok B",
+                            "current_c": "Izhodni tok C"
+                        }
+                    },
+                    "pf": {
+                        "name": "Izhodni faktor moči",
+                        "data": {
+                            "pf_a": "Izhodni faktor moči A",
+                            "pf_b": "Izhodni faktor moči B",
+                            "pf_c": "Izhodni faktor moči C"
+                        }
+                    }
+                }
+            },
+            "naming_waiting": {
+                "title": "Se še bere zgodovina",
+                "description": "Zaznavanje bremen predeluje zapisovalnik - zaostaja {behind}, približno {progress} %.\n\nZa poimenovanje še ni ničesar. Knjižnica sredi polnjenja vsebuje le tisto, kar se je zgodilo v prvih dneh, vrstice, ki bi se sproti spreminjale, pa so slabše od nobene.\n\nNadaljuje samo; **Osveži** pogleda znova.",
+                "menu_options": {
+                    "naming": "Osveži",
+                    "init": "Nazaj"
+                }
+            },
+            "input_links": {
+                "title": "Poveži vhod",
+                "description": "Vsak vhod šteje za celotno lokacijo. Povežite ga še z napravami, o katerih govori - prostor, kjer stoji hladilnik, temperatura tal pri termostatu - in število med njimi iz zadnje vrednosti izostri napoved naslednjih šest ur za te naprave in za vsako napravo, v kateri so. Izberite vhod, nato to, čemur pripada.",
+                "data": {
+                    "input": "Vhod"
+                }
+            },
+            "input_links_to": {
+                "title": "O čem govori {input}",
+                "description": "Označite naprave in zaznana bremena, o katerih {input} kaj pove. Naprava znotraj druge šteje za obe. Odznačite vse, da ostane samo pri lokaciji.",
+                "data": {
+                    "linked_to": "Povezano z"
+                }
+            },
+            "suggested_inputs": {
+                "title": "Predlagani vhodi",
+                "description": "Senzorji v istem območju kot naprava na nadzorni plošči Energija ali števec poimenovanega porabnika, ki še niso vhodi: ali je kdo tam ter temperatura in vlaga v prostoru. Označite tiste, ki jih je vredno preizkusiti. Vsak postane vhod za celotno lokacijo, povezan s to napravo - in kot vsak vhod ga napoved obdrži le, če kaj pojasni.",
+                "data": {
+                    "suggested": "Dodaj kot vhode"
+                }
+            },
+            "plan": {
+                "title": "Načrtovanje SOC",
+                "description": "Trije senzorji načrtujejo baterijo iz napovedi hiše in napovedi sonca z nadzorne plošče Energija: največji SOC (prostor za najmočnejše sončno obdobje, manj zgornja rezerva), najmanjši SOC (zaloga za najšibkejše obdobje) in dnevni presežek. Vsak šteje stran s polno težo toliko ur, potem pa vsako uro manj, zato oddaljeni dnevi manj vplivajo. Največji in najmanjši SOC sta omejena na 0-100 %; surovi vrednosti ostaneta v raw_value.",
+                "sections": {
+                    "scope": {
+                        "name": "Obzorje in merila",
+                        "data": {
+                            "plan_days": "Obzorje (dnevi)",
+                            "plan_production_scale": "Merilo napovedi sonca",
+                            "plan_consumption_scale": "Merilo napovedi porabe"
+                        },
+                        "data_description": {
+                            "plan_days": "Kako daleč naprej gledata največji in najmanjši SOC in koliko dni našteje dnevni presežek.",
+                            "plan_production_scale": "Delež napovedi sonca z nadzorne plošče Energija, na katerega se računa, za vse tri senzorje.",
+                            "plan_consumption_scale": "Pomnoži napoved hiše, za vse tri senzorje."
+                        }
+                    },
+                    "battery": {
+                        "name": "Ravni baterije",
+                        "data": {
+                            "plan_full_soc": "Polna baterija (%)",
+                            "plan_full_soc_entity": "Entiteta polne baterije",
+                            "plan_minimum_floor": "Spodnja meja minimuma (%)",
+                            "plan_target_offset": "Največji SOC nad spodnjo mejo ali najmanjšim (%)",
+                            "plan_target_margin": "Zgornja rezerva (%)",
+                            "plan_export_limit": "Omejitev oddaje (kW)",
+                            "plan_minimum_cap": "Omeji najmanjši SOC",
+                            "plan_hold_above_minimum": "Drži največji SOC nad najmanjšim"
+                        },
+                        "data_description": {
+                            "plan_full_soc": "Največji SOC šteje navzdol od tod. Velja, kadar spodnja entiteta ni nastavljena ali ne daje vrednosti.",
+                            "plan_full_soc_entity": "Neobvezno. Število z ravnjo polne baterije, na primer meja SOC upravljalca bremen.",
+                            "plan_target_offset": "Za koliko točk je največji SOC vsaj nad spodnjo mejo (ali nad najmanjšim SOC, če je spodnja možnost vklopljena). Sončna napoved lahko postavi prostor za sonce nižje; največji SOC tedaj sledi tej meji plus temu odmiku. Neomejena vrednost ostane v atributu raw_value senzorja največjega SOC.",
+                            "plan_target_margin": "Koliko točk na vrhu baterije ostane prostih poleg prostora, ki ga zahteva napoved, da se tudi bolj sončen dan od napovedanega ujame v baterijo. Največji SOC nato ostane, kot je nastavljeno zgoraj, in nikoli izven 0-100 %.",
+                            "plan_export_limit": "Koliko lahko sistem odda v omrežje, v kW. Prostor v bateriji potrebuje samo sonce nad porabo hiše in to mejo, zato največji SOC pusti prostor za tisto, kar bi se sicer porezalo. 0: brez oddaje (ničelna oddaja ali otočni sistem).",
+                            "plan_minimum_cap": "Drži najmanjši SOC med 0 in 100 % ali največjim SOC, kadar je ta nižji, da oblačno obdobje, globlje od baterije, ne zahteva več, kot baterija hrani. Neomejena vrednost ostane v atributu raw_value senzorja, capped_by pa pove, kaj jo je omejilo. Izklopljeno: surova vrednost.",
+                            "plan_hold_above_minimum": "Privzeto izklopljeno. Vklopljeno: največji SOC ostane vsaj za zgornji odmik nad najmanjšim SOC, da baterija sama prenese naslednje oblačno obdobje - za otočni sistem. Izklopljeno: samo nad spodnjo mejo, da sonce obdrži prostor, oblačno obdobje pa pokrije omrežje - za sistem, priklopljen na omrežje. Atribut held_by največjega SOC pove, kaj ga je zadržalo."
+                        }
+                    },
+                    "target": {
+                        "name": "Uteži največjega SOC",
+                        "data": {
+                            "plan_target_consumption_full_hours": "Poraba, polna teža (h)",
+                            "plan_target_consumption_derate": "Poraba, upad na uro (%/h)",
+                            "plan_target_production_full_hours": "Sonce, polna teža (h)",
+                            "plan_target_production_derate": "Sonce, upad na uro (%/h)"
+                        }
+                    },
+                    "minimum": {
+                        "name": "Uteži najmanjšega SOC",
+                        "data": {
+                            "plan_minimum_consumption_full_hours": "Poraba, polna teža (h)",
+                            "plan_minimum_consumption_derate": "Poraba, upad na uro (%/h)",
+                            "plan_minimum_production_full_hours": "Sonce, polna teža (h)",
+                            "plan_minimum_production_derate": "Sonce, upad na uro (%/h)"
+                        }
+                    },
+                    "excess": {
+                        "name": "Uteži dnevnega presežka",
+                        "data": {
+                            "plan_excess_consumption_full_hours": "Poraba, polna teža (h)",
+                            "plan_excess_consumption_derate": "Poraba, upad na uro (%/h)",
+                            "plan_excess_production_full_hours": "Sonce, polna teža (h)",
+                            "plan_excess_production_derate": "Sonce, upad na uro (%/h)"
+                        }
+                    },
+                    "devices": {
+                        "name": "Naprave",
+                        "data": {
+                            "plan_exclude_max": "Izpuščene iz največjega SOC",
+                            "plan_exclude_min": "Izpuščene iz najmanjšega SOC",
+                            "plan_spread_evenly": "Načrtovane z enakomerno razporejeno energijo"
+                        },
+                        "data_description": {
+                            "plan_exclude_max": "Naprave z nadzorne plošče, katerih napoved se odšteje od napovedi hiše, po kateri se načrtuje največji SOC - polnilnica avtomobila, katere polnjenje opoldne nikoli ni gotovo, zato baterija ohrani prostor za sonce, ki bi ga lahko vzela. Polnilnice (Load Juggler ali OCPP) se tu označijo enkrat; odznačite jo, da se šteje.",
+                            "plan_exclude_min": "Naprave z nadzorne plošče, katerih napoved se odšteje od napovedi hiše, po kateri se načrtuje najmanjši SOC - avto, ki se ponoči polni iz omrežja in ga baterija ne bi smela pokrivati. Privzeto prazno.",
+                            "plan_spread_evenly": "Naprave, katerih energijo trije senzorji načrtovanja enakomerno razporedijo čez obzorje namesto tja, kjer je napovedana - bojler ali grelec, katerega boost se prestavi na poldne, medtem ko oblačno obdobje energijo potrebuje celo dan. Samo za senzorje načrtovanja; njihove napovedi ostanejo enake."
+                        }
+                    }
+                }
+            },
+            "heat": {
+                "title": "Ogrevalne naprave",
+                "description": "Način opazovanja: za vsako toplotno črpalko ali klimo, ki ogreva, Load Insights izračuna, v katerih urah bi toplota stala najmanj elektrike, in to kasneje primerja s tem, kar je naprava res naredila. Nič se ne zapiše v nobeno napravo. Dodajte eno napravo naenkrat ali odstranite označene. Zdaj: {devices}",
+                "sections": {
+                    "device": {
+                        "name": "Naprava",
+                        "data": {
+                            "name": "Ime",
+                            "source": "Senzor moči ali energije",
+                            "kind": "Vrsta"
+                        },
+                        "data_description": {
+                            "name": "Kako se naprava imenuje. Ime, ki že obstaja, napravo zamenja.",
+                            "source": "Senzor moči (urno povprečje) ali energije (urna sprememba). Števec, ki se premakne le enkrat na dan, kot MELCloudov, se prepozna in njegov dan se razporedi po urah - glej načrt.",
+                            "kind": "Določa privzeto ciljno temperaturo in kako daleč se sme ura toplote premakniti: bojler zelo, tla ali hiša nekoliko, prostor malo."
+                        }
+                    },
+                    "goal": {
+                        "name": "Cilj in delovanje",
+                        "data": {
+                            "target": "Ciljna temperatura (°C)",
+                            "target_entity": "Entiteta ciljne temperature",
+                            "activity_entity": "Entiteta delovanja"
+                        },
+                        "data_description": {
+                            "target": "Temperatura vode ali prostora, na katero naprava dela. Prazno: privzeta za vrsto (okoli 35 za talno ogrevanje, 50 za toplo vodo, 21 za prostor).",
+                            "target_entity": "Neobvezno. Entiteta s ciljno temperaturo, ki prevzame od števila, dokler daje vrednost.",
+                            "activity_entity": "Neobvezno. Klimatska naprava, stikalo ali binarni senzor, ki pove, kdaj naprava ogreva. Uporabi se le za postavitev ur naprave, ki poroča enkrat na dan."
+                        }
+                    },
+                    "removal": {
+                        "name": "Odstrani",
+                        "data": {
+                            "remove": "Odstrani"
+                        },
+                        "data_description": {
+                            "remove": "Naprave, ki naj se odstranijo s seznama."
+                        }
+                    }
+                }
+            },
+            "solar": {
+                "title": "Napoved sonca",
+                "description": "Napoved sonca, ki jo uporablja načrtovanje, popravljena za sneg na panelih (iz Open-Meteo sneženja, snežne odeje, temperature in sončnega obsevanja) in za to, kar paneli proizvajajo ta trenutek. Ure, ko je PV omejen, se nikoli ne štejejo kot primanjkljaj.",
+                "data": {
+                    "solar_correction": "Popravi napoved",
+                    "solar_raw_entries": "Vnosi napovedi za popravek",
+                    "solar_limit_entities": "Senzorji omejitve PV",
+                    "solar_default_tilt": "Naklon za vnose brez njega"
+                },
+                "data_description": {
+                    "solar_correction": "Izklopljeno: načrtovanje uporablja napoved, kakršna je.",
+                    "solar_raw_entries": "Prazno: tisti, ki jih nadzorna plošča Energija poveže z virom sonca, brez Load Insights. Njihova lastna možnost za sneg naj ostane 0, sicer se sneg šteje dvakrat.",
+                    "solar_limit_entities": "Način delovanja MPPT za vsako polje (šteje le mppt_active) ali binarni senzor, ki je vklopljen, ko je PV omejen. Prazno: izpustijo se ure, ko je baterija manj kot 10 točk od polne.",
+                    "solar_default_tilt": "Naklon panelov za vnos napovedi, ki ga nima."
+                }
+            }
+        },
+        "abort": {
+            "no_detection": "Zaznavanje porabnikov ni nastavljeno: najprej izberite glavni števec.",
+            "nothing_to_name": "Zaenkrat ni kaj poimenovati - zaznan ni bil noben porabnik.",
+            "no_inputs": "Vhodov še ni - najprej jih dodajte na strani Pojasnjevalni vhodi.",
+            "no_suggestions": "Ni kaj predlagati: noben senzor zasedenosti, prisotnosti, gibanja, temperature ali vlage, ki še ni vhod, ni v istem območju kot naprava na nadzorni plošči Energija ali števec poimenovanega porabnika. Napravam in senzorjem v Home Assistantu dodelite območja, pa se bodo tu ujemali."
+        }
+    },
+    "issues": {
+        "temperature_pair_incomplete": {
+            "title": "Senzor zunanje temperature potrebuje vremensko entiteto",
+            "description": "Load Insights ima senzor zunanje temperature, nima pa vremenske entitete. Temperaturni odziv se uporabi na napovedi vremenske entitete, zato sam senzor ne more delovati. Vremensko entiteto dodajte v Nastavitve -> Pojasnjevalni vhodi ali izbrišite senzor. (Vremenska entiteta sama zadošča: takrat se uporabi njena zabeležena temperatura.)"
+        },
+        "no_pv_forecast": {
+            "title": "Na nadzorni plošči Energija ni povezane napovedi PV",
+            "description": "Ta lokacija proizvaja PV, a nadzorna plošča Energija nima nobene integracije napovedi, povezane s sončnim virom. Napoved omrežja zato predvideva teden brez sonca, njene vrednosti uvoza pa so močno pesimistične. Povežite eno (Solcast, Forecast.Solar in druge) z virom PV v Nastavitve -> Nadzorne plošče -> Energija."
+        },
+        "battery_not_modelled": {
+            "title": "Baterija ni modelirana",
+            "description": "Energijska nadzorna plošča ima na tem mestu baterijo, nima pa {missing}. Brez tega napovedi napolnjenosti ni mogoče izračunati, zato senzor napovedi SoC ni ustvarjen, omrežna napoved pa velja PRED baterijo - to pove njen atribut battery_modelled. Obe polji sta neobvezni pri viru baterije v Nastavitve -> Nadzorne plošče -> Energija."
+        },
+        "no_power_factor": {
+            "title": "Na nekaterih fazah ni mogoče ločiti grelca od motorja",
+            "description": "Zaznavanje porabe ima meritev moči na fazi {phases}, nima pa podatkov za izračun faktorja moči: za to potrebuje tok IN napetost te faze ali senzor faktorja moči. Sami vati ne ločijo 2 kW grelca od 2 kW motorja, zato bremena na teh fazah ostanejo brez ugibanja, kaj so. Dodajte jih v Nastavitve -> Zaznavanje porabe."
+        },
+        "detection_found_nothing": {
+            "title": "Zaznavanje porabe ni našlo ničesar",
+            "description": "Vsa zgodovina je prebrana - {samples} meritev - in najdenega ni bilo nobenega bremena. Običajen vzrok je števec, ki se nikoli ne premakne: vhod AC pri otočnem sistemu je vedno nič, bremena pa so vsa na izhodu. V Nastavitve -> Zaznavanje porabe izberite meritev, ki nosi dejansko porabo hiše. Naprave z lastnimi števci to ne prizadene."
+        },
+        "devices_without_power": {
+            "title": "Nekaterih merjenih naprav ni mogoče zaznati",
+            "description": "{devices} so na nadzorni plošči Energija, a objavljajo le energijo in ne moči. Urna energija je veliko pregroba, da bi se ujela z vklopom porabnika, zato te naprave v zaznavanju porabnikov ne morejo ničesar locirati ali poimenovati. Na njihove napovedi to ne vpliva."
+        },
+        "house_reading_negative": {
+            "title": "Odčitek porabe hiše gre pod nič",
+            "description": "Izračunana poraba hiše pade POD NIČ na fazi {phases} ({watts}), ko nič ne teče. Hiša ne more porabiti manj kot nič, zato odčitek ni poraba.\n\nSkoraj vedno gre za eno od dveh stvari. Ali je števec omrežja nastavljen kot odčitek hiše na strani **Nastavitve zaznavanja**, čeprav sodi na **Priključek na omrežje** - mnogo števcev odvzem sporoča negativno, polariteto pa upošteva samo omrežna vloga. Ali pa med **Razsmerniki** manjka razsmernik, zato se proizvedena energija nikoli ne prišteje nazaj in poraba hiše navidezno pada, ko sonce vzhaja.\n\nZaznavanje medtem teče naprej, vse najdeno pa je nezanesljivo."
+        },
+        "energy_dashboard_renamed": {
+            "title": "Nadzorna plošča Energija še vedno navaja preimenovane entitete",
+            "fix_flow": {
+                "step": {
+                    "confirm": {
+                        "title": "Usmeri nadzorno ploščo Energija na nove ID-je",
+                        "description": "Te entitete so bile preimenovane. Home Assistant je prenesel njihovo zgodovino, nadzorna plošča Energija pa še vedno navaja stare ID-je, zato zanje ne najde podatkov:\n\n{renames}\n\nPotrdite, da nadzorno ploščo usmerite na nove ID-je. Napoved Load Insights za vsako preimenovano napravo obdrži svojo entiteto in zgodovino, Load Insights pa se znova naloži. Dokler ne potrdite, se na nadzorni plošči nič ne spremeni."
+                    }
+                }
+            }
+        }
+    },
+    "selector": {
+        "layout": {
+            "options": {
+                "parallel": "Vzporedno - razsmernik napaja skupno zbiralko (AC sončna elektrarna, brez baterije)",
+                "series": "Zaporedno - vsa moč teče skozi razsmernik (hibrid z DC baterijo)"
+            }
+        },
+        "source_kind": {
+            "options": {
+                "utility": "Omrežje",
+                "generator": "Generator",
+                "none": "Nič - otočni sistem"
+            }
+        },
+        "heat_kind": {
+            "options": {
+                "space_heating": "Talno ali radiatorsko ogrevanje (okoli 35 °C)",
+                "hot_water": "Bojler za toplo vodo (okoli 50 °C)",
+                "room": "Neposredno ogrevanje prostora ali klima (temperatura prostora)"
+            }
+        }
+    },
+    "services": {
+        "reset_detection": {
+            "name": "Ponastavi zaznavanje porabnikov",
+            "description": "Pozabi vse zaznane pare in znova začni zaledno branje števca. Za primer, ko je bil števec zamenjan ali faza prevezana in knjižnica opisuje stanje, ki ga ni več. Dana imena se ohranijo in se vrnejo temu, kar zaledno branje najde in je podobno - kjer se je stanje res spremenilo in se nič ne ujema, se ime pač ne vrne - razen če zahtevate, naj gredo tudi imena.",
+            "fields": {
+                "forget_names": {
+                    "name": "Pozabi tudi imena",
+                    "description": "Poleg knjižnice zavrzi tudi imena, da se nič prej naučenega - niti ime, ki še čaka na svoje breme - ne prenese. Ko se zaledno branje konča, bremena poimenujte znova."
+                }
+            }
+        },
+        "name_load": {
+            "name": "Poimenuj breme",
+            "description": "Zaznanemu bremenu dajte ime po njegovi oznaki - tisti, ki jo ima vsako breme v diagnostiki - ali ga s praznim imenom počistite. Za breme, ki ga stran za poimenovanje še ne ponuja: ta prikaže le bremena, ki so se dovolj natančno ponovila, breme z zelo različnimi zagoni pa lahko čaka dolgo.",
+            "fields": {
+                "load_id": {
+                    "name": "Breme",
+                    "description": "Oznaka podpisa zaznanega bremena - \"family\", ki jo ima vsak par v diagnostiki (shranjeni ključ je ostal star). Ime dobijo vsi pari podpisa. Ali ta ali oznaka para."
+                },
+                "signature_id": {
+                    "name": "Par",
+                    "description": "Namesto tega oznaka enega od parov bremena - # iz senzorja zaznanih bremen in kartic. Ime dobi ves njegov podpis."
+                },
+                "meter": {
+                    "name": "Števec",
+                    "description": "Za breme, ki ga je videl števec z več napravami - oznaka njegovega lastnega detektorja, kot jo senzor zaznanih bremen navaja pod tem števcem (Mansardin #11). Prazno za breme, ki ga je videl priključek."
+                },
+                "name": {
+                    "name": "Ime",
+                    "description": "Kako naj se imenuje. Bremena z enakim imenom so ena naprava. Prazno počisti ime."
+                }
+            }
+        },
+        "backfill_statistics": {
+            "name": "Prepiši zgodovino energije bremena",
+            "description": "Čez statistiko energijskega senzorja poimenovanega bremena - urno in petminutno - zapiše ure, ki jih je videlo zaznavanje, kolikor daleč nazaj jih ima, okoli deset dni, da nadzorna plošča Energija pokaže njegovo preteklost in nič od tega, kar sta iz nje naredila ponastavitev zaznavanja ali prva pojavitev senzorja: Home Assistant odčitek, ki se pojavi z več dnevi v sebi ali pade, šteje kot energijo tiste ure. Zaznavanje to stori samo vsako uro, kjer se statistika poimenovanega bremena razlikuje od tega, kar mu zdaj pripisuje. Ure pred desetimi dnevi ostanejo, kot so bile zabeležene, le ime, v katero je bilo združeno drugo ime, enkrat dobi starejšo zgodovino tega imena, breme, poimenovano zdaj, pa ure, ki jih je hranilo od prej. Ponoven zagon zapiše isto.",
+            "fields": {
+                "name": {
+                    "name": "Ime",
+                    "description": "Poimenovano breme, ki naj se prepiše. Prazno prepiše vsa poimenovana bremena."
+                }
+            }
+        },
+        "profile_passes": {
+            "name": "Profiliraj zaznavanje",
+            "description": "Izmeri, kje naslednji prehodi zaznavanja na tej napravi porabijo čas. Ko so končani, se najpočasnejše funkcije in časi vsakega prehoda zapišejo v dnevnik kot opozorilo, celoten profil pa v datoteko .pstats v mapi z nastavitvami. Zaznavanje medtem deluje kot običajno, le nekoliko počasneje.",
+            "fields": {
+                "passes": {
+                    "name": "Prehodi",
+                    "description": "Koliko prehodov profilirati; ko je zaznavanje dohitelo, je to en na minuto."
+                },
+                "seconds": {
+                    "name": "Celoten proces za",
+                    "description": "Namesto prehodov: toliko časa profiliraj vse, kar teče v Home Assistantu, vsako integracijo, in v dnevnik zapiši sekunde procesorja vsake."
+                }
+            }
+        }
+    },
+    "exceptions": {
+        "autoname_fridge": {
+            "message": "Hladilnik {n}"
+        },
+        "autoname_heater": {
+            "message": "Grelnik {n}"
+        }
+    }
+}
