@@ -363,6 +363,14 @@ def _optional_entity_field(key: str, defaults: dict):
     return vol.Optional(key)
 
 
+def _with_toggle(key: str, defaults: dict, field: tuple) -> list[tuple]:
+    """A direct-link field (insights/link.py) with its on/off toggle just before it: on reads the hub's Forecasts
+    part when the field is empty; the field, when set, is a custom source and wins. On for new setups."""
+    from ..insights.link import toggle_key
+
+    return [(vol.Required(toggle_key(key), default=defaults.get(toggle_key(key), True)), bool), field]
+
+
 def _entity_sel(hass, device_classes: set, valid_units, domains=None):
     """An entity selector offering what _entity_ids_for picks."""
     return selector(
@@ -560,14 +568,14 @@ def _build_hub_grid_schema(hass, defaults: dict | None = None) -> list[tuple]:
         ),
         # Pacing: the energy a paced Excess load may still use, and when the
         # time to use it ends (a load opts in on its own settings page).
-        (
+        *_with_toggle(CONF_PACING_ENERGY_ENTITY_ID, defaults, (
             _optional_entity_field(CONF_PACING_ENERGY_ENTITY_ID, defaults),
             _entity_sel(hass, {"energy", None}, _ENERGY_UNITS, ["sensor", "input_number"]),
-        ),
-        (
+        )),
+        *_with_toggle(CONF_PACING_HORIZON_ENTITY_ID, defaults, (
             _optional_entity_field(CONF_PACING_HORIZON_ENTITY_ID, defaults),
             _entity_sel(hass, {"timestamp"}, None),
-        ),
+        )),
         # Forecast-driven Excess: start Excess before the battery is full, on
         # the pacing energy above, once the SOC reaches the chosen source.
         (
@@ -579,10 +587,10 @@ def _build_hub_grid_schema(hass, defaults: dict | None = None) -> list[tuple]:
             ),
             bool,
         ),
-        (
+        *_with_toggle(CONF_FORECAST_EXCESS_FULL_ENTITY_ID, defaults, (
             _optional_entity_field(CONF_FORECAST_EXCESS_FULL_ENTITY_ID, defaults),
             _entity_sel(hass, {"timestamp"}, None),
-        ),
+        )),
         (
             vol.Required(
                 CONF_FORECAST_EXCESS_SOC_SOURCE,
@@ -849,7 +857,7 @@ def _build_inverter_control_schema(hass, defaults: dict | None = None) -> list[t
                 }
             ),
         ),
-        (
+        *_with_toggle(CONF_SOC_LIMIT_NORMAL_ENTITY_ID, defaults, (
             # The live "normal" ceiling. An entity rather than a number so
             # whatever already owns the slots keeps owning them - we only
             # ever push below it. sensor is allowed too: a template sensor
@@ -858,7 +866,7 @@ def _build_inverter_control_schema(hass, defaults: dict | None = None) -> list[t
             selector(
                 {"entity": {"domain": ["input_number", "number", "sensor"]}}
             ),
-        ),
+        )),
         (
             # What a WRITE to the entities above means on this hardware - the
             # flag the floor-aware SOC fan-out keys on. It never changes what
@@ -1384,7 +1392,7 @@ def _plug_schema(defaults: dict | None = None) -> vol.Schema:
                     _optional_entity_field(CONF_PLUG_POWER_MONITOR_ENTITY_ID, defaults),
                     selector({"entity": {"domain": ["sensor", "input_number"]}}),
                 ),
-                (
+                *_with_toggle(CONF_EARLY_ROOM_ENTITY_ID, defaults, (
                     # Energy sensors only: Load Insights' "Room to absorb today"
                     _optional_entity_field(CONF_EARLY_ROOM_ENTITY_ID, defaults),
                     selector(
@@ -1398,8 +1406,8 @@ def _plug_schema(defaults: dict | None = None) -> vol.Schema:
                             }
                         }
                     ),
-                ),
-                (
+                )),
+                *_with_toggle(CONF_EARLY_RATE_ENTITY_ID, defaults, (
                     # Power sensors: Load Insights' "Absorption rate"
                     _optional_entity_field(CONF_EARLY_RATE_ENTITY_ID, defaults),
                     selector(
@@ -1413,7 +1421,7 @@ def _plug_schema(defaults: dict | None = None) -> vol.Schema:
                             }
                         }
                     ),
-                ),
+                )),
                 (
                     vol.Required(
                         CONF_PLUG_RESTART_ON_NO_DRAW,
@@ -1522,7 +1530,7 @@ def _sg_ready_schema(defaults: dict | None = None) -> vol.Schema:
                     CONF_SG_MAX_BLOCKS_PER_DAY, defaults, DEFAULT_SG_MAX_BLOCKS_PER_DAY,
                     1, 10, 1, None, required=True,
                 ),
-                (
+                *_with_toggle(CONF_EARLY_ROOM_ENTITY_ID, defaults, (
                     # Energy sensors only: Load Insights' "Room to absorb today"
                     _optional_entity_field(CONF_EARLY_ROOM_ENTITY_ID, defaults),
                     selector(
@@ -1536,18 +1544,18 @@ def _sg_ready_schema(defaults: dict | None = None) -> vol.Schema:
                             }
                         }
                     ),
-                ),
-                (
+                )),
+                *_with_toggle(CONF_EARLY_RATE_ENTITY_ID, defaults, (
                     # Power sensors: Load Insights' "Absorption rate"
                     _optional_entity_field(CONF_EARLY_RATE_ENTITY_ID, defaults),
                     power_selector,
-                ),
-                (
+                )),
+                *_with_toggle(CONF_SG_HOUSE_FORECAST_ENTITY_ID, defaults, (
                     # Power sensors: Load Insights' house forecast (the next hour,
                     # hourly detailedForecast attribute)
                     _optional_entity_field(CONF_SG_HOUSE_FORECAST_ENTITY_ID, defaults),
                     power_selector,
-                ),
+                )),
                 _override_duration(defaults, DEFAULT_MANUAL_OVERRIDE_TIMEOUT),
             ]
         )
@@ -1612,7 +1620,7 @@ def _hot_water_tank_schema(defaults: dict | None = None) -> vol.Schema:
                         }
                     ),
                 ),
-                (
+                *_with_toggle(CONF_EARLY_ROOM_ENTITY_ID, defaults, (
                     # Energy sensors only: Load Insights' "Room to absorb today"
                     _optional_entity_field(CONF_EARLY_ROOM_ENTITY_ID, defaults),
                     selector(
@@ -1626,8 +1634,8 @@ def _hot_water_tank_schema(defaults: dict | None = None) -> vol.Schema:
                             }
                         }
                     ),
-                ),
-                (
+                )),
+                *_with_toggle(CONF_EARLY_RATE_ENTITY_ID, defaults, (
                     # Power sensors: Load Insights' "Absorption rate"
                     _optional_entity_field(CONF_EARLY_RATE_ENTITY_ID, defaults),
                     selector(
@@ -1641,7 +1649,7 @@ def _hot_water_tank_schema(defaults: dict | None = None) -> vol.Schema:
                             }
                         }
                     ),
-                ),
+                )),
                 (
                     vol.Required(
                         CONF_TANK_DC_OFF_SETPOINT,
@@ -1722,7 +1730,7 @@ def _power_station_schema(defaults: dict | None = None) -> vol.Schema:
                     _optional_entity_field(CONF_STATION_AC_OUTPUT_ENTITY_ID, defaults),
                     selector({"entity": {"domain": ["sensor", "input_number"]}}),
                 ),
-                (
+                *_with_toggle(CONF_EARLY_ROOM_ENTITY_ID, defaults, (
                     # Energy sensors only: Load Insights' "Room to absorb today"
                     _optional_entity_field(CONF_EARLY_ROOM_ENTITY_ID, defaults),
                     selector(
@@ -1736,8 +1744,8 @@ def _power_station_schema(defaults: dict | None = None) -> vol.Schema:
                             }
                         }
                     ),
-                ),
-                (
+                )),
+                *_with_toggle(CONF_EARLY_RATE_ENTITY_ID, defaults, (
                     # Power sensors: Load Insights' "Absorption rate"
                     _optional_entity_field(CONF_EARLY_RATE_ENTITY_ID, defaults),
                     selector(
@@ -1751,7 +1759,7 @@ def _power_station_schema(defaults: dict | None = None) -> vol.Schema:
                             }
                         }
                     ),
-                ),
+                )),
                 _num(
                     CONF_STATION_MIN_CHARGE_POWER, defaults, DEFAULT_STATION_MIN_CHARGE_POWER,
                     0, STATION_CHARGE_POWER_MAX, STATION_CHARGE_POWER_STEP, "W",
@@ -1874,8 +1882,8 @@ def _variable_load_schema(defaults: dict | None = None, hub_phases: int = 3) -> 
                 _num(CONF_VL_PHASE_SINGLE_BELOW, defaults, DEFAULT_VL_PHASE_SINGLE_BELOW, 0, 50000, 100, "W", required=True),
                 _num(CONF_VL_PHASE_MIN_INTERVAL, defaults, DEFAULT_VL_PHASE_MIN_INTERVAL, 0, 120, 1, "min", required=True),
                 _entity(CONF_VL_PHASE_ENTITY_ID, ["select", "input_select", "number", "input_number"]),
-                _entity(CONF_EARLY_ROOM_ENTITY_ID, ["sensor", "input_number"], ["energy", "energy_storage"]),
-                _entity(CONF_EARLY_RATE_ENTITY_ID, ["sensor", "input_number"], "power"),
+                *_with_toggle(CONF_EARLY_ROOM_ENTITY_ID, defaults, _entity(CONF_EARLY_ROOM_ENTITY_ID, ["sensor", "input_number"], ["energy", "energy_storage"])),
+                *_with_toggle(CONF_EARLY_RATE_ENTITY_ID, defaults, _entity(CONF_EARLY_RATE_ENTITY_ID, ["sensor", "input_number"], "power")),
                 _num(CONF_SOLAR_GRACE_PERIOD, defaults, DEFAULT_SOLAR_GRACE_PERIOD, 0, 30, 1, "min", required=True),
                 _override_duration(defaults, DEFAULT_MANUAL_OVERRIDE_TIMEOUT_VARIABLE_LOAD),
                 (

@@ -180,6 +180,12 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await juggler.async_upgrade(hass, entry)
         data, options = juggler.to_v3(entry.data, entry.options)
         hass.config_entries.async_update_entry(entry, data=data, options=options, version=3, minor_version=1)
+    if entry.minor_version < 2:
+        # the direct link's toggles: off wherever the field was empty, so the update switches nothing on
+        from .insights.link import links_off_where_empty
+
+        hass.config_entries.async_update_entry(
+            entry, options=links_off_where_empty(dict(entry.data), dict(entry.options)), minor_version=2)
     return True
 
 

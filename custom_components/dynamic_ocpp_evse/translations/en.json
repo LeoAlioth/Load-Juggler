@@ -289,13 +289,19 @@
                     "sources": {
                         "name": "Forecast sources",
                         "data": {
+                            "pacing_energy_entity_id_from_insights": "Pacing energy from Load Insights",
                             "pacing_energy_entity_id": "Excess energy (optional)",
+                            "pacing_horizon_entity_id_from_insights": "Pacing horizon from Load Insights",
                             "pacing_horizon_entity_id": "Sunset (optional)",
+                            "forecast_excess_full_entity_id_from_insights": "Next full charge from Load Insights",
                             "forecast_excess_full_entity_id": "Next full charge (optional)"
                         },
                         "data_description": {
+                            "pacing_energy_entity_id_from_insights": "On: when no sensor is chosen below, read the daily excess from this hub's Forecasts part (Load Insights). A sensor chosen below wins. Off with no sensor: the feature is off.",
                             "pacing_energy_entity_id": "kWh the paced loads may still use before sunset - for example a Load Insights planning sensor. Wh or kWh; a negative value counts as 0. Only loads with Pace until sunset ticked use it, and only together with the sunset sensor below.",
+                            "pacing_horizon_entity_id_from_insights": "On: when no sensor is chosen below, read the end of production from this hub's Forecasts part (Load Insights). A sensor chosen below wins. Off with no sensor: the feature is off.",
                             "pacing_horizon_entity_id": "Timestamp sensor for when that excess energy has to be used by - for example the end of the day's solar production. Less than 1 hour left counts as 1 hour.",
+                            "forecast_excess_full_entity_id_from_insights": "On: when no sensor is chosen below, read the next full charge from this hub's Forecasts part (Load Insights). A sensor chosen below wins. Off with no sensor: the feature is off.",
                             "forecast_excess_full_entity_id": "Timestamp sensor for when the battery is next full by the forecast - for example Load Insights' Next full charge. With it, each load starts early only once the time left lets its minimum power use the excess energy before then (the excess energy divided by the load's minimum power is how many hours it needs). Not set: the sunset sensor above is used."
                         }
                     },
@@ -586,12 +592,16 @@
                     "forecast": {
                         "name": "Room to absorb and catch-up",
                         "data": {
+                            "early_room_entity_id_from_insights": "Room to absorb from Load Insights",
                             "early_room_entity_id": "Room to absorb today (optional)",
+                            "early_rate_entity_id_from_insights": "Absorption rate from Load Insights",
                             "early_rate_entity_id": "Absorption rate (optional)",
                             "catch_up_enabled": "Catch up when the sun would overfill the battery"
                         },
                         "data_description": {
+                            "early_room_entity_id_from_insights": "On: when no sensor is chosen below, read this load's room to absorb today from this hub's Forecasts part (Load Insights). A sensor chosen below wins. Off with no sensor: the feature is off.",
                             "early_room_entity_id": "Optional kWh sensor saying how much more this load can take today - Load Insights' \"Room to absorb today\". Early start counts only the loads that still have room; without it the load is assumed able to take what is planned.",
+                            "early_rate_entity_id_from_insights": "On: when no sensor is chosen below, read this load's absorption rate from this hub's Forecasts part (Load Insights). A sensor chosen below wins. Off with no sensor: the feature is off.",
                             "early_rate_entity_id": "Optional power sensor (W or kW) saying what this load really pulls when it runs - Load Insights' \"Absorption rate\". The early-start group counts this instead of the load's minimum power, so a load that pulls less than its rating starts in time. Without it the minimum power is used.",
                             "catch_up_enabled": "Solar Only and Solar Priority only. Lets this load start below the target battery SOC when it could not otherwise keep up: the hub's excess energy, spread over the hours left until sunset, is at least this load's maximum power, so waiting would let the battery overfill. It takes only the sun the battery is absorbing, never the battery's stored energy, and never below the SOC chosen for early start on the hub's Battery and forecast policy page (the minimum SOC if early start is off). Needs both sensors on that page; without them, or with this off, nothing changes."
                         }
@@ -679,13 +689,17 @@
                     "forecast": {
                         "name": "Room to absorb and catch-up",
                         "data": {
+                            "early_room_entity_id_from_insights": "Room to absorb from Load Insights",
                             "early_room_entity_id": "Room to absorb today (optional)",
+                            "early_rate_entity_id_from_insights": "Absorption rate from Load Insights",
                             "early_rate_entity_id": "Absorption rate (optional)",
                             "pace_over_horizon": "Pace until sunset",
                             "catch_up_enabled": "Catch up when the sun would overfill the battery"
                         },
                         "data_description": {
+                            "early_room_entity_id_from_insights": "On: when no sensor is chosen below, read this load's room to absorb today from this hub's Forecasts part (Load Insights). A sensor chosen below wins. Off with no sensor: the feature is off.",
                             "early_room_entity_id": "Optional kWh sensor saying how much more this load can take today - Load Insights' \"Room to absorb today\". Early start counts only the loads that still have room; without it the load is assumed able to take what is planned.",
+                            "early_rate_entity_id_from_insights": "On: when no sensor is chosen below, read this load's absorption rate from this hub's Forecasts part (Load Insights). A sensor chosen below wins. Off with no sensor: the feature is off.",
                             "early_rate_entity_id": "Optional power sensor (W or kW) saying what this load really pulls when it runs - Load Insights' \"Absorption rate\". The early-start group counts this instead of the load's minimum power, so a load that pulls less than its rating starts in time. Without it the minimum power is used.",
                             "pace_over_horizon": "Excess mode only. Spreads the hub's excess energy over the time left until sunset instead of using it as fast as possible: this load runs at no more than that energy divided by the hours left. A load cannot run below its minimum, so it stays off while that rate is under the minimum and starts again once it is 20 % above it. Needs both sensors on the hub's Battery and forecast policy page; without them, or with this off, nothing changes.",
                             "catch_up_enabled": "Solar Only and Solar Priority only. Lets this load start below the target battery SOC when it could not otherwise keep up: the hub's excess energy, spread over the hours left until sunset, is at least this load's maximum power, so waiting would let the battery overfill. It takes only the sun the battery is absorbing, never the battery's stored energy, and never below the SOC chosen for early start on the hub's Battery and forecast policy page (the minimum SOC if early start is off). Needs both sensors on that page; without them, or with this off, nothing changes."
@@ -750,11 +764,15 @@
                     "forecast": {
                         "name": "Room to absorb",
                         "data": {
+                            "early_room_entity_id_from_insights": "Room to absorb from Load Insights",
                             "early_room_entity_id": "Room to absorb today (optional)",
+                            "early_rate_entity_id_from_insights": "Absorption rate from Load Insights",
                             "early_rate_entity_id": "Absorption rate (optional)"
                         },
                         "data_description": {
+                            "early_room_entity_id_from_insights": "On: when no sensor is chosen below, read this load's room to absorb today from this hub's Forecasts part (Load Insights). A sensor chosen below wins. Off with no sensor: the feature is off.",
                             "early_room_entity_id": "Optional kWh sensor saying how much more this load can take today - Load Insights' \"Room to absorb today\". Early start counts only the loads that still have room; without it the load is assumed able to take what is planned.",
+                            "early_rate_entity_id_from_insights": "On: when no sensor is chosen below, read this load's absorption rate from this hub's Forecasts part (Load Insights). A sensor chosen below wins. Off with no sensor: the feature is off.",
                             "early_rate_entity_id": "Optional power sensor (W or kW) saying what this load really pulls when it runs - Load Insights' \"Absorption rate\". The early-start group counts this instead of the load's minimum power, so a load that pulls less than its rating starts in time. Without it the minimum power is used."
                         }
                     },
@@ -961,11 +979,15 @@
                     "forecast": {
                         "name": "Room to absorb",
                         "data": {
+                            "early_room_entity_id_from_insights": "Room to absorb from Load Insights",
                             "early_room_entity_id": "Room to absorb today (optional)",
+                            "early_rate_entity_id_from_insights": "Absorption rate from Load Insights",
                             "early_rate_entity_id": "Absorption rate (optional)"
                         },
                         "data_description": {
+                            "early_room_entity_id_from_insights": "On: when no sensor is chosen below, read this load's room to absorb today from this hub's Forecasts part (Load Insights). A sensor chosen below wins. Off with no sensor: the feature is off.",
                             "early_room_entity_id": "Optional kWh sensor saying how much more this load can take today - Load Insights' \"Room to absorb today\". Early start counts only the loads that still have room; without it the load is assumed able to take what is planned.",
+                            "early_rate_entity_id_from_insights": "On: when no sensor is chosen below, read this load's absorption rate from this hub's Forecasts part (Load Insights). A sensor chosen below wins. Off with no sensor: the feature is off.",
                             "early_rate_entity_id": "Optional power sensor (W or kW) saying what this load really pulls when it runs - Load Insights' \"Absorption rate\". The early-start group counts this instead of the load's minimum power, so a load that pulls less than its rating starts in time. Without it the minimum power is used."
                         }
                     },
@@ -1039,13 +1061,19 @@
                     "forecast": {
                         "name": "Room to absorb",
                         "data": {
+                            "early_room_entity_id_from_insights": "Room to absorb from Load Insights",
                             "early_room_entity_id": "Room to absorb today (optional)",
+                            "early_rate_entity_id_from_insights": "Absorption rate from Load Insights",
                             "early_rate_entity_id": "Absorption rate (optional)",
+                            "sg_house_forecast_entity_id_from_insights": "House forecast from Load Insights",
                             "sg_house_forecast_entity_id": "House forecast (optional)"
                         },
                         "data_description": {
+                            "early_room_entity_id_from_insights": "On: when no sensor is chosen below, read this load's room to absorb today from this hub's Forecasts part (Load Insights). A sensor chosen below wins. Off with no sensor: the feature is off.",
                             "early_room_entity_id": "Optional kWh sensor saying how much more this load can take today - Load Insights' \"Room to absorb today\". Early start counts only the loads that still have room; without it the load is assumed able to take what is planned.",
+                            "early_rate_entity_id_from_insights": "On: when no sensor is chosen below, read this load's absorption rate from this hub's Forecasts part (Load Insights). A sensor chosen below wins. Off with no sensor: the feature is off.",
                             "early_rate_entity_id": "Optional power sensor (W or kW) saying what this load really pulls when it runs - Load Insights' \"Absorption rate\". The early-start group counts this instead of the load's minimum power, so a load that pulls less than its rating starts in time. Without it the minimum power is used.",
+                            "sg_house_forecast_entity_id_from_insights": "On: when no sensor is chosen below, read the consumption forecast from this hub's Forecasts part (Load Insights). A sensor chosen below wins. Off with no sensor: the feature is off.",
                             "sg_house_forecast_entity_id": "Optional power sensor (W or kW) with the house's consumption forecast - Load Insights' house forecast (the coming hour, with its hourly forecast as an attribute). When the forecast within the next 2 hours plus the extra power above would exceed what the grid can supply (the breaker less the power buffer, and the max import power), the pump is held in Block, within the same Block limits. Without it, or while it is unavailable, this never blocks."
                         }
                     },
@@ -1142,13 +1170,17 @@
                     "forecast": {
                         "name": "Room to absorb and catch-up",
                         "data": {
+                            "early_room_entity_id_from_insights": "Room to absorb from Load Insights",
                             "early_room_entity_id": "Room to absorb today (optional)",
+                            "early_rate_entity_id_from_insights": "Absorption rate from Load Insights",
                             "early_rate_entity_id": "Absorption rate (optional)",
                             "pace_over_horizon": "Pace until sunset",
                             "catch_up_enabled": "Catch up when the sun would overfill the battery"
                         },
                         "data_description": {
+                            "early_room_entity_id_from_insights": "On: when no sensor is chosen below, read this load's room to absorb today from this hub's Forecasts part (Load Insights). A sensor chosen below wins. Off with no sensor: the feature is off.",
                             "early_room_entity_id": "Optional kWh sensor saying how much more this load can take today - Load Insights' \"Room to absorb today\". Early start counts only the loads that still have room; without it the load is assumed able to take what is planned.",
+                            "early_rate_entity_id_from_insights": "On: when no sensor is chosen below, read this load's absorption rate from this hub's Forecasts part (Load Insights). A sensor chosen below wins. Off with no sensor: the feature is off.",
                             "early_rate_entity_id": "Optional power sensor (W or kW) saying what this load really pulls when it runs - Load Insights' \"Absorption rate\". The early-start group counts this instead of the load's minimum power, so a load that pulls less than its rating starts in time. Without it the minimum power is used.",
                             "pace_over_horizon": "Excess mode only. Spreads the hub's excess energy over the time left until sunset instead of using it as fast as possible: this load runs at no more than that energy divided by the hours left. A load cannot run below its minimum, so it stays off while that rate is under the minimum and starts again once it is 20 % above it. Needs both sensors on the hub's Battery and forecast policy page; without them, or with this off, nothing changes.",
                             "catch_up_enabled": "Solar Only and Solar Priority only. Lets this load start below the target battery SOC when it could not otherwise keep up: the hub's excess energy, spread over the hours left until sunset, is at least this load's maximum power, so waiting would let the battery overfill. It takes only the sun the battery is absorbing, never the battery's stored energy, and never below the SOC chosen for early start on the hub's Battery and forecast policy page (the minimum SOC if early start is off). Needs both sensors on that page; without them, or with this off, nothing changes."
@@ -1413,13 +1445,19 @@
                     "sources": {
                         "name": "Forecast sources",
                         "data": {
+                            "pacing_energy_entity_id_from_insights": "Pacing energy from Load Insights",
                             "pacing_energy_entity_id": "Excess energy (optional)",
+                            "pacing_horizon_entity_id_from_insights": "Pacing horizon from Load Insights",
                             "pacing_horizon_entity_id": "Sunset (optional)",
+                            "forecast_excess_full_entity_id_from_insights": "Next full charge from Load Insights",
                             "forecast_excess_full_entity_id": "Next full charge (optional)"
                         },
                         "data_description": {
+                            "pacing_energy_entity_id_from_insights": "On: when no sensor is chosen below, read the daily excess from this hub's Forecasts part (Load Insights). A sensor chosen below wins. Off with no sensor: the feature is off.",
                             "pacing_energy_entity_id": "kWh the paced loads may still use before sunset - for example a Load Insights planning sensor. Wh or kWh; a negative value counts as 0. Only loads with Pace until sunset ticked use it, and only together with the sunset sensor below.",
+                            "pacing_horizon_entity_id_from_insights": "On: when no sensor is chosen below, read the end of production from this hub's Forecasts part (Load Insights). A sensor chosen below wins. Off with no sensor: the feature is off.",
                             "pacing_horizon_entity_id": "Timestamp sensor for when that excess energy has to be used by - for example the end of the day's solar production. Less than 1 hour left counts as 1 hour.",
+                            "forecast_excess_full_entity_id_from_insights": "On: when no sensor is chosen below, read the next full charge from this hub's Forecasts part (Load Insights). A sensor chosen below wins. Off with no sensor: the feature is off.",
                             "forecast_excess_full_entity_id": "Timestamp sensor for when the battery is next full by the forecast - for example Load Insights' Next full charge. With it, each load starts early only once the time left lets its minimum power use the excess energy before then (the excess energy divided by the load's minimum power is how many hours it needs). Not set: the sunset sensor above is used."
                         }
                     },
@@ -1724,12 +1762,16 @@
                     "forecast": {
                         "name": "Room to absorb and catch-up",
                         "data": {
+                            "early_room_entity_id_from_insights": "Room to absorb from Load Insights",
                             "early_room_entity_id": "Room to absorb today (optional)",
+                            "early_rate_entity_id_from_insights": "Absorption rate from Load Insights",
                             "early_rate_entity_id": "Absorption rate (optional)",
                             "catch_up_enabled": "Catch up when the sun would overfill the battery"
                         },
                         "data_description": {
+                            "early_room_entity_id_from_insights": "On: when no sensor is chosen below, read this load's room to absorb today from this hub's Forecasts part (Load Insights). A sensor chosen below wins. Off with no sensor: the feature is off.",
                             "early_room_entity_id": "Optional kWh sensor saying how much more this load can take today - Load Insights' \"Room to absorb today\". Early start counts only the loads that still have room; without it the load is assumed able to take what is planned.",
+                            "early_rate_entity_id_from_insights": "On: when no sensor is chosen below, read this load's absorption rate from this hub's Forecasts part (Load Insights). A sensor chosen below wins. Off with no sensor: the feature is off.",
                             "early_rate_entity_id": "Optional power sensor (W or kW) saying what this load really pulls when it runs - Load Insights' \"Absorption rate\". The early-start group counts this instead of the load's minimum power, so a load that pulls less than its rating starts in time. Without it the minimum power is used.",
                             "catch_up_enabled": "Solar Only and Solar Priority only. Lets this load start below the target battery SOC when it could not otherwise keep up: the hub's excess energy, spread over the hours left until sunset, is at least this load's maximum power, so waiting would let the battery overfill. It takes only the sun the battery is absorbing, never the battery's stored energy, and never below the SOC chosen for early start on the hub's Battery and forecast policy page (the minimum SOC if early start is off). Needs both sensors on that page; without them, or with this off, nothing changes."
                         }
@@ -1810,13 +1852,17 @@
                     "forecast": {
                         "name": "Room to absorb and catch-up",
                         "data": {
+                            "early_room_entity_id_from_insights": "Room to absorb from Load Insights",
                             "early_room_entity_id": "Room to absorb today (optional)",
+                            "early_rate_entity_id_from_insights": "Absorption rate from Load Insights",
                             "early_rate_entity_id": "Absorption rate (optional)",
                             "pace_over_horizon": "Pace until sunset",
                             "catch_up_enabled": "Catch up when the sun would overfill the battery"
                         },
                         "data_description": {
+                            "early_room_entity_id_from_insights": "On: when no sensor is chosen below, read this load's room to absorb today from this hub's Forecasts part (Load Insights). A sensor chosen below wins. Off with no sensor: the feature is off.",
                             "early_room_entity_id": "Optional kWh sensor saying how much more this load can take today - Load Insights' \"Room to absorb today\". Early start counts only the loads that still have room; without it the load is assumed able to take what is planned.",
+                            "early_rate_entity_id_from_insights": "On: when no sensor is chosen below, read this load's absorption rate from this hub's Forecasts part (Load Insights). A sensor chosen below wins. Off with no sensor: the feature is off.",
                             "early_rate_entity_id": "Optional power sensor (W or kW) saying what this load really pulls when it runs - Load Insights' \"Absorption rate\". The early-start group counts this instead of the load's minimum power, so a load that pulls less than its rating starts in time. Without it the minimum power is used.",
                             "pace_over_horizon": "Excess mode only. Spreads the hub's excess energy over the time left until sunset instead of using it as fast as possible: this load runs at no more than that energy divided by the hours left. A load cannot run below its minimum, so it stays off while that rate is under the minimum and starts again once it is 20 % above it. Needs both sensors on the hub's Battery and forecast policy page; without them, or with this off, nothing changes.",
                             "catch_up_enabled": "Solar Only and Solar Priority only. Lets this load start below the target battery SOC when it could not otherwise keep up: the hub's excess energy, spread over the hours left until sunset, is at least this load's maximum power, so waiting would let the battery overfill. It takes only the sun the battery is absorbing, never the battery's stored energy, and never below the SOC chosen for early start on the hub's Battery and forecast policy page (the minimum SOC if early start is off). Needs both sensors on that page; without them, or with this off, nothing changes."
@@ -1874,11 +1920,15 @@
                     "forecast": {
                         "name": "Room to absorb",
                         "data": {
+                            "early_room_entity_id_from_insights": "Room to absorb from Load Insights",
                             "early_room_entity_id": "Room to absorb today (optional)",
+                            "early_rate_entity_id_from_insights": "Absorption rate from Load Insights",
                             "early_rate_entity_id": "Absorption rate (optional)"
                         },
                         "data_description": {
+                            "early_room_entity_id_from_insights": "On: when no sensor is chosen below, read this load's room to absorb today from this hub's Forecasts part (Load Insights). A sensor chosen below wins. Off with no sensor: the feature is off.",
                             "early_room_entity_id": "Optional kWh sensor saying how much more this load can take today - Load Insights' \"Room to absorb today\". Early start counts only the loads that still have room; without it the load is assumed able to take what is planned.",
+                            "early_rate_entity_id_from_insights": "On: when no sensor is chosen below, read this load's absorption rate from this hub's Forecasts part (Load Insights). A sensor chosen below wins. Off with no sensor: the feature is off.",
                             "early_rate_entity_id": "Optional power sensor (W or kW) saying what this load really pulls when it runs - Load Insights' \"Absorption rate\". The early-start group counts this instead of the load's minimum power, so a load that pulls less than its rating starts in time. Without it the minimum power is used."
                         }
                     },
@@ -2054,11 +2104,15 @@
                     "forecast": {
                         "name": "Room to absorb",
                         "data": {
+                            "early_room_entity_id_from_insights": "Room to absorb from Load Insights",
                             "early_room_entity_id": "Room to absorb today (optional)",
+                            "early_rate_entity_id_from_insights": "Absorption rate from Load Insights",
                             "early_rate_entity_id": "Absorption rate (optional)"
                         },
                         "data_description": {
+                            "early_room_entity_id_from_insights": "On: when no sensor is chosen below, read this load's room to absorb today from this hub's Forecasts part (Load Insights). A sensor chosen below wins. Off with no sensor: the feature is off.",
                             "early_room_entity_id": "Optional kWh sensor saying how much more this load can take today - Load Insights' \"Room to absorb today\". Early start counts only the loads that still have room; without it the load is assumed able to take what is planned.",
+                            "early_rate_entity_id_from_insights": "On: when no sensor is chosen below, read this load's absorption rate from this hub's Forecasts part (Load Insights). A sensor chosen below wins. Off with no sensor: the feature is off.",
                             "early_rate_entity_id": "Optional power sensor (W or kW) saying what this load really pulls when it runs - Load Insights' \"Absorption rate\". The early-start group counts this instead of the load's minimum power, so a load that pulls less than its rating starts in time. Without it the minimum power is used."
                         }
                     },
@@ -2140,13 +2194,19 @@
                     "forecast": {
                         "name": "Room to absorb",
                         "data": {
+                            "early_room_entity_id_from_insights": "Room to absorb from Load Insights",
                             "early_room_entity_id": "Room to absorb today (optional)",
+                            "early_rate_entity_id_from_insights": "Absorption rate from Load Insights",
                             "early_rate_entity_id": "Absorption rate (optional)",
+                            "sg_house_forecast_entity_id_from_insights": "House forecast from Load Insights",
                             "sg_house_forecast_entity_id": "House forecast (optional)"
                         },
                         "data_description": {
+                            "early_room_entity_id_from_insights": "On: when no sensor is chosen below, read this load's room to absorb today from this hub's Forecasts part (Load Insights). A sensor chosen below wins. Off with no sensor: the feature is off.",
                             "early_room_entity_id": "Optional kWh sensor saying how much more this load can take today - Load Insights' \"Room to absorb today\". Early start counts only the loads that still have room; without it the load is assumed able to take what is planned.",
+                            "early_rate_entity_id_from_insights": "On: when no sensor is chosen below, read this load's absorption rate from this hub's Forecasts part (Load Insights). A sensor chosen below wins. Off with no sensor: the feature is off.",
                             "early_rate_entity_id": "Optional power sensor (W or kW) saying what this load really pulls when it runs - Load Insights' \"Absorption rate\". The early-start group counts this instead of the load's minimum power, so a load that pulls less than its rating starts in time. Without it the minimum power is used.",
+                            "sg_house_forecast_entity_id_from_insights": "On: when no sensor is chosen below, read the consumption forecast from this hub's Forecasts part (Load Insights). A sensor chosen below wins. Off with no sensor: the feature is off.",
                             "sg_house_forecast_entity_id": "Optional power sensor (W or kW) with the house's consumption forecast - Load Insights' house forecast (the coming hour, with its hourly forecast as an attribute). When the forecast within the next 2 hours plus the extra power above would exceed what the grid can supply (the breaker less the power buffer, and the max import power), the pump is held in Block, within the same Block limits. Without it, or while it is unavailable, this never blocks."
                         }
                     },
@@ -2236,13 +2296,17 @@
                     "forecast": {
                         "name": "Room to absorb and catch-up",
                         "data": {
+                            "early_room_entity_id_from_insights": "Room to absorb from Load Insights",
                             "early_room_entity_id": "Room to absorb today (optional)",
+                            "early_rate_entity_id_from_insights": "Absorption rate from Load Insights",
                             "early_rate_entity_id": "Absorption rate (optional)",
                             "pace_over_horizon": "Pace until sunset",
                             "catch_up_enabled": "Catch up when the sun would overfill the battery"
                         },
                         "data_description": {
+                            "early_room_entity_id_from_insights": "On: when no sensor is chosen below, read this load's room to absorb today from this hub's Forecasts part (Load Insights). A sensor chosen below wins. Off with no sensor: the feature is off.",
                             "early_room_entity_id": "Optional kWh sensor saying how much more this load can take today - Load Insights' \"Room to absorb today\". Early start counts only the loads that still have room; without it the load is assumed able to take what is planned.",
+                            "early_rate_entity_id_from_insights": "On: when no sensor is chosen below, read this load's absorption rate from this hub's Forecasts part (Load Insights). A sensor chosen below wins. Off with no sensor: the feature is off.",
                             "early_rate_entity_id": "Optional power sensor (W or kW) saying what this load really pulls when it runs - Load Insights' \"Absorption rate\". The early-start group counts this instead of the load's minimum power, so a load that pulls less than its rating starts in time. Without it the minimum power is used.",
                             "pace_over_horizon": "Excess mode only. Spreads the hub's excess energy over the time left until sunset instead of using it as fast as possible: this load runs at no more than that energy divided by the hours left. A load cannot run below its minimum, so it stays off while that rate is under the minimum and starts again once it is 20 % above it. Needs both sensors on the hub's Battery and forecast policy page; without them, or with this off, nothing changes.",
                             "catch_up_enabled": "Solar Only and Solar Priority only. Lets this load start below the target battery SOC when it could not otherwise keep up: the hub's excess energy, spread over the hours left until sunset, is at least this load's maximum power, so waiting would let the battery overfill. It takes only the sun the battery is absorbing, never the battery's stored energy, and never below the SOC chosen for early start on the hub's Battery and forecast policy page (the minimum SOC if early start is off). Needs both sensors on that page; without them, or with this off, nothing changes."

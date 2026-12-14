@@ -289,13 +289,19 @@
                     "sources": {
                         "name": "Viri napovedi",
                         "data": {
+                            "pacing_energy_entity_id_from_insights": "Energija za razporejanje iz Load Insights",
                             "pacing_energy_entity_id": "Višek energije (neobvezno)",
+                            "pacing_horizon_entity_id_from_insights": "Konec razporejanja iz Load Insights",
                             "pacing_horizon_entity_id": "Sončni zahod (neobvezno)",
+                            "forecast_excess_full_entity_id_from_insights": "Naslednja polna baterija iz Load Insights",
                             "forecast_excess_full_entity_id": "Baterija polna ob (neobvezno)"
                         },
                         "data_description": {
+                            "pacing_energy_entity_id_from_insights": "Vklopljeno: če spodaj ni izbranega senzorja, se dnevni višek bere iz dela Napovedi tega huba (Load Insights). Izbran senzor spodaj ima prednost. Izklopljeno in brez senzorja: funkcija je izklopljena.",
                             "pacing_energy_entity_id": "kWh, ki jih smejo razporejeni porabniki še porabiti do sončnega zahoda - npr. načrtovalni senzor Load Insights. Wh ali kWh; negativna vrednost šteje kot 0. Uporabijo jo le porabniki z vklopljenim razporejanjem porabe, in to le skupaj s senzorjem sončnega zahoda spodaj.",
+                            "pacing_horizon_entity_id_from_insights": "Vklopljeno: če spodaj ni izbranega senzorja, se konec proizvodnje bere iz dela Napovedi tega huba (Load Insights). Izbran senzor spodaj ima prednost. Izklopljeno in brez senzorja: funkcija je izklopljena.",
                             "pacing_horizon_entity_id": "Senzor časovnega žiga, do kdaj je treba ta višek energije porabiti - npr. konec dnevne sončne proizvodnje. Manj kot 1 ura do konca šteje kot 1 ura.",
+                            "forecast_excess_full_entity_id_from_insights": "Vklopljeno: če spodaj ni izbranega senzorja, se naslednjo polno baterijo bere iz dela Napovedi tega huba (Load Insights). Izbran senzor spodaj ima prednost. Izklopljeno in brez senzorja: funkcija je izklopljena.",
                             "forecast_excess_full_entity_id": "Senzor časovnega žiga, kdaj bo baterija po napovedi spet polna - npr. Load Insights Naslednja polna baterija. Z njim se vsaka naprava zgodaj zažene šele, ko ji preostali čas omogoča, da z minimalno močjo porabi višek energije do takrat (višek energije, deljen z minimalno močjo naprave, je število potrebnih ur). Ni nastavljeno: uporabi se senzor sončnega zahoda zgoraj."
                         }
                     },
@@ -586,12 +592,16 @@
                     "forecast": {
                         "name": "Prostor za porabo in dohitevanje",
                         "data": {
+                            "early_room_entity_id_from_insights": "Prostor za porabo iz Load Insights",
                             "early_room_entity_id": "Prostor za porabo danes (neobvezno)",
+                            "early_rate_entity_id_from_insights": "Hitrost porabe iz Load Insights",
                             "early_rate_entity_id": "Moč sprejema (neobvezno)",
                             "catch_up_enabled": "Dohiti, ko bi sonce prepolnilo baterijo"
                         },
                         "data_description": {
+                            "early_room_entity_id_from_insights": "Vklopljeno: če spodaj ni izbranega senzorja, se prostor za porabo tega porabnika danes bere iz dela Napovedi tega huba (Load Insights). Izbran senzor spodaj ima prednost. Izklopljeno in brez senzorja: funkcija je izklopljena.",
                             "early_room_entity_id": "Neobvezen senzor v kWh: koliko energije lahko ta porabnik danes še sprejme - Load Insights »Prostor za porabo danes«. Vnaprejšnja poraba viška šteje samo porabnike, ki imajo še prostor; brez njega se predpostavi, da lahko sprejme načrtovano.",
+                            "early_rate_entity_id_from_insights": "Vklopljeno: če spodaj ni izbranega senzorja, se hitrost porabe tega porabnika bere iz dela Napovedi tega huba (Load Insights). Izbran senzor spodaj ima prednost. Izklopljeno in brez senzorja: funkcija je izklopljena.",
                             "early_rate_entity_id": "Neobvezen senzor moči (W ali kW), ki pove, kaj ta porabnik zares vleče, ko deluje - Load Insights \"Moč sprejema\". Skupina za vnaprejšnjo porabo viška šteje to namesto najmanjše moči porabnika, tako da porabnik, ki vleče manj od nazivne moči, začne pravočasno. Brez tega velja najmanjša moč.",
                             "catch_up_enabled": "Samo načina Solar Only in Solar Priority. Porabniku dovoli začeti pod ciljno napolnjenostjo baterije, kadar sicer ne bi mogel slediti: višek energije, razporejen po preostalih urah do sončnega zahoda, je vsaj enak največji moči porabnika, zato bi čakanje baterijo prepolnilo. Vzame samo sonce, ki ga baterija sprejema, ne pa njene energije, in nikoli pod napolnjenostjo, izbrano za vnaprejšnjo porabo viška na strani Baterije in napovedi merilnega mesta (najnižja napolnjenost, če je vnaprejšnja poraba viška izklopljena). Potrebna sta oba senzorja na tej strani; brez njiju ali izklopljeno se nič ne spremeni."
                         }
@@ -679,13 +689,17 @@
                     "forecast": {
                         "name": "Prostor za porabo in dohitevanje",
                         "data": {
+                            "early_room_entity_id_from_insights": "Prostor za porabo iz Load Insights",
                             "early_room_entity_id": "Prostor za porabo danes (neobvezno)",
+                            "early_rate_entity_id_from_insights": "Hitrost porabe iz Load Insights",
                             "early_rate_entity_id": "Moč sprejema (neobvezno)",
                             "pace_over_horizon": "Razporedi porabo do sončnega zahoda",
                             "catch_up_enabled": "Dohiti, ko bi sonce prepolnilo baterijo"
                         },
                         "data_description": {
+                            "early_room_entity_id_from_insights": "Vklopljeno: če spodaj ni izbranega senzorja, se prostor za porabo tega porabnika danes bere iz dela Napovedi tega huba (Load Insights). Izbran senzor spodaj ima prednost. Izklopljeno in brez senzorja: funkcija je izklopljena.",
                             "early_room_entity_id": "Neobvezen senzor v kWh: koliko energije lahko ta porabnik danes še sprejme - Load Insights »Prostor za porabo danes«. Vnaprejšnja poraba viška šteje samo porabnike, ki imajo še prostor; brez njega se predpostavi, da lahko sprejme načrtovano.",
+                            "early_rate_entity_id_from_insights": "Vklopljeno: če spodaj ni izbranega senzorja, se hitrost porabe tega porabnika bere iz dela Napovedi tega huba (Load Insights). Izbran senzor spodaj ima prednost. Izklopljeno in brez senzorja: funkcija je izklopljena.",
                             "early_rate_entity_id": "Neobvezen senzor moči (W ali kW), ki pove, kaj ta porabnik zares vleče, ko deluje - Load Insights \"Moč sprejema\". Skupina za vnaprejšnjo porabo viška šteje to namesto najmanjše moči porabnika, tako da porabnik, ki vleče manj od nazivne moči, začne pravočasno. Brez tega velja najmanjša moč.",
                             "pace_over_horizon": "Samo način Excess. Višek energije na merilnem mestu razporedi po času do sončnega zahoda namesto porabe čim hitreje: porabnik teče z največ toliko moči, kot jo da ta energija, deljena s preostalimi urami. Pod minimumom porabnik ne more delovati, zato je izklopljen, dokler je ta moč pod minimumom, in se spet vklopi, ko je 20 % nad njim. Potrebna sta oba senzorja na strani Baterije in napovedi merilnega mesta; brez njiju ali izklopljeno se nič ne spremeni.",
                             "catch_up_enabled": "Samo načina Solar Only in Solar Priority. Porabniku dovoli začeti pod ciljno napolnjenostjo baterije, kadar sicer ne bi mogel slediti: višek energije, razporejen po preostalih urah do sončnega zahoda, je vsaj enak največji moči porabnika, zato bi čakanje baterijo prepolnilo. Vzame samo sonce, ki ga baterija sprejema, ne pa njene energije, in nikoli pod napolnjenostjo, izbrano za vnaprejšnjo porabo viška na strani Baterije in napovedi merilnega mesta (najnižja napolnjenost, če je vnaprejšnja poraba viška izklopljena). Potrebna sta oba senzorja na tej strani; brez njiju ali izklopljeno se nič ne spremeni."
@@ -750,11 +764,15 @@
                     "forecast": {
                         "name": "Prostor za porabo",
                         "data": {
+                            "early_room_entity_id_from_insights": "Prostor za porabo iz Load Insights",
                             "early_room_entity_id": "Prostor za porabo danes (neobvezno)",
+                            "early_rate_entity_id_from_insights": "Hitrost porabe iz Load Insights",
                             "early_rate_entity_id": "Moč sprejema (neobvezno)"
                         },
                         "data_description": {
+                            "early_room_entity_id_from_insights": "Vklopljeno: če spodaj ni izbranega senzorja, se prostor za porabo tega porabnika danes bere iz dela Napovedi tega huba (Load Insights). Izbran senzor spodaj ima prednost. Izklopljeno in brez senzorja: funkcija je izklopljena.",
                             "early_room_entity_id": "Neobvezen senzor v kWh: koliko energije lahko ta porabnik danes še sprejme - Load Insights »Prostor za porabo danes«. Vnaprejšnja poraba viška šteje samo porabnike, ki imajo še prostor; brez njega se predpostavi, da lahko sprejme načrtovano.",
+                            "early_rate_entity_id_from_insights": "Vklopljeno: če spodaj ni izbranega senzorja, se hitrost porabe tega porabnika bere iz dela Napovedi tega huba (Load Insights). Izbran senzor spodaj ima prednost. Izklopljeno in brez senzorja: funkcija je izklopljena.",
                             "early_rate_entity_id": "Neobvezen senzor moči (W ali kW), ki pove, kaj ta porabnik zares vleče, ko deluje - Load Insights \"Moč sprejema\". Skupina za vnaprejšnjo porabo viška šteje to namesto najmanjše moči porabnika, tako da porabnik, ki vleče manj od nazivne moči, začne pravočasno. Brez tega velja najmanjša moč."
                         }
                     },
@@ -961,11 +979,15 @@
                     "forecast": {
                         "name": "Prostor za porabo",
                         "data": {
+                            "early_room_entity_id_from_insights": "Prostor za porabo iz Load Insights",
                             "early_room_entity_id": "Prostor za porabo danes (neobvezno)",
+                            "early_rate_entity_id_from_insights": "Hitrost porabe iz Load Insights",
                             "early_rate_entity_id": "Moč sprejema (neobvezno)"
                         },
                         "data_description": {
+                            "early_room_entity_id_from_insights": "Vklopljeno: če spodaj ni izbranega senzorja, se prostor za porabo tega porabnika danes bere iz dela Napovedi tega huba (Load Insights). Izbran senzor spodaj ima prednost. Izklopljeno in brez senzorja: funkcija je izklopljena.",
                             "early_room_entity_id": "Neobvezen senzor v kWh: koliko energije lahko ta porabnik danes še sprejme - Load Insights »Prostor za porabo danes«. Vnaprejšnja poraba viška šteje samo porabnike, ki imajo še prostor; brez njega se predpostavi, da lahko sprejme načrtovano.",
+                            "early_rate_entity_id_from_insights": "Vklopljeno: če spodaj ni izbranega senzorja, se hitrost porabe tega porabnika bere iz dela Napovedi tega huba (Load Insights). Izbran senzor spodaj ima prednost. Izklopljeno in brez senzorja: funkcija je izklopljena.",
                             "early_rate_entity_id": "Neobvezen senzor moči (W ali kW), ki pove, kaj ta porabnik zares vleče, ko deluje - Load Insights \"Moč sprejema\". Skupina za vnaprejšnjo porabo viška šteje to namesto najmanjše moči porabnika, tako da porabnik, ki vleče manj od nazivne moči, začne pravočasno. Brez tega velja najmanjša moč."
                         }
                     },
@@ -1039,13 +1061,19 @@
                     "forecast": {
                         "name": "Prostor za porabo",
                         "data": {
+                            "early_room_entity_id_from_insights": "Prostor za porabo iz Load Insights",
                             "early_room_entity_id": "Prostor za porabo danes (neobvezno)",
+                            "early_rate_entity_id_from_insights": "Hitrost porabe iz Load Insights",
                             "early_rate_entity_id": "Moč sprejema (neobvezno)",
+                            "sg_house_forecast_entity_id_from_insights": "Napoved porabe hiše iz Load Insights",
                             "sg_house_forecast_entity_id": "Napoved porabe hiše (neobvezno)"
                         },
                         "data_description": {
+                            "early_room_entity_id_from_insights": "Vklopljeno: če spodaj ni izbranega senzorja, se prostor za porabo tega porabnika danes bere iz dela Napovedi tega huba (Load Insights). Izbran senzor spodaj ima prednost. Izklopljeno in brez senzorja: funkcija je izklopljena.",
                             "early_room_entity_id": "Neobvezen senzor v kWh: koliko energije lahko ta porabnik danes še sprejme - Load Insights »Prostor za porabo danes«. Vnaprejšnja poraba viška šteje samo porabnike, ki imajo še prostor; brez njega se predpostavi, da lahko sprejme načrtovano.",
+                            "early_rate_entity_id_from_insights": "Vklopljeno: če spodaj ni izbranega senzorja, se hitrost porabe tega porabnika bere iz dela Napovedi tega huba (Load Insights). Izbran senzor spodaj ima prednost. Izklopljeno in brez senzorja: funkcija je izklopljena.",
                             "early_rate_entity_id": "Neobvezen senzor moči (W ali kW), ki pove, kaj ta porabnik zares vleče, ko deluje - Load Insights \"Moč sprejema\". Skupina za vnaprejšnjo porabo viška šteje to namesto najmanjše moči porabnika, tako da porabnik, ki vleče manj od nazivne moči, začne pravočasno. Brez tega velja najmanjša moč.",
+                            "sg_house_forecast_entity_id_from_insights": "Vklopljeno: če spodaj ni izbranega senzorja, se napoved porabe bere iz dela Napovedi tega huba (Load Insights). Izbran senzor spodaj ima prednost. Izklopljeno in brez senzorja: funkcija je izklopljena.",
                             "sg_house_forecast_entity_id": "Neobvezen senzor moči (W ali kW) z napovedjo porabe hiše - napoved hiše iz Load Insights (naslednja ura, z urno napovedjo v atributu). Ko bi napoved v naslednjih 2 urah skupaj z zgornjo dodatno močjo presegla, kar omrežje lahko da (varovalka brez rezerve moči in največja moč odjema), se črpalka drži v Blokadi, v istih omejitvah blokad. Brez njega ali ko ni na voljo, nikoli ne blokira."
                         }
                     },
@@ -1142,13 +1170,17 @@
                     "forecast": {
                         "name": "Prostor za porabo in dohitevanje",
                         "data": {
+                            "early_room_entity_id_from_insights": "Prostor za porabo iz Load Insights",
                             "early_room_entity_id": "Prostor za porabo danes (neobvezno)",
+                            "early_rate_entity_id_from_insights": "Hitrost porabe iz Load Insights",
                             "early_rate_entity_id": "Moč sprejema (neobvezno)",
                             "pace_over_horizon": "Razporedi porabo do sončnega zahoda",
                             "catch_up_enabled": "Dohiti, ko bi sonce prepolnilo baterijo"
                         },
                         "data_description": {
+                            "early_room_entity_id_from_insights": "Vklopljeno: če spodaj ni izbranega senzorja, se prostor za porabo tega porabnika danes bere iz dela Napovedi tega huba (Load Insights). Izbran senzor spodaj ima prednost. Izklopljeno in brez senzorja: funkcija je izklopljena.",
                             "early_room_entity_id": "Neobvezen senzor v kWh: koliko energije lahko ta porabnik danes še sprejme - Load Insights »Prostor za porabo danes«. Vnaprejšnja poraba viška šteje samo porabnike, ki imajo še prostor; brez njega se predpostavi, da lahko sprejme načrtovano.",
+                            "early_rate_entity_id_from_insights": "Vklopljeno: če spodaj ni izbranega senzorja, se hitrost porabe tega porabnika bere iz dela Napovedi tega huba (Load Insights). Izbran senzor spodaj ima prednost. Izklopljeno in brez senzorja: funkcija je izklopljena.",
                             "early_rate_entity_id": "Neobvezen senzor moči (W ali kW), ki pove, kaj ta porabnik zares vleče, ko deluje - Load Insights \"Moč sprejema\". Skupina za vnaprejšnjo porabo viška šteje to namesto najmanjše moči porabnika, tako da porabnik, ki vleče manj od nazivne moči, začne pravočasno. Brez tega velja najmanjša moč.",
                             "pace_over_horizon": "Samo način Excess. Višek energije na merilnem mestu razporedi po času do sončnega zahoda namesto porabe čim hitreje: porabnik teče z največ toliko moči, kot jo da ta energija, deljena s preostalimi urami. Pod minimumom porabnik ne more delovati, zato je izklopljen, dokler je ta moč pod minimumom, in se spet vklopi, ko je 20 % nad njim. Potrebna sta oba senzorja na strani Baterije in napovedi merilnega mesta; brez njiju ali izklopljeno se nič ne spremeni.",
                             "catch_up_enabled": "Samo načina Solar Only in Solar Priority. Porabniku dovoli začeti pod ciljno napolnjenostjo baterije, kadar sicer ne bi mogel slediti: višek energije, razporejen po preostalih urah do sončnega zahoda, je vsaj enak največji moči porabnika, zato bi čakanje baterijo prepolnilo. Vzame samo sonce, ki ga baterija sprejema, ne pa njene energije, in nikoli pod napolnjenostjo, izbrano za vnaprejšnjo porabo viška na strani Baterije in napovedi merilnega mesta (najnižja napolnjenost, če je vnaprejšnja poraba viška izklopljena). Potrebna sta oba senzorja na tej strani; brez njiju ali izklopljeno se nič ne spremeni."
@@ -1413,13 +1445,19 @@
                     "sources": {
                         "name": "Viri napovedi",
                         "data": {
+                            "pacing_energy_entity_id_from_insights": "Energija za razporejanje iz Load Insights",
                             "pacing_energy_entity_id": "Višek energije (neobvezno)",
+                            "pacing_horizon_entity_id_from_insights": "Konec razporejanja iz Load Insights",
                             "pacing_horizon_entity_id": "Sončni zahod (neobvezno)",
+                            "forecast_excess_full_entity_id_from_insights": "Naslednja polna baterija iz Load Insights",
                             "forecast_excess_full_entity_id": "Baterija polna ob (neobvezno)"
                         },
                         "data_description": {
+                            "pacing_energy_entity_id_from_insights": "Vklopljeno: če spodaj ni izbranega senzorja, se dnevni višek bere iz dela Napovedi tega huba (Load Insights). Izbran senzor spodaj ima prednost. Izklopljeno in brez senzorja: funkcija je izklopljena.",
                             "pacing_energy_entity_id": "kWh, ki jih smejo razporejeni porabniki še porabiti do sončnega zahoda - npr. načrtovalni senzor Load Insights. Wh ali kWh; negativna vrednost šteje kot 0. Uporabijo jo le porabniki z vklopljenim razporejanjem porabe, in to le skupaj s senzorjem sončnega zahoda spodaj.",
+                            "pacing_horizon_entity_id_from_insights": "Vklopljeno: če spodaj ni izbranega senzorja, se konec proizvodnje bere iz dela Napovedi tega huba (Load Insights). Izbran senzor spodaj ima prednost. Izklopljeno in brez senzorja: funkcija je izklopljena.",
                             "pacing_horizon_entity_id": "Senzor časovnega žiga, do kdaj je treba ta višek energije porabiti - npr. konec dnevne sončne proizvodnje. Manj kot 1 ura do konca šteje kot 1 ura.",
+                            "forecast_excess_full_entity_id_from_insights": "Vklopljeno: če spodaj ni izbranega senzorja, se naslednjo polno baterijo bere iz dela Napovedi tega huba (Load Insights). Izbran senzor spodaj ima prednost. Izklopljeno in brez senzorja: funkcija je izklopljena.",
                             "forecast_excess_full_entity_id": "Senzor časovnega žiga, kdaj bo baterija po napovedi spet polna - npr. Load Insights Naslednja polna baterija. Z njim se vsaka naprava zgodaj zažene šele, ko ji preostali čas omogoča, da z minimalno močjo porabi višek energije do takrat (višek energije, deljen z minimalno močjo naprave, je število potrebnih ur). Ni nastavljeno: uporabi se senzor sončnega zahoda zgoraj."
                         }
                     },
@@ -1724,12 +1762,16 @@
                     "forecast": {
                         "name": "Prostor za porabo in dohitevanje",
                         "data": {
+                            "early_room_entity_id_from_insights": "Prostor za porabo iz Load Insights",
                             "early_room_entity_id": "Prostor za porabo danes (neobvezno)",
+                            "early_rate_entity_id_from_insights": "Hitrost porabe iz Load Insights",
                             "early_rate_entity_id": "Moč sprejema (neobvezno)",
                             "catch_up_enabled": "Dohiti, ko bi sonce prepolnilo baterijo"
                         },
                         "data_description": {
+                            "early_room_entity_id_from_insights": "Vklopljeno: če spodaj ni izbranega senzorja, se prostor za porabo tega porabnika danes bere iz dela Napovedi tega huba (Load Insights). Izbran senzor spodaj ima prednost. Izklopljeno in brez senzorja: funkcija je izklopljena.",
                             "early_room_entity_id": "Neobvezen senzor v kWh: koliko energije lahko ta porabnik danes še sprejme - Load Insights »Prostor za porabo danes«. Vnaprejšnja poraba viška šteje samo porabnike, ki imajo še prostor; brez njega se predpostavi, da lahko sprejme načrtovano.",
+                            "early_rate_entity_id_from_insights": "Vklopljeno: če spodaj ni izbranega senzorja, se hitrost porabe tega porabnika bere iz dela Napovedi tega huba (Load Insights). Izbran senzor spodaj ima prednost. Izklopljeno in brez senzorja: funkcija je izklopljena.",
                             "early_rate_entity_id": "Neobvezen senzor moči (W ali kW), ki pove, kaj ta porabnik zares vleče, ko deluje - Load Insights \"Moč sprejema\". Skupina za vnaprejšnjo porabo viška šteje to namesto najmanjše moči porabnika, tako da porabnik, ki vleče manj od nazivne moči, začne pravočasno. Brez tega velja najmanjša moč.",
                             "catch_up_enabled": "Samo načina Solar Only in Solar Priority. Porabniku dovoli začeti pod ciljno napolnjenostjo baterije, kadar sicer ne bi mogel slediti: višek energije, razporejen po preostalih urah do sončnega zahoda, je vsaj enak največji moči porabnika, zato bi čakanje baterijo prepolnilo. Vzame samo sonce, ki ga baterija sprejema, ne pa njene energije, in nikoli pod napolnjenostjo, izbrano za vnaprejšnjo porabo viška na strani Baterije in napovedi merilnega mesta (najnižja napolnjenost, če je vnaprejšnja poraba viška izklopljena). Potrebna sta oba senzorja na tej strani; brez njiju ali izklopljeno se nič ne spremeni."
                         }
@@ -1810,13 +1852,17 @@
                     "forecast": {
                         "name": "Prostor za porabo in dohitevanje",
                         "data": {
+                            "early_room_entity_id_from_insights": "Prostor za porabo iz Load Insights",
                             "early_room_entity_id": "Prostor za porabo danes (neobvezno)",
+                            "early_rate_entity_id_from_insights": "Hitrost porabe iz Load Insights",
                             "early_rate_entity_id": "Moč sprejema (neobvezno)",
                             "pace_over_horizon": "Razporedi porabo do sončnega zahoda",
                             "catch_up_enabled": "Dohiti, ko bi sonce prepolnilo baterijo"
                         },
                         "data_description": {
+                            "early_room_entity_id_from_insights": "Vklopljeno: če spodaj ni izbranega senzorja, se prostor za porabo tega porabnika danes bere iz dela Napovedi tega huba (Load Insights). Izbran senzor spodaj ima prednost. Izklopljeno in brez senzorja: funkcija je izklopljena.",
                             "early_room_entity_id": "Neobvezen senzor v kWh: koliko energije lahko ta porabnik danes še sprejme - Load Insights »Prostor za porabo danes«. Vnaprejšnja poraba viška šteje samo porabnike, ki imajo še prostor; brez njega se predpostavi, da lahko sprejme načrtovano.",
+                            "early_rate_entity_id_from_insights": "Vklopljeno: če spodaj ni izbranega senzorja, se hitrost porabe tega porabnika bere iz dela Napovedi tega huba (Load Insights). Izbran senzor spodaj ima prednost. Izklopljeno in brez senzorja: funkcija je izklopljena.",
                             "early_rate_entity_id": "Neobvezen senzor moči (W ali kW), ki pove, kaj ta porabnik zares vleče, ko deluje - Load Insights \"Moč sprejema\". Skupina za vnaprejšnjo porabo viška šteje to namesto najmanjše moči porabnika, tako da porabnik, ki vleče manj od nazivne moči, začne pravočasno. Brez tega velja najmanjša moč.",
                             "pace_over_horizon": "Samo način Excess. Višek energije na merilnem mestu razporedi po času do sončnega zahoda namesto porabe čim hitreje: porabnik teče z največ toliko moči, kot jo da ta energija, deljena s preostalimi urami. Pod minimumom porabnik ne more delovati, zato je izklopljen, dokler je ta moč pod minimumom, in se spet vklopi, ko je 20 % nad njim. Potrebna sta oba senzorja na strani Baterije in napovedi merilnega mesta; brez njiju ali izklopljeno se nič ne spremeni.",
                             "catch_up_enabled": "Samo načina Solar Only in Solar Priority. Porabniku dovoli začeti pod ciljno napolnjenostjo baterije, kadar sicer ne bi mogel slediti: višek energije, razporejen po preostalih urah do sončnega zahoda, je vsaj enak največji moči porabnika, zato bi čakanje baterijo prepolnilo. Vzame samo sonce, ki ga baterija sprejema, ne pa njene energije, in nikoli pod napolnjenostjo, izbrano za vnaprejšnjo porabo viška na strani Baterije in napovedi merilnega mesta (najnižja napolnjenost, če je vnaprejšnja poraba viška izklopljena). Potrebna sta oba senzorja na tej strani; brez njiju ali izklopljeno se nič ne spremeni."
@@ -1874,11 +1920,15 @@
                     "forecast": {
                         "name": "Prostor za porabo",
                         "data": {
+                            "early_room_entity_id_from_insights": "Prostor za porabo iz Load Insights",
                             "early_room_entity_id": "Prostor za porabo danes (neobvezno)",
+                            "early_rate_entity_id_from_insights": "Hitrost porabe iz Load Insights",
                             "early_rate_entity_id": "Moč sprejema (neobvezno)"
                         },
                         "data_description": {
+                            "early_room_entity_id_from_insights": "Vklopljeno: če spodaj ni izbranega senzorja, se prostor za porabo tega porabnika danes bere iz dela Napovedi tega huba (Load Insights). Izbran senzor spodaj ima prednost. Izklopljeno in brez senzorja: funkcija je izklopljena.",
                             "early_room_entity_id": "Neobvezen senzor v kWh: koliko energije lahko ta porabnik danes še sprejme - Load Insights »Prostor za porabo danes«. Vnaprejšnja poraba viška šteje samo porabnike, ki imajo še prostor; brez njega se predpostavi, da lahko sprejme načrtovano.",
+                            "early_rate_entity_id_from_insights": "Vklopljeno: če spodaj ni izbranega senzorja, se hitrost porabe tega porabnika bere iz dela Napovedi tega huba (Load Insights). Izbran senzor spodaj ima prednost. Izklopljeno in brez senzorja: funkcija je izklopljena.",
                             "early_rate_entity_id": "Neobvezen senzor moči (W ali kW), ki pove, kaj ta porabnik zares vleče, ko deluje - Load Insights \"Moč sprejema\". Skupina za vnaprejšnjo porabo viška šteje to namesto najmanjše moči porabnika, tako da porabnik, ki vleče manj od nazivne moči, začne pravočasno. Brez tega velja najmanjša moč."
                         }
                     },
@@ -2054,11 +2104,15 @@
                     "forecast": {
                         "name": "Prostor za porabo",
                         "data": {
+                            "early_room_entity_id_from_insights": "Prostor za porabo iz Load Insights",
                             "early_room_entity_id": "Prostor za porabo danes (neobvezno)",
+                            "early_rate_entity_id_from_insights": "Hitrost porabe iz Load Insights",
                             "early_rate_entity_id": "Moč sprejema (neobvezno)"
                         },
                         "data_description": {
+                            "early_room_entity_id_from_insights": "Vklopljeno: če spodaj ni izbranega senzorja, se prostor za porabo tega porabnika danes bere iz dela Napovedi tega huba (Load Insights). Izbran senzor spodaj ima prednost. Izklopljeno in brez senzorja: funkcija je izklopljena.",
                             "early_room_entity_id": "Neobvezen senzor v kWh: koliko energije lahko ta porabnik danes še sprejme - Load Insights »Prostor za porabo danes«. Vnaprejšnja poraba viška šteje samo porabnike, ki imajo še prostor; brez njega se predpostavi, da lahko sprejme načrtovano.",
+                            "early_rate_entity_id_from_insights": "Vklopljeno: če spodaj ni izbranega senzorja, se hitrost porabe tega porabnika bere iz dela Napovedi tega huba (Load Insights). Izbran senzor spodaj ima prednost. Izklopljeno in brez senzorja: funkcija je izklopljena.",
                             "early_rate_entity_id": "Neobvezen senzor moči (W ali kW), ki pove, kaj ta porabnik zares vleče, ko deluje - Load Insights \"Moč sprejema\". Skupina za vnaprejšnjo porabo viška šteje to namesto najmanjše moči porabnika, tako da porabnik, ki vleče manj od nazivne moči, začne pravočasno. Brez tega velja najmanjša moč."
                         }
                     },
@@ -2140,13 +2194,19 @@
                     "forecast": {
                         "name": "Prostor za porabo",
                         "data": {
+                            "early_room_entity_id_from_insights": "Prostor za porabo iz Load Insights",
                             "early_room_entity_id": "Prostor za porabo danes (neobvezno)",
+                            "early_rate_entity_id_from_insights": "Hitrost porabe iz Load Insights",
                             "early_rate_entity_id": "Moč sprejema (neobvezno)",
+                            "sg_house_forecast_entity_id_from_insights": "Napoved porabe hiše iz Load Insights",
                             "sg_house_forecast_entity_id": "Napoved porabe hiše (neobvezno)"
                         },
                         "data_description": {
+                            "early_room_entity_id_from_insights": "Vklopljeno: če spodaj ni izbranega senzorja, se prostor za porabo tega porabnika danes bere iz dela Napovedi tega huba (Load Insights). Izbran senzor spodaj ima prednost. Izklopljeno in brez senzorja: funkcija je izklopljena.",
                             "early_room_entity_id": "Neobvezen senzor v kWh: koliko energije lahko ta porabnik danes še sprejme - Load Insights »Prostor za porabo danes«. Vnaprejšnja poraba viška šteje samo porabnike, ki imajo še prostor; brez njega se predpostavi, da lahko sprejme načrtovano.",
+                            "early_rate_entity_id_from_insights": "Vklopljeno: če spodaj ni izbranega senzorja, se hitrost porabe tega porabnika bere iz dela Napovedi tega huba (Load Insights). Izbran senzor spodaj ima prednost. Izklopljeno in brez senzorja: funkcija je izklopljena.",
                             "early_rate_entity_id": "Neobvezen senzor moči (W ali kW), ki pove, kaj ta porabnik zares vleče, ko deluje - Load Insights \"Moč sprejema\". Skupina za vnaprejšnjo porabo viška šteje to namesto najmanjše moči porabnika, tako da porabnik, ki vleče manj od nazivne moči, začne pravočasno. Brez tega velja najmanjša moč.",
+                            "sg_house_forecast_entity_id_from_insights": "Vklopljeno: če spodaj ni izbranega senzorja, se napoved porabe bere iz dela Napovedi tega huba (Load Insights). Izbran senzor spodaj ima prednost. Izklopljeno in brez senzorja: funkcija je izklopljena.",
                             "sg_house_forecast_entity_id": "Neobvezen senzor moči (W ali kW) z napovedjo porabe hiše - napoved hiše iz Load Insights (naslednja ura, z urno napovedjo v atributu). Ko bi napoved v naslednjih 2 urah skupaj z zgornjo dodatno močjo presegla, kar omrežje lahko da (varovalka brez rezerve moči in največja moč odjema), se črpalka drži v Blokadi, v istih omejitvah blokad. Brez njega ali ko ni na voljo, nikoli ne blokira."
                         }
                     },
@@ -2236,13 +2296,17 @@
                     "forecast": {
                         "name": "Prostor za porabo in dohitevanje",
                         "data": {
+                            "early_room_entity_id_from_insights": "Prostor za porabo iz Load Insights",
                             "early_room_entity_id": "Prostor za porabo danes (neobvezno)",
+                            "early_rate_entity_id_from_insights": "Hitrost porabe iz Load Insights",
                             "early_rate_entity_id": "Moč sprejema (neobvezno)",
                             "pace_over_horizon": "Razporedi porabo do sončnega zahoda",
                             "catch_up_enabled": "Dohiti, ko bi sonce prepolnilo baterijo"
                         },
                         "data_description": {
+                            "early_room_entity_id_from_insights": "Vklopljeno: če spodaj ni izbranega senzorja, se prostor za porabo tega porabnika danes bere iz dela Napovedi tega huba (Load Insights). Izbran senzor spodaj ima prednost. Izklopljeno in brez senzorja: funkcija je izklopljena.",
                             "early_room_entity_id": "Neobvezen senzor v kWh: koliko energije lahko ta porabnik danes še sprejme - Load Insights »Prostor za porabo danes«. Vnaprejšnja poraba viška šteje samo porabnike, ki imajo še prostor; brez njega se predpostavi, da lahko sprejme načrtovano.",
+                            "early_rate_entity_id_from_insights": "Vklopljeno: če spodaj ni izbranega senzorja, se hitrost porabe tega porabnika bere iz dela Napovedi tega huba (Load Insights). Izbran senzor spodaj ima prednost. Izklopljeno in brez senzorja: funkcija je izklopljena.",
                             "early_rate_entity_id": "Neobvezen senzor moči (W ali kW), ki pove, kaj ta porabnik zares vleče, ko deluje - Load Insights \"Moč sprejema\". Skupina za vnaprejšnjo porabo viška šteje to namesto najmanjše moči porabnika, tako da porabnik, ki vleče manj od nazivne moči, začne pravočasno. Brez tega velja najmanjša moč.",
                             "pace_over_horizon": "Samo način Excess. Višek energije na merilnem mestu razporedi po času do sončnega zahoda namesto porabe čim hitreje: porabnik teče z največ toliko moči, kot jo da ta energija, deljena s preostalimi urami. Pod minimumom porabnik ne more delovati, zato je izklopljen, dokler je ta moč pod minimumom, in se spet vklopi, ko je 20 % nad njim. Potrebna sta oba senzorja na strani Baterije in napovedi merilnega mesta; brez njiju ali izklopljeno se nič ne spremeni.",
                             "catch_up_enabled": "Samo načina Solar Only in Solar Priority. Porabniku dovoli začeti pod ciljno napolnjenostjo baterije, kadar sicer ne bi mogel slediti: višek energije, razporejen po preostalih urah do sončnega zahoda, je vsaj enak največji moči porabnika, zato bi čakanje baterijo prepolnilo. Vzame samo sonce, ki ga baterija sprejema, ne pa njene energije, in nikoli pod napolnjenostjo, izbrano za vnaprejšnjo porabo viška na strani Baterije in napovedi merilnega mesta (najnižja napolnjenost, če je vnaprejšnja poraba viška izklopljena). Potrebna sta oba senzorja na tej strani; brez njiju ali izklopljeno se nič ne spremeni."

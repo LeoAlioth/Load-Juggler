@@ -75,3 +75,55 @@ async def test_a_loads_room_and_rate_resolve_through_its_device(hass):
     assert linked_entity(hass, load, CONF_EARLY_RATE_ENTITY_ID) == rate
     other = _entry(hass, {ENTRY_TYPE: "plug", CONF_HUB_ENTRY_ID: hub.entry_id}, plug_switch_entity_id="switch.x")
     assert linked_entity(hass, other, CONF_EARLY_ROOM_ENTITY_ID) is None
+
+
+async def test_a_toggle_switched_off_reads_nothing_even_with_a_forecasts_part(hass):
+    """Owner 2026-12-14: each linked figure is an on/off toggle (on for new setups); off reads nothing."""
+    from custom_components.dynamic_ocpp_evse.insights.link import toggle_key
+
+    hub, forecasts = _site(hass, **{toggle_key(CONF_PACING_ENERGY_ENTITY_ID): False})
+    _sensor(hass, forecasts, f"{forecasts.entry_id}_daily_excess", "daily_excess")
+    assert linked_entity(hass, hub, CONF_PACING_ENERGY_ENTITY_ID) is None
+
+
+async def test_a_custom_source_wins_over_a_toggle_switched_off(hass):
+    from custom_components.dynamic_ocpp_evse.insights.link import toggle_key
+
+    hub, _ = _site(hass, **{CONF_PACING_ENERGY_ENTITY_ID: "sensor.my_own",
+                           toggle_key(CONF_PACING_ENERGY_ENTITY_ID): False})
+    assert linked_entity(hass, hub, CONF_PACING_ENERGY_ENTITY_ID) == "sensor.my_own"
+
+
+def test_the_update_switches_off_every_link_whose_field_was_empty():
+    """The update changes nothing: an empty field (feature off in 2.x) becomes its toggle off; a set field keeps
+    its toggle on (absent = on)."""
+    from custom_components.dynamic_ocpp_evse.insights.link import LINKED_FIELDS, links_off_where_empty, toggle_key
+
+    out = links_off_where_empty({}, {CONF_PACING_ENERGY_ENTITY_ID: "sensor.li_daily_excess",
+                                     CONF_PACING_HORIZON_ENTITY_ID: ""})
+    assert out[toggle_key(CONF_PACING_HORIZON_ENTITY_ID)] is False
+    assert toggle_key(CONF_PACING_ENERGY_ENTITY_ID) not in out
+    assert all(out[toggle_key(k)] is False for k in LINKED_FIELDS if k != CONF_PACING_ENERGY_ENTITY_ID)
+
+
+async def test_migrating_a_2x_entry_switches_off_its_empty_links(hass):
+    from custom_components.dynamic_ocpp_evse import async_migrate_entry
+    from custom_components.dynamic_ocpp_evse.insights.link import toggle_key
+
+    hub = _entry(hass, {CONF_NAME: "Hub", CONF_ENTITY_ID: "hub", ENTRY_TYPE: ENTRY_TYPE_HUB},
+                 **{CONF_PACING_ENERGY_ENTITY_ID: "sensor.li_daily_excess"})
+    assert await async_migrate_entry(hass, hub)
+    assert (hub.version, hub.minor_version) == (3, 2)
+    assert hub.options[toggle_key(CONF_PACING_HORIZON_ENTITY_ID)] is False
+    assert toggle_key(CONF_PACING_ENERGY_ENTITY_ID) not in hub.options
+
+
+async def test_a_new_setup_offers_the_links_switched_on(hass):
+    from custom_components.dynamic_ocpp_evse.config_flow.schemas import _build_hub_grid_schema
+    from custom_components.dynamic_ocpp_evse.insights.link import toggle_key
+
+    fields = {str(marker): marker for marker, _ in _build_hub_grid_schema(hass, {})}
+    for key in (CONF_PACING_ENERGY_ENTITY_ID, CONF_PACING_HORIZON_ENTITY_ID, CONF_FORECAST_EXCESS_FULL_ENTITY_ID):
+        assert fields[toggle_key(key)].default() is True
+    keys = list(fields)
+    assert keys.index(toggle_key(CONF_PACING_ENERGY_ENTITY_ID)) + 1 == keys.index(CONF_PACING_ENERGY_ENTITY_ID)

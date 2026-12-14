@@ -191,7 +191,7 @@ class LoadJugglerConfigFlow(SectionedFlowMixin, config_entries.ConfigFlow, domai
 
     GROUPS = CONFIG_GROUPS
     VERSION = 3
-    MINOR_VERSION = 1
+    MINOR_VERSION = 2
 
     def __init__(self):
         self._data = {}

@@ -22,7 +22,8 @@ Group = tuple[str, tuple[str, ...], bool]
 
 
 def _by_field(groups) -> dict[str, str]:
-    return {key: name for name, keys, _ in groups for key in keys}
+    # a direct-link field's toggle (insights/link.toggle_key) sits in its field's section
+    return {k: name for name, keys, _ in groups for key in keys for k in (key, f"{key}_from_insights")}
 
 
 class SectionedSchema(vol.Schema):

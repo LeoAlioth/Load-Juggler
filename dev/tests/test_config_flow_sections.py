@@ -45,7 +45,8 @@ def test_every_section_has_a_heading_and_its_labels_in_both_languages():
                     if sec is None:
                         continue                  # no field of this page is in it
                     assert sec["name"].strip(), (lang, part, step, name)
-                    assert set(sec["data"]) <= set(ks), (lang, part, step, name)
+                    # a direct-link toggle sits in its field's section (sections._by_field)
+                    assert set(sec["data"]) <= set(ks) | {f"{k}_from_insights" for k in ks}, (lang, part, step, name)
                 # nothing grouped is left where the form would not show it
                 assert not keys & set(block.get("data") or {}), (lang, part, step)
                 assert not keys & set(block.get("data_description") or {}), (lang, part, step)

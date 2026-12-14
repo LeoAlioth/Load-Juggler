@@ -1,6 +1,8 @@
 """The direct link (3.0.0, spec 4.5): a Load Juggler field that reads an Insights figure, left empty, reads the
-hub's own Forecasts part. The figure's sensor is found by its unique id, so a rename never breaks the link, and
-each reader keeps its own unit, attribute and unavailability handling. A field that is set wins."""
+hub's own Forecasts part while its toggle (``<field>_from_insights``) is on - on for new setups, off after the
+update wherever the field was empty (owner, 2026-12-14: the update changes nothing). The figure's sensor is found
+by its unique id, so a rename never breaks the link, and each reader keeps its own unit, attribute and
+unavailability handling. A field that is set (a custom source) wins."""
 from __future__ import annotations
 
 from typing import Optional
@@ -24,6 +26,21 @@ SITE_FIGURES = {
 }
 # field -> the suffix of the per-device sensor's unique id, found on the load's own devices
 LOAD_FIGURES = {CONF_EARLY_ROOM_ENTITY_ID: "_room", CONF_EARLY_RATE_ENTITY_ID: "_rate"}
+LINKED_FIELDS = (*SITE_FIGURES, *LOAD_FIGURES)
+TOGGLE_SUFFIX = "_from_insights"
+
+
+def toggle_key(conf_key: str) -> str:
+    return f"{conf_key}{TOGGLE_SUFFIX}"
+
+
+def links_off_where_empty(data: dict, options: dict) -> dict:
+    """The 3.1 -> 3.2 step: every linked field empty in 2.x (the feature off) gets its toggle off."""
+    out = dict(options)
+    for key in LINKED_FIELDS:
+        if toggle_key(key) not in out and not (options.get(key) or data.get(key)):
+            out[toggle_key(key)] = False
+    return out
 
 
 def _forecasts_of(hass, entry):
@@ -37,7 +54,7 @@ def _forecasts_of(hass, entry):
 def linked_entity(hass, entry, conf_key: str) -> Optional[str]:
     """The entity ``entry`` reads for ``conf_key``: the field when set, else the Forecasts part's sensor."""
     own = get_entry_value(entry, conf_key, None)
-    if own or (conf_key not in SITE_FIGURES and conf_key not in LOAD_FIGURES):
+    if own or conf_key not in LINKED_FIELDS or not get_entry_value(entry, toggle_key(conf_key), True):
         return own or None
     forecasts = _forecasts_of(hass, entry)
     if forecasts is None:
