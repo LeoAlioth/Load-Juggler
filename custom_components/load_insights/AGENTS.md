@@ -1206,6 +1206,21 @@ meters' readings (`sub_rows`, 3.0 MB), the voltage (1.6 MB) and the day's runs
 (1.3 MB). Written at most hourly (`SAVE_MAX_INTERVAL_S`). Open for the owner:
 whether that is acceptable, or the day's readings are kept coarser.
 
+*One run, one object, after a restart (2026-12-11, INS-41 restart noise; the owner: "go ahead", then "commit").*
+A meter's run is held in several lists at once (its day log, the grid's `pending_sub`, `_unvoted`, `_owned`, the
+detector's `held`; the grid's `unfiled` / `_recent_main` and its day log), and the store gave each list its own
+copy: a filing then reached one copy and not the others. Traced on Home 10-11 00:30:26 (Mansarda@89, 0.113 kWh):
+the restored Mansarda view (`_sync_views`, built from its own saved state) filed its copy into pair 89 while the
+grid had linked the root's copy, which never got a pair - a production fault on every restart, not the bench's.
+Fixed in `Fleet.from_dict` (every list takes the day log's object; every restored grid run's parent re-linked, not
+only the day log's), `_owned` saved (it was DERIVED, so a restart forgot what the grid already owned), and a view
+restored in `_sync_views` takes the root's objects for its meter's runs. Invariance on the 10-day bench, HEAD ->
+fixed: Home fed 6~6R 28 sessions / 0.17 kWh -> 13 / 0.04, L1~L1R 47 / 0.17 -> 33 / 0.05; Kozolec fed 1 / 0.14 and
+Home hidden 39 / 0.11 unchanged: those are the day's recoveries, which the bench read from `recovered_log` (DERIVED,
+emptied by its restart; the energy stays booked on the pair) - `tests/replay.py` now carries it, and
+`wait_cap_s`, across the bench's restart: both then 0 sessions on 6~6R and L1~L1R. The card (it restores nothing) identical, 0 cells differ. Home fed's last
+13 (a few Wh of size, runs before 10-04) not chased. Test: `test_a_run_held_in_several_lists_comes_back_as_one_run`.
+
 **The rolling session list is too short to reason with.** `MAX_RECENT_SESSIONS
 = 200` spans about **2.1 hours** at Home and holds 11 of 199 signatures.
 `suggest_levels` was fixed by giving each signature its own `runs` memory, but

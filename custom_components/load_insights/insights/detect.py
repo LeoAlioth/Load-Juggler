@@ -8510,8 +8510,9 @@ class Fleet:
     # house sessions not yet filed, waiting for a sub-meter partner: (when they stop waiting, session)
     unfiled: List[tuple] = field(default_factory=list)
     # (meter, its session, when) of the grid runs a meter holding several
-    # devices owned lately - a re-opened piece of one is its too (the placed claim, _decide)
-    _owned: List[tuple] = field(default_factory=list, repr=False, compare=False, metadata=DERIVED)
+    # devices owned lately - a re-opened piece of one is its too (the placed claim, _decide); saved, the same run
+    # objects as the meter's day log (from_dict)
+    _owned: List[tuple] = field(default_factory=list, repr=False, compare=False)
     # One fleet per meter others hang under - its main that meter's
     # detector, its subs the meters inside it - reading them as this one
     # reads every meter (_sync_views); and whether this is the grid's, the
@@ -8737,6 +8738,16 @@ class Fleet:
             v = self.views.get(p)
             if v is None:
                 v = self.views[p] = Fleet.from_dict(self._view_states.pop(p, None))
+                # restored apart, the view's runs of its meter are copies of the very runs the grid holds for it
+                # (pending_sub, _unvoted, _owned): one object each, or a filing reaches one and not the other
+                key = lambda x: (x.phases, x.start, x.end)  # noqa: E731
+                root = {key(x): x for x in self.pending_sub.get(p, [])}
+                root.update({key(x): x for _, n, _, x in self._unvoted if n == p})
+                root.update({key(x): x for n, x, _ in self._owned if n == p})
+                one = lambda x: root.setdefault(key(x), x)  # noqa: E731
+                v.pending_main = [(t, one(x)) for t, x in v.pending_main]
+                v.unfiled = [(t, one(x)) for t, x in v.unfiled]
+                v._recent_main = [(t, one(x)) for t, x in v._recent_main]
             v.main, v.reference = self.subs[p], False
             v.subs = {n: d for n, d in self.subs.items() if self._under(n, p)}
             v.parents, v.single, v.switch_on, v.horizon_skip = self.parents, self.single, self.switch_on, self.horizon_skip
@@ -11380,6 +11391,7 @@ class Fleet:
         return {"views": {p: v._state() for p, v in self.views.items()} or None,
                 "pending_main": [[t, s.to_dict()] for t, s in self.pending_main],
                 "pending_sub": {n: [s.to_dict() for s in v] for n, v in self.pending_sub.items()},
+                "owned": [[n, s.to_dict(), at] for n, s, at in self._owned],
                 "phase_votes": self.phase_votes, "phase_energy": self.phase_energy,
                 "inverter_votes": self.inverter_votes, "inverter_phases": self.inverter_phases,
                 "unfiled": [[t, s.to_dict()] for t, s in self.unfiled], "identity": self.identity,
@@ -11443,19 +11455,26 @@ class Fleet:
             *((k, {p: {t: x for t, x in v} for p, v in (carry.get(k) or {}).items()}) for k in ("q", "pv"))) if v}
         # a run's owner is the meter's own session, as its detector keeps it (_day_log, pending_sub, _unvoted):
         # stored apart it is a copy that the filing (its pair) never reaches
-        mine = {(n, x.phases, x.start, x.end): x for n, det in f.subs.items() for x in det._day_log}
-        mine.update({(n, x.phases, x.start, x.end): x for n, v in f.pending_sub.items() for x in v})
-        mine.update({(n, x.phases, x.start, x.end): x for _, n, _, x in f._unvoted})
-        mine.update({(n, x.phases, x.start, x.end): x for n, det in f.subs.items() for x in det.held})
+        # one object per run, the first place it is found (the meter's day log): a run two lists held is one run
+        mine = {}
+        for n, det in f.subs.items():
+            for x in det._day_log:
+                mine.setdefault((n, x.phases, x.start, x.end), x)
+        f.pending_sub = {n: [mine.setdefault((n, x.phases, x.start, x.end), x) for x in v] for n, v in f.pending_sub.items()}
+        f._owned = [(n, mine.setdefault((n, x.phases, x.start, x.end), x), at)
+                    for n, x, at in ((n, Run.from_dict(x), at) for n, x, at in d.get("owned") or [])]
+        f._unvoted = [(a, n, b, mine.setdefault((n, x.phases, x.start, x.end), x)) for a, n, b, x in f._unvoted]
+        for n, det in f.subs.items():
+            det.held = [mine.setdefault((n, x.phases, x.start, x.end), x) for x in det.held]
         # ...and the house's runs the day keeps are the very ones still waiting for a meter's answer (pending_main,
         # unfiled, recent_main): what the meter's Wh does to one it does to the other
         day = {(x.phases, x.start, x.end): x for x in f.main._day_log}
-        same = lambda x: day.get((x.phases, x.start, x.end), x)  # noqa: E731
+        same = lambda x: day.setdefault((x.phases, x.start, x.end), x)  # noqa: E731
         f.pending_main = [(t, same(x)) for t, x in f.pending_main]
         f.unfiled = [(t, same(x)) for t, x in f.unfiled]
         f._recent_main = [(t, same(x)) for t, x in f._recent_main]
         f.main.held = [same(x) for x in f.main.held]
-        for m in f.main._day_log:
+        for m in day.values():                 # every grid run the lists hold, not the day log's alone
             if m.parent_pair and isinstance(m.parent_pair[1], Run):
                 o = m.parent_pair[1]
                 m.parent_pair = (m.parent_pair[0], mine.get((m.parent_pair[0], o.phases, o.start, o.end), o))

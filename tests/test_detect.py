@@ -1524,6 +1524,21 @@ def test_a_load_seen_downstream_is_located_there_and_one_not_seen_is_main():
     assert {s.phases: s.location for s in copy.main.pairs} == {"ac": "workshop", "b": "main"}
 
 
+def test_a_run_held_in_several_lists_comes_back_as_one_run():
+    """A meter's run sits in its day log, the grid's pending list and its owned
+    list at once; a restart that gives each list its own copy lets a filing reach
+    one copy and not the others (10-11 00:30 at Home: Mansarda's pair 89 lost)."""
+    f = D.Fleet()
+    f.subs["m"] = D.Detector()
+    r = D.Run(phases="a", start=1000.0, end=1300.0, levels={"a": [(1000.0, 500.0)]})
+    f.subs["m"]._day_log.append(r)
+    f.pending_sub["m"] = [r]
+    f._owned.append(("m", r, 1300.0))
+    g = D.Fleet.from_dict(json.loads(json.dumps(f.to_dict())))
+    x = g.subs["m"]._day_log[0]
+    assert g.pending_sub["m"][0] is x and g._owned[0][1] is x
+
+
 def test_pairs_sharing_a_name_are_one_device():
     det = D.Detector()
     a = series(1200, lambda s: 2000.0 if 100 <= s < 300 else 0.0)

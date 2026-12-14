@@ -648,6 +648,8 @@ def run(args, transform=None, say=print):
         tz = fleet.main.tz_offset_s
         new = D.Fleet.from_dict(json.loads(json.dumps(fleet.to_dict())))
         new.main.tz_offset_s = tz
+        new.wait_cap_s = fleet.wait_cap_s          # the runner sets it every step; the store does not keep it
+        new.main.recovered_log = fleet.main.recovered_log  # DERIVED, the bench's record of the day's recoveries
         new.load_older(json.loads(json.dumps(fleet.older_to_dict())))
         # the day's runs are copies now, and the day's repair edits the copies: the bench's list follows them
         # (a run split in two shares its span: the runs of one span follow in the order they were filed)
