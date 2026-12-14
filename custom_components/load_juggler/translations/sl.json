@@ -3056,6 +3056,10 @@
         "migration_failed": {
             "title": "Uvoz {title} se ni končal",
             "description": "Prenos {title} v Load Juggler 3.0 se je ustavil pri koraku {step}: {error}. Nič ni izgubljeno; ponovi se ob ponovnem nalaganju vnosa ali zagonu Home Assistanta."
+        },
+        "legacy_folders": {
+            "title": "Ostale so stare mape integracij",
+            "description": "Load Juggler 3.0 je prevzel njihove nastavitve. Odstranite {folders} - prek Marketplacea ali z brisanjem mape - in znova zaženite Home Assistant."
         }
     },
     "exceptions": {

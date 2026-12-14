@@ -1,5 +1,6 @@
 """The second half of the import (3.0.0, spec 6.2 steps 4-8), in each new entry's setup before its platforms:
 registry rows, devices, stores, the Energy dashboard's solar forecast link, then the old entry removed."""
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -37,6 +38,10 @@ async def _unload_after(hass):
 
 
 def _old(hass, domain, data, options=None, **kw):
+    import uuid
+
+    # an id of its own: under the test clock a new entry's ULID can equal an old MockConfigEntry's
+    kw.setdefault("entry_id", f"old{uuid.uuid4().hex}")
     e = MockConfigEntry(domain=domain, version=2 if domain == OLD else 1, minor_version=12 if domain == OLD else 1,
                         title=data.get("name", "x"), data=data, options=options or {}, **kw)
     e.add_to_hass(hass)
@@ -202,6 +207,8 @@ async def test_the_raw_detection_file_is_renamed(hass, site):
 
 
 async def test_a_stop_halfway_finishes_at_the_next_try(hass, site, hass_storage):
+    """Driven by hand (setup patched away), so Home Assistant's retry timing stays out of it."""
+    from homeassistant.exceptions import ConfigEntryNotReady
     from homeassistant.helpers import issue_registry as ir
 
     hub, _ = site
@@ -214,12 +221,19 @@ async def test_a_stop_halfway_finishes_at_the_next_try(hass, site, hass_storage)
             raise OSError("disk full")
         await real(hass, old, entry, part)
 
+    async def nothing(hass):
+        return SimpleNamespace(grid_import=[], grid_export=[], grid_power=[]), {}
+
+    with patch("custom_components.load_juggler.async_setup_entry", return_value=True), \
+         patch.object(migration, "_dashboard", nothing):
+        await migration.async_import_all(hass)
+    new_hub = _new(hass, hub.entry_id)
     with patch.object(migration, "_move_stores", once):
-        await _run(hass)
-        new_hub = next(e for e in hass.config_entries.async_entries(DOMAIN) if e.data.get("entry_type") == "hub")
+        with pytest.raises(ConfigEntryNotReady):
+            await migration.async_complete_import(hass, new_hub)
         assert ir.async_get(hass).async_get_issue(DOMAIN, f"migration_failed_{new_hub.entry_id}") is not None
         assert "migrated_from" in new_hub.data
-        await hass.config_entries.async_reload(new_hub.entry_id)
+        await migration.async_complete_import(hass, new_hub)
         await hass.async_block_till_done()
     assert "migrated_from" not in new_hub.data
     assert ir.async_get(hass).async_get_issue(DOMAIN, f"migration_failed_{new_hub.entry_id}") is None

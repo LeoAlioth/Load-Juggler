@@ -243,6 +243,10 @@ async def _import_all(hass) -> dict:
             ir.async_create_issue(hass, DOMAIN, f"import_failed_{old.entry_id}", is_fixable=False,
                                   severity=ir.IssueSeverity.ERROR, translation_key="import_failed",
                                   translation_placeholders={"title": old.title, "error": str(err)})
+    try:
+        await async_finish_import(hass, idmap)
+    except Exception:  # noqa: BLE001
+        _LOGGER.exception("Finishing the import failed")
     return idmap
 
 
@@ -403,3 +407,100 @@ async def async_complete_import(hass, entry) -> None:
                                                         "error": str(err)})
         raise ConfigEntryNotReady(f"finishing the import of {entry.title} failed at {step}: {err}") from err
     ir.async_delete_issue(hass, DOMAIN, f"migration_failed_{entry.entry_id}")
+
+
+# --- after every entry is in (spec 6.3) ------------------------------------------------------------------------
+
+OLD_DOMAINS = (LEGACY_JUGGLER_DOMAIN, LEGACY_INSIGHTS_DOMAIN)
+
+
+def _swap_ids(value, id_map):
+    if isinstance(value, str):
+        return id_map.get(value, value)
+    if isinstance(value, list):
+        return [_swap_ids(v, id_map) for v in value]
+    if isinstance(value, dict):
+        return {(id_map.get(k, k) if isinstance(k, str) else k): _swap_ids(v, id_map) for k, v in value.items()}
+    return value
+
+
+def _clear_linked_fields(hass, entry, data: dict, options: dict, parts: set) -> None:
+    """Spec 4.5: a field naming an Insights part's own sensor is cleared when the direct read finds that same
+    sensor - the link then follows it by unique id. A field naming anything else is the user's choice and stays."""
+    from types import SimpleNamespace
+
+    from .insights.link import LOAD_FIGURES, SITE_FIGURES, linked_entity
+
+    ents = er.async_get(hass)
+    for key in (*SITE_FIGURES, *LOAD_FIGURES):
+        value = options.get(key) if key in options else data.get(key)
+        row = ents.async_get(value) if isinstance(value, str) and value else None
+        if row is None or row.config_entry_id not in parts:
+            continue
+        probe = SimpleNamespace(entry_id=entry.entry_id, data={k: v for k, v in data.items() if k != key},
+                                options={k: v for k, v in options.items() if k != key})
+        if linked_entity(hass, probe, key) == value:
+            options.pop(key, None)
+            data.pop(key, None)
+
+
+async def _carry_ignored(hass, ignored) -> None:
+    for old in ignored:
+        if old.unique_id:
+            uid = old.unique_id.replace(LEGACY_JUGGLER_DOMAIN, DOMAIN)
+            if not any(e.unique_id == uid for e in hass.config_entries.async_entries(DOMAIN, include_ignore=True)):
+                await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_IGNORE},
+                                                          data={"unique_id": uid, "title": old.title})
+        await hass.config_entries.async_remove(old.entry_id)
+
+
+async def _drop_old_card_resources(hass) -> None:
+    from homeassistant.components.lovelace.const import LOVELACE_DATA
+
+    data = hass.data.get(LOVELACE_DATA)
+    if data is None or data.resource_mode != "storage":
+        return
+    await data.resources.async_get_info()
+    for item in list(data.resources.async_items()):
+        if item.get("url", "").startswith(tuple(f"/{d}/" for d in OLD_DOMAINS)):
+            await data.resources.async_delete_item(item["id"])
+
+
+async def _check_old_folders(hass) -> None:
+    import os
+
+    folders = await hass.async_add_executor_job(
+        lambda: [d for d in OLD_DOMAINS if os.path.isdir(hass.config.path("custom_components", d))])
+    if folders:
+        ir.async_create_issue(hass, DOMAIN, "legacy_folders", is_fixable=False, severity=ir.IssueSeverity.WARNING,
+                              translation_key="legacy_folders",
+                              translation_placeholders={"folders": ", ".join(f"custom_components/{d}" for d in folders)})
+    else:
+        ir.async_delete_issue(hass, DOMAIN, "legacy_folders")
+
+
+async def async_finish_import(hass, id_map: dict) -> None:
+    """Old entry ids replaced, direct-link fields cleared, ignored entries carried over, old card resources removed,
+    leftover folders reported; each step on its own so one failing leaves the rest done."""
+    entries = hass.config_entries.async_entries(DOMAIN)
+    parts = {e.entry_id for e in entries if e.data.get(ENTRY_TYPE) in (ENTRY_TYPE_DETECTION, ENTRY_TYPE_FORECASTS)}
+    for e in entries:
+        # the migrated_from marker names the OLD entry on purpose (a retry finds it by it): never swapped
+        data = {k: (v if k == MIGRATED_FROM else _swap_ids(v, id_map)) for k, v in e.data.items()}
+        options = _swap_ids(dict(e.options), id_map)
+        if e.entry_id not in parts:
+            _clear_linked_fields(hass, e, data, options, parts)
+        if data != dict(e.data) or options != dict(e.options):
+            hass.config_entries.async_update_entry(e, data=data, options=options)
+    _, ignored = legacy_entries(hass)
+    for step in (lambda: _carry_ignored(hass, ignored), lambda: _drop_old_card_resources(hass),
+                 lambda: _check_old_folders(hass)):
+        try:
+            await step()
+        except Exception:  # noqa: BLE001
+            _LOGGER.exception("A clean-up step after the import failed")
+    if not any(hass.config_entries.async_entries(d, include_ignore=True) for d in OLD_DOMAINS):
+        reg = ir.async_get(hass)
+        for domain, issue_id in list(reg.issues):
+            if domain in OLD_DOMAINS:
+                ir.async_delete_issue(hass, domain, issue_id)

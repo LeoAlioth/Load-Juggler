@@ -3056,6 +3056,10 @@
         "migration_failed": {
             "title": "Finishing the import of {title} failed",
             "description": "Moving {title} into Load Juggler 3.0 stopped at {step}: {error}. Nothing was lost; it tries again when the entry is reloaded or Home Assistant restarts."
+        },
+        "legacy_folders": {
+            "title": "Old integration folders left",
+            "description": "Load Juggler 3.0 has taken over their settings. Remove {folders} - through the Marketplace, or by deleting the folder - then restart Home Assistant."
         }
     },
     "exceptions": {

@@ -30,7 +30,7 @@ This file keeps only the translations to review.
 - **Hub as the site** (sl, 2026-12-14, merge 3.0.0): the section *Lokacija* with *Vrsta lokacije* (*Na omrežju* / *Brez omrežja*), *Števec omrežja (neobvezno)*, *Senzor skupne moči omrežja (neobvezno)* and their help texts (`hub_grid` / `hub_connection` > `site`); the added sentence in the help text of the main breaker (*Neobvezno. Če je prazno, ...*); the repair `issues.breaker_rating_missing` (*Na {hub} ni nastavljene glavne varovalke* and its description).
 - **Inverter readings** (sl, 2026-12-14, merge 3.0.0): the page *Meritve razsmernika* (its description and *Obdrži*), the choices *Meritve Load Jugglerja* / *Meritve Load Insightsa*, the menu entry *Meritve razsmernika (izberi ene)* and the repair `issues.inverter_readings_differ` (*Dva opisa razsmernika*).
 - **name_load fields** (sl, 2026-12-14, merge 3.0.0): the signature field's label *Podpis* (was *Breme*).
-- **Import repair** (sl, 2026-12-14, merge 3.0.0): `issues.import_failed` (*{title} ni bil uvožen*), `issues.migration_failed` (*Uvoz {title} se ni končal*).
+- **Import repair** (sl, 2026-12-14, merge 3.0.0): `issues.import_failed` (*{title} ni bil uvožen*), `issues.migration_failed` (*Uvoz {title} se ni končal*), `issues.legacy_folders` (*Ostale so stare mape integracij*).
 
 ### To translate (English-only so far)
 
