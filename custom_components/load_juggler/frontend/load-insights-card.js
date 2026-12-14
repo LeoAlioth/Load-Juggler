@@ -1,6 +1,6 @@
 /*
  * Load Insights card (the owner, 2026-10-31): the loads waiting for a name, or what is running now, with a name
- * field on every unnamed row that calls load_insights.name_load. Registered by the integration itself
+ * field on every unnamed row that calls load_juggler.name_load. Registered by the integration itself
  * (__init__._register_card), so no dashboard resource is needed.
  *
  *   type: custom:load-insights-card
@@ -24,7 +24,7 @@
  * A row's name field offers the names already in use: picking one joins the load to it.
  */
 const DAY_S = 86400;
-const INTEGRATION_URL = "/config/integrations/integration/load_insights";
+const INTEGRATION_URL = "/config/integrations/integration/load_juggler";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const watts = (w) => (w >= 1000 ? `${(w / 1000).toFixed(1)} kW` : `${Math.round(w)} W`);
@@ -285,7 +285,7 @@ class LoadInsightsCard extends HTMLElement {
     const data = { signature_id: id, name };
     if (meter) data.meter = meter;
     try {
-      await this._hass.callService("load_insights", "name_load", data);
+      await this._hass.callService("load_juggler", "name_load", data);
       if (!form.dataset.rename) this._named[key] = name;
       delete this._typed[key];
     } catch (err) {

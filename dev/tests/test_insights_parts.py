@@ -167,3 +167,34 @@ async def test_insights_reads_the_grid_meter_from_the_hub(hass):
     assert readings["grid_device"] == device.id
     assert {readings.get(f"grid_power_{p}") for p in "abc"} == {f"sensor.grid_power_{p}" for p in "abc"}
     assert hub_grid_readings(hass, _part(hass, _hub(hass), ENTRY_TYPE_DETECTION)) == {}
+
+
+def test_home_assistant_finds_the_insights_platforms_at_the_top_level():
+    # Home Assistant imports <integration>.energy and <integration>.repairs, never a subpackage
+    from custom_components.load_juggler import energy, repairs
+    from custom_components.load_juggler.insights import energy as ie, repairs as ir_
+
+    assert energy.async_get_solar_forecast is ie.async_get_solar_forecast
+    assert repairs.async_create_fix_flow is ir_.async_create_fix_flow
+
+
+async def test_insights_services_are_under_load_juggler(hass):
+    from custom_components.load_juggler.insights import async_setup_component_parts
+
+    await async_setup_component_parts(hass)
+    for service in ("reset_detection", "name_load", "backfill_statistics", "profile_passes"):
+        assert hass.services.has_service(DOMAIN, service), service
+
+
+async def test_solar_forecast_platform_answers_for_the_forecasts_part(hass):
+    from custom_components.load_juggler.energy import async_get_solar_forecast
+
+    hub = _hub(hass)
+    forecasts = _part(hass, hub, ENTRY_TYPE_FORECASTS)
+    site = site_of(hass, hub.entry_id)
+    site.forecasts = SimpleNamespace(data=SimpleNamespace(solar=SimpleNamespace(hourly_kwh={3600: 1.5}),
+                                                          solar_dashboard=None))
+    forecasts.runtime_data = RuntimeData(site, "dev")
+    assert await async_get_solar_forecast(hass, forecasts.entry_id) == {
+        "wh_hours": {"1970-01-01T01:00:00+00:00": 1500}}
+    assert await async_get_solar_forecast(hass, hub.entry_id) is None

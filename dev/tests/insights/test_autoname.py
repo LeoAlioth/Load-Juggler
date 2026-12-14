@@ -459,14 +459,14 @@ def test_both_switches_are_options_on_by_default_and_translated():
     assert "refs_by_name = r.fleet.names()" in named and "for name in sorted(refs_by_name)" in named
     assert "sorted(self.marks)" not in named
     for lang in ("en", "sl"):
-        t = json.loads((BASE / "translations" / f"{lang}.json").read_text(encoding="utf-8"))
+        t = json.loads((BASE.parent / "translations" / f"{lang}.json").read_text(encoding="utf-8"))
         step = t["options"]["step"]["detection"]
         words = step["sections"]["naming"]
         for key in ("autoname", "autoname_dashboard"):
             assert words["data"][key] and words["data_description"][key]
         for kind in ("fridge", "heater"):
             assert "{n}" in t["exceptions"][f"autoname_{kind}"]["message"]
-    sl = json.loads((BASE / "translations" / "sl.json").read_text(encoding="utf-8"))
+    sl = json.loads((BASE.parent / "translations" / "sl.json").read_text(encoding="utf-8"))
     assert sl["exceptions"]["autoname_fridge"]["message"] == "Hladilnik {n}"
     assert sl["exceptions"]["autoname_heater"]["message"] == "Grelnik {n}"
 

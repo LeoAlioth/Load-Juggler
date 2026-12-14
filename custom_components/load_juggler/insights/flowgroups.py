@@ -58,4 +58,3 @@ _DETECTION = [
 
 OPTIONS = {"plan": _PLAN, "grid": _GRID, "inverters": _INVERTERS, "heat": _HEAT,
            "inputs": _INPUTS, "detection": _DETECTION}
-CONFIG = {"user": _INPUTS}

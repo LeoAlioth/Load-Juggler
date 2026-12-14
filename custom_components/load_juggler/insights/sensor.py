@@ -606,7 +606,7 @@ def _child_device(entry: ConfigEntry, key: str, name: str, model: str) -> Device
     info = DeviceInfo(
         identifiers={(DOMAIN, f"{entry.entry_id}_{key}")},
         name=name,
-        manufacturer="Load Insights",
+        manufacturer="Load Juggler",
         model=model,
     )
     rt = loaded(entry)

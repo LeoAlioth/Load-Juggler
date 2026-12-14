@@ -13,12 +13,12 @@ from _load import load, run_main  # noqa: E402
 
 BASE = Path(__file__).resolve().parents[3] / "custom_components" / "load_juggler" / "insights"
 GROUPS = load("flowgroups")
-PARTS = (("config", GROUPS.CONFIG), ("options", GROUPS.OPTIONS))
+PARTS = (("options", GROUPS.OPTIONS),)   # the parts are created by Load Juggler's flow (3.0.0)
 
 
 def _steps():
     for lang in ("en", "sl"):
-        d = json.loads((BASE / "translations" / f"{lang}.json").read_text(encoding="utf-8"))
+        d = json.loads((BASE.parent / "translations" / f"{lang}.json").read_text(encoding="utf-8"))
         for part, steps in PARTS:
             for step, groups in steps.items():
                 yield lang, part, step, groups, d[part]["step"][step]

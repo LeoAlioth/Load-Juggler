@@ -25,7 +25,7 @@ const hasKwhLeft = (attrs) => isSoc(attrs) && attrs.detailedForecast[0].stored_k
 
 class LoadInsightsForecastCard extends HTMLElement {
   static getConfigForm() {
-    const forecasts = { entity: { integration: "load_insights", domain: "sensor", multiple: true } };
+    const forecasts = { entity: { integration: "load_juggler", domain: "sensor", multiple: true } };
     return {
       schema: [
         { name: "title", selector: { text: {} } },

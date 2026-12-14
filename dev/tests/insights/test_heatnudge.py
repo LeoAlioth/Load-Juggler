@@ -209,7 +209,7 @@ def test_the_options_flow_has_the_heat_page_and_its_texts():
     src = (BASE / "config_flow.py").read_text(encoding="utf-8")
     assert "async_step_heat" in src and '"heat"' in src and "CONF_HEAT_DEVICES" in src
     for lang in ("en", "sl"):
-        t = json.loads((BASE / "translations" / f"{lang}.json").read_text(encoding="utf-8"))
+        t = json.loads((BASE.parent / "translations" / f"{lang}.json").read_text(encoding="utf-8"))
         assert "heat" in t["options"]["step"]["init"]["menu_options"]
         step = t["options"]["step"]["heat"]
         labels = {k: v for sec in step["sections"].values() for k, v in sec["data"].items()}
@@ -225,7 +225,7 @@ def test_the_heat_sensors_exist_in_code_and_translations_and_keep_series_out_of_
     binary = (BASE / "binary_sensor.py").read_text(encoding="utf-8")
     assert "class HeatNudgeNow" in binary
     for lang in ("en", "sl"):
-        e = json.loads((BASE / "translations" / f"{lang}.json").read_text(encoding="utf-8"))["entity"]
+        e = json.loads((BASE.parent / "translations" / f"{lang}.json").read_text(encoding="utf-8"))["entity"]
         assert {"heat_index", "heat_scorecard"} <= set(e["sensor"]) and "heat_nudge_now" in e["binary_sensor"], lang
 
 

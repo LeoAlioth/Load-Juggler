@@ -18,6 +18,114 @@
             },
             "soc_control": {
                 "name": "Applied charge level limit"
+            },
+            "consumption_forecast": {
+                "name": "Consumption forecast"
+            },
+            "remainder_forecast": {
+                "name": "Unmetered consumption forecast"
+            },
+            "device_forecast": {
+                "name": "Forecast"
+            },
+            "detected_loads": {
+                "name": "Detected loads"
+            },
+            "signature_library": {
+                "name": "Pair library"
+            },
+            "unknown_load_power": {
+                "name": "Unknown load power"
+            },
+            "grid_forecast": {
+                "name": "Grid forecast"
+            },
+            "battery_soc_forecast": {
+                "name": "Battery SOC forecast"
+            },
+            "base_load": {
+                "name": "Base load"
+            },
+            "named_load_room": {
+                "name": "Room to absorb today"
+            },
+            "named_load_power": {
+                "name": "Power"
+            },
+            "named_load_energy": {
+                "name": "Energy"
+            },
+            "max_soc": {
+                "name": "Max SOC"
+            },
+            "min_soc": {
+                "name": "Min SOC"
+            },
+            "daily_excess": {
+                "name": "Daily excess"
+            },
+            "production_starts": {
+                "name": "Production starts"
+            },
+            "production_ends": {
+                "name": "Production ends"
+            },
+            "next_full_charge": {
+                "name": "Next full charge"
+            },
+            "device_rate": {
+                "name": "Absorption rate"
+            },
+            "device_room_model": {
+                "name": "Expected energy today"
+            },
+            "named_load_rate": {
+                "name": "Absorption rate"
+            },
+            "base_consumption": {
+                "name": "Base consumption"
+            },
+            "heat_index": {
+                "name": "COP index"
+            },
+            "heat_scorecard": {
+                "name": "Heat nudge scorecard"
+            },
+            "solar_forecast_today": {
+                "name": "Solar forecast today"
+            },
+            "solar_forecast_today_remaining": {
+                "name": "Solar forecast today remaining"
+            },
+            "solar_forecast_tomorrow": {
+                "name": "Solar forecast tomorrow"
+            },
+            "solar_forecast_d2": {
+                "name": "Solar forecast day 2"
+            },
+            "solar_forecast_d3": {
+                "name": "Solar forecast day 3"
+            },
+            "solar_forecast_d4": {
+                "name": "Solar forecast day 4"
+            },
+            "solar_forecast_power_now": {
+                "name": "Solar forecast power now"
+            },
+            "usable_solar_today": {
+                "name": "Usable solar today"
+            },
+            "usable_solar_tomorrow": {
+                "name": "Usable solar tomorrow"
+            },
+            "usable_solar_d2": {
+                "name": "Usable solar day 2"
+            },
+            "usable_solar_d3": {
+                "name": "Usable solar day 3"
+            },
+            "usable_solar_d4": {
+                "name": "Usable solar day 4"
             }
         },
         "switch": {
@@ -35,6 +143,33 @@
                     "Normal": "Comfort",
                     "Solar Priority": "Solar Priority"
                 }
+            }
+        },
+        "binary_sensor": {
+            "named_load_running": {
+                "name": "Running"
+            },
+            "heat_nudge_now": {
+                "name": "Would nudge now"
+            }
+        },
+        "button": {
+            "refresh": {
+                "name": "Refresh forecasts"
+            },
+            "reset_detection": {
+                "name": "Reset load detection"
+            }
+        },
+        "number": {
+            "plan_full_soc": {
+                "name": "Full SOC"
+            },
+            "plan_top_buffer": {
+                "name": "Top buffer"
+            },
+            "plan_minimum_floor": {
+                "name": "Minimum SOC floor"
             }
         }
     },
@@ -1035,6 +1170,26 @@
                         }
                     }
                 }
+            },
+            "insights_part": {
+                "title": "Load Insights part",
+                "description": "Reads what your Energy dashboard already knows. Forecasts: consumption, PV and battery from it; load detection: the loads behind your meters.",
+                "data": {
+                    "name": "Name",
+                    "weather_entity": "Weather entity",
+                    "outdoor_temperature_entity": "Outdoor temperature sensor",
+                    "calendar_entities": "Calendars",
+                    "input_entities": "Other inputs",
+                    "battery_capacity_entity": "Battery capacity sensor"
+                },
+                "data_description": {
+                    "name": "Shown as the device that groups the forecast sensors.",
+                    "weather_entity": "Supplies the coming week's temperatures. Pre-filled when the instance has exactly one weather entity.",
+                    "outdoor_temperature_entity": "Supplies the past weeks' temperatures from its statistics. Together with the weather entity it lets the forecast respond to cold and hot spells; a sensor whose temperature turns out not to matter for consumption is ignored automatically.",
+                    "calendar_entities": "Link any calendars. Load Insights works out from past events what each one means for consumption - an away calendar, a bookings calendar - and ignores one that turns out to mean nothing. Event titles are learned separately where they differ from the calendar's average.",
+                    "input_entities": "Any entity worth trying as an explanation - a tariff block, an electricity price, irradiance, an occupancy sensor. Load Insights works out from its recorded history whether it explains consumption, and ignores it if not. A sensor with few values is used as it is; a numeric one is cut into bands.",
+                    "battery_capacity_entity": "Optional. A sensor (Wh or kWh) with the battery's usable capacity - for example installed Ah x state of health x nominal voltage from the BMS, so the size follows the pack's ageing. While it reads, it replaces the capacity entered on the Energy dashboard; when it is unavailable, its last reading is kept."
+                }
             }
         },
         "error": {
@@ -1061,7 +1216,11 @@
         },
         "abort": {
             "entry_not_found": "Configuration entry not found",
-            "already_configured": "This device is already configured"
+            "already_configured": "This device is already configured",
+            "no_energy_dashboard": "The Energy dashboard has no grid source configured. Set up at least the grid there first; PV, battery and individual devices improve the forecast.",
+            "single_instance_allowed": "Load Insights is already set up.",
+            "already_configured_detection": "Load detection is already set up - a Home Assistant has one.",
+            "already_configured_forecasts": "Forecasts are already set up - a Home Assistant has one."
         }
     },
     "options": {
@@ -1084,7 +1243,11 @@
             "vl_advice_band": "The single-phase threshold cannot be above the multi-phase threshold."
         },
         "abort": {
-            "entry_not_found": "Configuration entry not found"
+            "entry_not_found": "Configuration entry not found",
+            "no_detection": "Load detection is not set up: choose the main meter first.",
+            "nothing_to_name": "Nothing to name yet - no loads have been detected.",
+            "no_inputs": "No inputs yet - add them on the Explanatory inputs page first.",
+            "no_suggestions": "Nothing to suggest: no occupancy, presence, motion, temperature or humidity sensor that is not an input yet shares an area with a device on the Energy dashboard or with a named load's meter. Give the devices and sensors areas in Home Assistant and they are matched here."
         },
         "step": {
             "init": {
@@ -1106,7 +1269,18 @@
                     "hub_filters": "Filters",
                     "priority": "Device priority order",
                     "change_type": "Change device type",
-                    "inverter_readings": "Inverter readings (choose one)"
+                    "inverter_readings": "Inverter readings (choose one)",
+                    "inputs": "Explanatory inputs",
+                    "input_links": "Link an input to what it explains",
+                    "suggested_inputs": "Suggested inputs",
+                    "plan": "SOC planning",
+                    "solar": "Solar forecast",
+                    "detection": "Load detection",
+                    "naming": "Name a detected load",
+                    "grid": "Grid connection",
+                    "inverters": "Inverters",
+                    "heat": "Heat devices",
+                    "insights_overview": "Overview"
                 }
             },
             "overview": {
@@ -2097,6 +2271,514 @@
                 "data": {
                     "keep": "Keep"
                 }
+            },
+            "inputs": {
+                "title": "Explanatory inputs",
+                "description": "Inputs the forecast may learn from. Each is kept only if it actually explains consumption.",
+                "sections": {
+                    "weather": {
+                        "name": "Weather",
+                        "data": {
+                            "weather_entity": "Weather entity",
+                            "outdoor_temperature_entity": "Outdoor temperature sensor"
+                        },
+                        "data_description": {
+                            "weather_entity": "Supplies the coming week's temperatures. Pre-filled when the instance has exactly one weather entity.",
+                            "outdoor_temperature_entity": "Supplies the past weeks' temperatures from its statistics. Together with the weather entity it lets the forecast respond to cold and hot spells; a sensor whose temperature turns out not to matter for consumption is ignored automatically."
+                        }
+                    },
+                    "other": {
+                        "name": "Calendars and other inputs",
+                        "data": {
+                            "calendar_entities": "Calendars",
+                            "input_entities": "Other inputs",
+                            "battery_capacity_entity": "Battery capacity sensor"
+                        },
+                        "data_description": {
+                            "calendar_entities": "Link any calendars. Load Insights works out from past events what each one means for consumption - an away calendar, a bookings calendar - and ignores one that turns out to mean nothing. Event titles are learned separately where they differ from the calendar's average.",
+                            "input_entities": "Any entity worth trying as an explanation - a tariff block, an electricity price, irradiance, an occupancy sensor, a thermostat. Load Insights works out from its recorded history whether it explains consumption, and ignores it if not. A sensor with few values is used as it is; a numeric one is cut into bands. Load detection reads them too: a switch, a thermostat's heating or anything else that goes on and off says when a load runs.",
+                            "battery_capacity_entity": "Optional. A sensor (Wh or kWh) with the battery's usable capacity - for example installed Ah x state of health x nominal voltage from the BMS, so the size follows the pack's ageing. While it reads, it replaces the capacity entered on the Energy dashboard; when it is unavailable, its last reading is kept."
+                        }
+                    }
+                }
+            },
+            "detection": {
+                "title": "Detection settings",
+                "description": "How load detection behaves. What it watches is no longer asked here: given the grid connection and the inverters, what the house draws is worked out rather than chosen.\n\n{found}",
+                "sections": {
+                    "waiting": {
+                        "name": "Waiting for meters",
+                        "data": {
+                            "meter_wait_s": "Wait for slower meters, at most",
+                            "horizon_skip": "Meters not to wait for"
+                        },
+                        "data_description": {
+                            "meter_wait_s": "Detection judges each step at the grid connection once the meters below it have had time to report it - as long as the slowest of them takes to show a step it shares with the grid, learned from those steps - so a step is placed under the meter that took it, never under one that did not change, and the same whether the history is read at once or a minute at a time. Never longer than this: a meter slower than it is judged with what it has said by then. The named loads' live readings lag by the wait, their energy does not; 0 judges every step at once.",
+                            "horizon_skip": "Detection judges each step at the grid connection once every meter below it has had time to show it. Tick a meter that shows the house's steps slowly - a plug read every half minute, say: it is still read and still places loads, with what it has said by then, but how long it takes no longer holds every other step back. A meter that never shows a step the house's meter shows sets no wait by itself."
+                        }
+                    },
+                    "meters": {
+                        "name": "Meter roles",
+                        "data": {
+                            "single_device": "Meters that hold one device",
+                            "ignore_meters": "Meters to leave out of detection"
+                        },
+                        "data_description": {
+                            "single_device": "Tick a meter whose readings are one appliance - a plug with only the pump on it, a boiler's own meter. Its readings are that device, so nothing inside it is offered for naming, and it only takes loads on the phases that device uses. Leave circuit meters unticked - a 3EM on a sub-panel, a house circuit: loads are detected inside those. Until this is saved, the meters whose loads are nearly all one are ticked.",
+                            "ignore_meters": "Tick a meter detection should not read at all, as if it were not on the Energy dashboard: its readings neither place loads nor split steps, and nothing waits for it."
+                        }
+                    },
+                    "naming": {
+                        "name": "Auto-naming",
+                        "data": {
+                            "autoname": "Auto-name confident loads",
+                            "autoname_dashboard": "Add named loads to the Energy dashboard"
+                        },
+                        "data_description": {
+                            "autoname": "A fridge or freezer (a compressor cycling) and a heating element that detection is very sure of and has seen on several days are named by themselves - Fridge 1, Heater 1 - and show as detected loads like any you name. A name you give, change or forget always wins and is never made again for a load like it. Off: nothing is named automatically.",
+                            "autoname_dashboard": "Puts the energy and power of every named load, the ones you named and the ones named automatically, on the Energy dashboard's device list. A renamed load's entry follows the new name. Only the entries added here are ever removed again (when the name goes, or this is turned off); entries you made are never touched, and one you take out is not put back."
+                        }
+                    },
+                    "cadence": {
+                        "name": "Meter reporting",
+                        "data": {
+                            "change_meters": "Meters that report on change",
+                            "periodic_meters": "Meters that report on a timer"
+                        },
+                        "data_description": {
+                            "change_meters": "Tick a meter that sends a reading only when its value changes, with a heartbeat now and then - a Shelly. A short pulse on it is only a few readings, so it is confirmed in fewer of its own cadences. Left unticked in both lists, detection works it out from the meter's own gaps.",
+                            "periodic_meters": "Tick a meter that sends a reading on a fixed timer - the grid meter, a Victron, a polled plug. A meter in neither list is classified automatically."
+                        }
+                    },
+                    "base_load": {
+                        "name": "Base load",
+                        "data": {
+                            "base_load_meters": "Meters that show a base load",
+                            "base_load_phases": "Base load split by phase"
+                        },
+                        "data_description": {
+                            "base_load_meters": "What a ticked meter draws with nothing detected on - its idle floor - shown as a load of its own, \"Base load\", with its power and energy: the always-on part of the house (routers, standby, a pump that never stops). A floor under 2 W is not shown. Until this is saved, the grid meter and the meters holding several loads are ticked; an end device's floor is its own standby, not a base load.",
+                            "base_load_phases": "Tick a meter whose base load should be one load per phase (Base load X, Y, Z) instead of one for the whole meter."
+                        }
+                    }
+                }
+            },
+            "naming": {
+                "title": "Name a detected load",
+                "description": "Detected loads, one page per meter that saw them - the loads under no meter first. Under each: how many loads it has to name, how many more are waiting, and where the meter is. Named loads have a page of their own. Choose *finished* when you are done - that is what rebuilds the entities.",
+                "menu_options": {
+                    "group_0": "{group_0}",
+                    "group_1": "{group_1}",
+                    "group_2": "{group_2}",
+                    "group_3": "{group_3}",
+                    "group_4": "{group_4}",
+                    "group_5": "{group_5}",
+                    "group_6": "{group_6}",
+                    "group_7": "{group_7}",
+                    "group_8": "{group_8}",
+                    "group_9": "{group_9}",
+                    "group_10": "{group_10}",
+                    "group_11": "{group_11}",
+                    "naming_named": "Named loads ({named})",
+                    "naming_done": "— finished, apply —"
+                },
+                "menu_option_descriptions": {
+                    "group_0": "{group_0_detail}",
+                    "group_1": "{group_1_detail}",
+                    "group_2": "{group_2_detail}",
+                    "group_3": "{group_3_detail}",
+                    "group_4": "{group_4_detail}",
+                    "group_5": "{group_5_detail}",
+                    "group_6": "{group_6_detail}",
+                    "group_7": "{group_7_detail}",
+                    "group_8": "{group_8_detail}",
+                    "group_9": "{group_9_detail}",
+                    "group_10": "{group_10_detail}",
+                    "group_11": "{group_11_detail}",
+                    "naming_named": "Rename or forget a load you have named."
+                }
+            },
+            "naming_list": {
+                "title": "{group}",
+                "description": "Biggest first - {count} of them, {hidden} more than fit here. Click one to see it and give it a name; naming brings you back to this list.\n\nEach row says what a load draws and on which phases, how long a run lasts and what it might be. Under it: what it uses a week and a run, how many times it ran and over how long, when it last ran, when it usually runs, its week from Monday to Sunday, and - if it may be another setting of the same device - what that other load looks like. Give two the SAME name to say they are one device on different settings. Choose *finished* when you are done - that is what rebuilds the entities.",
+                "menu_options": {
+                    "load_0": "{load_0}",
+                    "load_1": "{load_1}",
+                    "load_2": "{load_2}",
+                    "load_3": "{load_3}",
+                    "load_4": "{load_4}",
+                    "load_5": "{load_5}",
+                    "load_6": "{load_6}",
+                    "load_7": "{load_7}",
+                    "load_8": "{load_8}",
+                    "load_9": "{load_9}",
+                    "load_10": "{load_10}",
+                    "load_11": "{load_11}",
+                    "load_12": "{load_12}",
+                    "load_13": "{load_13}",
+                    "load_14": "{load_14}",
+                    "load_15": "{load_15}",
+                    "load_16": "{load_16}",
+                    "load_17": "{load_17}",
+                    "load_18": "{load_18}",
+                    "load_19": "{load_19}",
+                    "load_20": "{load_20}",
+                    "load_21": "{load_21}",
+                    "load_22": "{load_22}",
+                    "load_23": "{load_23}",
+                    "naming": "Back to the meters",
+                    "naming_done": "— finished, apply —"
+                },
+                "menu_option_descriptions": {
+                    "load_0": "{load_0_detail}",
+                    "load_1": "{load_1_detail}",
+                    "load_2": "{load_2_detail}",
+                    "load_3": "{load_3_detail}",
+                    "load_4": "{load_4_detail}",
+                    "load_5": "{load_5_detail}",
+                    "load_6": "{load_6_detail}",
+                    "load_7": "{load_7_detail}",
+                    "load_8": "{load_8_detail}",
+                    "load_9": "{load_9_detail}",
+                    "load_10": "{load_10_detail}",
+                    "load_11": "{load_11_detail}",
+                    "load_12": "{load_12_detail}",
+                    "load_13": "{load_13_detail}",
+                    "load_14": "{load_14_detail}",
+                    "load_15": "{load_15_detail}",
+                    "load_16": "{load_16_detail}",
+                    "load_17": "{load_17_detail}",
+                    "load_18": "{load_18_detail}",
+                    "load_19": "{load_19_detail}",
+                    "load_20": "{load_20_detail}",
+                    "load_21": "{load_21_detail}",
+                    "load_22": "{load_22_detail}",
+                    "load_23": "{load_23_detail}"
+                }
+            },
+            "reset_detection": {
+                "title": "Reset load detection?",
+                "description": "The pair library is forgotten and the last ten days of the meter are read again from scratch. Names you have given are kept: each is handed back to whatever the rebuild finds that looks like it, and where nothing matches - which is what a genuinely changed site looks like - the name does not return. It runs on its own and takes a while. Do this after a change to the meter, a rewired phase, or an update that changes how loads are found.",
+                "menu_options": {
+                    "reset_confirmed": "Yes, forget everything",
+                    "insights_overview": "← Cancel"
+                }
+            },
+            "grid": {
+                "title": "Grid connection",
+                "description": "Where the site meets the utility, per phase. This is a different ROLE from the page above, not a different meter: the same inverter usually publishes both sides, and this page prefers the input, grid and mains readings that the other one pushes away.\n\nIt is here to complete the load signal. Where the inverter feeds the loads in parallel with the grid, the meter carries the house minus what the inverter makes, so neither reading alone is what the house draws and their sum is. Behind a transfer switch, or off grid, everything already comes through the inverter and adding the grid would count the pass-through twice.\n\n{found}",
+                "sections": {
+                    "meter": {
+                        "name": "Meter",
+                        "data": {
+                            "grid_device": "Grid meter device",
+                            "source_kind": "What is connected"
+                        },
+                        "data_description": {
+                            "grid_device": "Pick it and the per-phase readings are filled in below. Leave empty to choose by hand.",
+                            "source_kind": "Says what a shortfall at the grid connection is: energy bought from the utility, a generator someone has to start, or - off grid - a load that goes unserved. The forecast's arithmetic is the same either way; this decides how the overview words it."
+                        }
+                    },
+                    "power": {
+                        "name": "Power",
+                        "data": {
+                            "grid_power_a": "Grid power A",
+                            "grid_power_b": "Grid power B",
+                            "grid_power_c": "Grid power C"
+                        }
+                    },
+                    "voltage": {
+                        "name": "Voltage",
+                        "data": {
+                            "grid_voltage_a": "Grid voltage A",
+                            "grid_voltage_b": "Grid voltage B",
+                            "grid_voltage_c": "Grid voltage C"
+                        }
+                    },
+                    "current": {
+                        "name": "Current",
+                        "data": {
+                            "grid_current_a": "Grid current A",
+                            "grid_current_b": "Grid current B",
+                            "grid_current_c": "Grid current C"
+                        }
+                    },
+                    "pf": {
+                        "name": "Power factor",
+                        "data": {
+                            "grid_pf_a": "Grid power factor A",
+                            "grid_pf_b": "Grid power factor B",
+                            "grid_pf_c": "Grid power factor C"
+                        }
+                    }
+                }
+            },
+            "naming_detail": {
+                "title": "This load",
+                "description": "{detail}",
+                "menu_options": {
+                    "naming_name": "Name it",
+                    "naming_adopt": "Give it the name {was} too",
+                    "naming_forget": "Forget the name {name}",
+                    "naming_list": "Back to the list"
+                },
+                "menu_option_descriptions": {
+                    "naming_name": "Type a name to give it entities of its own.",
+                    "naming_adopt": "Both entries carry the name, two behaviours of one appliance: the old one keeps its history, and each one's energy counts once under the name."
+                }
+            },
+            "naming_name": {
+                "title": "Name this load",
+                "description": "{row}\n\nType a name to give it entities of its own. Give two loads the SAME name to say they are one device on different settings. Leave the box empty to go back without changing anything. Tick an input that helped find it to link it to the load - it keeps counting for the whole site as well; the link is made when you finish naming.",
+                "data": {
+                    "name": "Name",
+                    "link_inputs": "Link to this load",
+                    "same_as_meter": "Same device as"
+                },
+                "data_description": {
+                    "same_as_meter": "A device with a meter of its own: pick that meter and the load is named exactly as it is, and is that device - its meter's readings and forecast stand for it, so it gets no detected sensors of its own. Picked, it wins over the name typed above."
+                }
+            },
+            "inverters": {
+                "title": "Inverters",
+                "description": "One inverter at a time. The house is the sum: the grid meter, plus what each inverter puts OUT less what it takes IN. A PV inverter has no input and contributes its whole output; a hybrid contributes the difference. Nothing needs to be said about how it is wired for this - the sum comes out right either way.\n\nSolar set up here overrides the Energy dashboard's own solar sources, which is what a DC-coupled site needs: arrays charging a battery through MPPTs never appear on the AC side at all.\n\nLeave every power reading empty to remove an inverter.\n\n{found}",
+                "sections": {
+                    "inverter": {
+                        "name": "Inverter",
+                        "data": {
+                            "device": "Inverter device",
+                            "topology": "Wiring"
+                        },
+                        "data_description": {
+                            "device": "Pick it and its readings can be filled in below.",
+                            "topology": "Parallel: it feeds the bus directly, and its battery, if any, charges from AC. Series: everything flows through it, and its battery sits on the DC bus in front of the conversion."
+                        }
+                    },
+                    "output": {
+                        "name": "Output power",
+                        "data": {
+                            "power": "Output power (total)",
+                            "power_a": "Output power A",
+                            "power_b": "Output power B",
+                            "power_c": "Output power C"
+                        },
+                        "data_description": {
+                            "power": "Use this where the inverter publishes only a total. Per-phase is better where it has it: a cloud then cancels exactly."
+                        }
+                    },
+                    "grid_side": {
+                        "name": "Grid-side power",
+                        "data": {
+                            "in_power": "Grid-side power (total)",
+                            "in_power_a": "Grid-side power A",
+                            "in_power_b": "Grid-side power B",
+                            "in_power_c": "Grid-side power C"
+                        },
+                        "data_description": {
+                            "in_power": "What the inverter draws from the grid at its own AC input. A PV string inverter has none - leave it empty and it contributes its whole output. A hybrid has one, and the difference is what it actually adds, so the grid it passes through is not counted twice."
+                        }
+                    },
+                    "voltage": {
+                        "name": "Output voltage",
+                        "data": {
+                            "voltage_a": "Output voltage A",
+                            "voltage_b": "Output voltage B",
+                            "voltage_c": "Output voltage C"
+                        }
+                    },
+                    "current": {
+                        "name": "Output current",
+                        "data": {
+                            "current_a": "Output current A",
+                            "current_b": "Output current B",
+                            "current_c": "Output current C"
+                        }
+                    },
+                    "pf": {
+                        "name": "Output power factor",
+                        "data": {
+                            "pf_a": "Output power factor A",
+                            "pf_b": "Output power factor B",
+                            "pf_c": "Output power factor C"
+                        }
+                    }
+                }
+            },
+            "naming_waiting": {
+                "title": "Still reading history",
+                "description": "Load detection is working through the recorder - it is {behind}, about {progress}% of the way.\n\nThere is nothing to name yet. A library part way through a backfill holds whatever happened in the first few days, and rows that would change under you are worse than no rows.\n\nIt keeps going on its own; **Refresh** looks again.",
+                "menu_options": {
+                    "naming": "Refresh",
+                    "init": "Back"
+                }
+            },
+            "input_links": {
+                "title": "Link an input",
+                "description": "Every input counts for the whole site. Link one to the devices it is about as well - the room a fridge stands in, a thermostat's floor temperature - and a number among them sharpens those devices' next six hours from its recent value, and every device they sit inside with them. Pick an input, then what it belongs to.",
+                "data": {
+                    "input": "Input"
+                }
+            },
+            "input_links_to": {
+                "title": "What {input} is about",
+                "description": "Tick the devices and detected loads {input} says something about. A device inside another counts for both. Untick all to leave it with the site only.",
+                "data": {
+                    "linked_to": "Linked to"
+                }
+            },
+            "suggested_inputs": {
+                "title": "Suggested inputs",
+                "description": "Sensors in the same area as a device on the Energy dashboard, or as a named load's meter, that are not inputs yet: whether someone is there, and the room's temperature and humidity. Tick the ones worth trying. Each becomes an input for the whole site, linked to that device - and like any input, the forecast keeps it only if it explains something.",
+                "data": {
+                    "suggested": "Add as inputs"
+                }
+            },
+            "plan": {
+                "title": "SOC planning",
+                "description": "Three sensors plan the battery from the house forecast and the Energy dashboard's sun forecast: the Max SOC (room for the strongest stretch of sun, less the top buffer), the Min SOC (cover for the weakest stretch) and the daily excess. Each counts a side at full weight for so many hours, then less per hour, so the far days move it less. The Max and Min SOC are held to 0-100 %; the raw values stay in raw_value.",
+                "sections": {
+                    "scope": {
+                        "name": "Horizon and scales",
+                        "data": {
+                            "plan_days": "Horizon (days)",
+                            "plan_production_scale": "Sun forecast scale",
+                            "plan_consumption_scale": "Consumption forecast scale"
+                        },
+                        "data_description": {
+                            "plan_days": "How far ahead the Max SOC and the Min SOC look, and how many days the daily excess lists.",
+                            "plan_production_scale": "Share of the Energy dashboard's sun forecast to count on, for all three sensors.",
+                            "plan_consumption_scale": "Multiplies the house forecast, for all three sensors."
+                        }
+                    },
+                    "battery": {
+                        "name": "Battery levels",
+                        "data": {
+                            "plan_full_soc": "Full SOC (%)",
+                            "plan_full_soc_entity": "Full SOC entity",
+                            "plan_minimum_floor": "Minimum SOC floor (%)",
+                            "plan_target_offset": "Max SOC above the floor or minimum (%)",
+                            "plan_target_margin": "Top buffer (%)",
+                            "plan_export_limit": "Export limit (kW)",
+                            "plan_minimum_cap": "Cap the minimum SOC",
+                            "plan_hold_above_minimum": "Hold the Max SOC above the Min SOC"
+                        },
+                        "data_description": {
+                            "plan_full_soc": "The Max SOC counts down from here. Used when no entity below is set or it does not read.",
+                            "plan_full_soc_entity": "Optional. A number that holds the full level, for example the SOC limit a load manager uses.",
+                            "plan_target_offset": "Points the Max SOC is held above the floor (or the Min SOC, with the option below on). A sunny forecast can put the room for the sun below that; the Max SOC then follows it plus this offset. The unheld value stays in the Max SOC sensor's raw_value attribute.",
+                            "plan_target_margin": "Points kept free at the top of the pack on top of the room the forecast asks for, so a sunnier day than forecast still fits. The Max SOC is then held as set above, and never outside 0-100 %.",
+                            "plan_export_limit": "What the site may export, in kW. Only the sun above the house's use and this limit needs room in the pack, so the Max SOC leaves room for what would otherwise be clipped. 0: no export (zero export or off-grid).",
+                            "plan_minimum_cap": "Holds the Min SOC between 0 and 100 %, or the Max SOC when that is lower, so a dull spell deeper than the pack does not ask for more than it holds. The uncapped value stays in the sensor's raw_value attribute, and capped_by says what held it. Off: the raw value.",
+                            "plan_hold_above_minimum": "Off by default. On: the Max SOC is held at least the points above at or over the Min SOC, so the pack alone carries the next dull spell - for an off-grid site. Off: above the floor only, so the sun keeps its room and the grid carries the dull spell - for a grid-tied site. held_by on the Max SOC says which held it."
+                        }
+                    },
+                    "target": {
+                        "name": "Max SOC weights",
+                        "data": {
+                            "plan_target_consumption_full_hours": "Consumption, full weight (h)",
+                            "plan_target_consumption_derate": "Consumption, less per hour (%/h)",
+                            "plan_target_production_full_hours": "Sun, full weight (h)",
+                            "plan_target_production_derate": "Sun, less per hour (%/h)"
+                        }
+                    },
+                    "minimum": {
+                        "name": "Min SOC weights",
+                        "data": {
+                            "plan_minimum_consumption_full_hours": "Consumption, full weight (h)",
+                            "plan_minimum_consumption_derate": "Consumption, less per hour (%/h)",
+                            "plan_minimum_production_full_hours": "Sun, full weight (h)",
+                            "plan_minimum_production_derate": "Sun, less per hour (%/h)"
+                        }
+                    },
+                    "excess": {
+                        "name": "Daily excess weights",
+                        "data": {
+                            "plan_excess_consumption_full_hours": "Consumption, full weight (h)",
+                            "plan_excess_consumption_derate": "Consumption, less per hour (%/h)",
+                            "plan_excess_production_full_hours": "Sun, full weight (h)",
+                            "plan_excess_production_derate": "Sun, less per hour (%/h)"
+                        }
+                    },
+                    "devices": {
+                        "name": "Devices",
+                        "data": {
+                            "plan_exclude_max": "Left out of the Max SOC",
+                            "plan_exclude_min": "Left out of the Min SOC",
+                            "plan_spread_evenly": "Planned with their energy spread evenly"
+                        },
+                        "data_description": {
+                            "plan_exclude_max": "Dashboard devices whose forecast is taken out of the house forecast the Max SOC is planned on - a car charger, whose midday charge is never sure, so the pack keeps room for the sun it might have taken. Car chargers (Load Juggler or OCPP) are ticked here once; untick one to count it.",
+                            "plan_exclude_min": "Dashboard devices whose forecast is taken out of the house forecast the Min SOC is planned on - a car charged from the grid at night, which the pack should not cover. Empty by default.",
+                            "plan_spread_evenly": "Devices whose energy the three planning sensors spread evenly over the horizon instead of where it is forecast - a hot water tank or heater whose boost moves to midday while a dull spell needs it round the clock. Only the planning sensors; their forecasts are unchanged."
+                        }
+                    }
+                }
+            },
+            "heat": {
+                "title": "Heat devices",
+                "description": "Shadow mode: for each heat pump, or air conditioner or heat pump used as heating, Load Insights works out in which hours the heat would cost the least electricity, and later scores that against what the device really did. Nothing is written to any device. Add one device at a time, or remove the ticked ones. Now: {devices}",
+                "sections": {
+                    "device": {
+                        "name": "Device",
+                        "data": {
+                            "name": "Name",
+                            "source": "Power or energy sensor",
+                            "kind": "Kind"
+                        },
+                        "data_description": {
+                            "name": "What the device is called. Naming one that exists replaces it.",
+                            "source": "A power sensor (hourly mean) or an energy sensor (hourly change). A counter that only moves once a day, such as MELCloud's, is recognised and its day is spread over the hours - see the plan.",
+                            "kind": "Sets the default target and how far an hour of heat may be moved: a tank a lot, a floor or a house some, a room little."
+                        }
+                    },
+                    "goal": {
+                        "name": "Target and activity",
+                        "data": {
+                            "target": "Target temperature (°C)",
+                            "target_entity": "Target temperature entity",
+                            "activity_entity": "Activity entity"
+                        },
+                        "data_description": {
+                            "target": "Flow, tank or room temperature the device works to. Empty: the kind's default (about 35 for space heating, 50 for hot water, 21 for a room).",
+                            "target_entity": "Optional. An entity that holds the target and takes over from the number while it reads.",
+                            "activity_entity": "Optional. A climate, switch or binary sensor that says when the device heats. Used only to place the hours of a device that reports once a day."
+                        }
+                    },
+                    "removal": {
+                        "name": "Remove",
+                        "data": {
+                            "remove": "Remove"
+                        },
+                        "data_description": {
+                            "remove": "Devices to take off the list."
+                        }
+                    }
+                }
+            },
+            "solar": {
+                "title": "Solar forecast",
+                "description": "The sun forecast the planning uses, corrected for snow on the panels (from Open-Meteo's snowfall, snow depth, temperature and sunshine) and for what the panels are making right now. Hours the PV is being limited never count as a shortfall.",
+                "data": {
+                    "solar_correction": "Correct the forecast",
+                    "solar_raw_entries": "Forecast entries to correct",
+                    "solar_limit_entities": "PV limited sensors",
+                    "solar_default_tilt": "Tilt for entries without one"
+                },
+                "data_description": {
+                    "solar_correction": "Off: the planning uses the forecast as it comes.",
+                    "solar_raw_entries": "Empty: the ones the Energy dashboard links to the solar source, less Load Insights itself. Keep their own snow option at 0, or the snow is counted twice.",
+                    "solar_limit_entities": "Each array's MPPT operation mode (only mppt_active counts), or a binary sensor that is on while the PV is limited. Empty: hours with the battery within 10 points of full are left out.",
+                    "solar_default_tilt": "Panel tilt for a forecast entry that does not carry one."
+                }
+            },
+            "insights_overview": {
+                "title": "Overview",
+                "description": "What Load Insights sees right now.\n\n{overview}",
+                "menu_options": {
+                    "reset_detection": "Reset load detection",
+                    "init": "← Back to menu",
+                    "insights_overview": "🔄 Refresh"
+                }
             }
         }
     },
@@ -2180,6 +2862,62 @@
                     "description": "The minimum current in Amps."
                 }
             }
+        },
+        "reset_detection": {
+            "name": "Reset load detection",
+            "description": "Forget every detected pair and start the meter's backfill again. For when the meter changed, or a phase was rewired, and the library describes a site that no longer exists. Names you have given are kept and handed back to whatever the backfill finds that looks like them - so where the site really has changed, and nothing matches, a name simply does not return - unless you ask for the names to go too.",
+            "fields": {
+                "forget_names": {
+                    "name": "Forget the names too",
+                    "description": "Drop the names as well as the library, so nothing learned before - not even a name waiting to find its load - carries over. Name the loads anew once the backfill has run."
+                }
+            }
+        },
+        "name_load": {
+            "name": "Name a load",
+            "description": "Give a detected load a name by its id - the one each load carries in the diagnostics - or clear it with an empty name. For a load the naming page does not offer yet: it only lists loads that have repeated tightly enough, and a load whose runs vary a lot can wait a long time.",
+            "fields": {
+                "load_id": {
+                    "name": "Load",
+                    "description": "The detected load's signature id - the \"family\" each pair carries in the diagnostics (the stored key keeps its old name). The name goes to every pair of the signature. Either this or the pair id."
+                },
+                "signature_id": {
+                    "name": "Pair",
+                    "description": "One of the load's pair ids instead - the # the detected loads sensor and the cards show. Its whole signature takes the name."
+                },
+                "meter": {
+                    "name": "Meter",
+                    "description": "For a load a meter holding several devices saw - its own detector's id, as the detected loads sensor lists it under that meter (Mansarda's #11). Empty for one the grid saw."
+                },
+                "name": {
+                    "name": "Name",
+                    "description": "What to call it. Loads given the same name are one device. Empty clears the name."
+                }
+            }
+        },
+        "backfill_statistics": {
+            "name": "Rewrite a load's energy history",
+            "description": "Write the hours detection saw of a named load - as far back as it has them, about ten days - over its energy sensor's statistics, hourly and five-minute alike, so the Energy dashboard shows its past, and none of what a detection reset or the sensor's first appearance made of it: Home Assistant counts a reading that appears with days in it, or drops, as that hour's energy. Detection does this by itself every hour, wherever a named load's statistics are off what it credits the load with now. The hours before the ten days stay as recorded, except that a name another name was joined into gains that name's older history, and a load named now the hours it kept from before, once. Running it again writes the same.",
+            "fields": {
+                "name": {
+                    "name": "Name",
+                    "description": "The named load to rewrite. Empty rewrites every named load."
+                }
+            }
+        },
+        "profile_passes": {
+            "name": "Profile detection",
+            "description": "Measure where the next detection passes spend their time on this machine. When they are done, the slowest functions and each pass's timings are written to the log as a warning, and the full profile to a .pstats file in the configuration folder. Detection works as usual meanwhile, a little slower.",
+            "fields": {
+                "passes": {
+                    "name": "Passes",
+                    "description": "How many passes to profile, one a minute once detection has caught up."
+                },
+                "seconds": {
+                    "name": "Whole process for",
+                    "description": "Instead of the passes: profile everything Home Assistant runs for this long, every integration, and log the CPU seconds each one took."
+                }
+            }
         }
     },
     "selector": {
@@ -2229,6 +2967,26 @@
                 "load_juggler": "Load Juggler's readings",
                 "insights": "Load Insights' readings"
             }
+        },
+        "layout": {
+            "options": {
+                "parallel": "Parallel - inverter feeds the grid bus directly (AC-coupled solar, no battery)",
+                "series": "Series - all power flows through the inverter (hybrid with DC-coupled battery)"
+            }
+        },
+        "source_kind": {
+            "options": {
+                "utility": "Utility grid",
+                "generator": "Generator",
+                "none": "Nothing - off grid"
+            }
+        },
+        "heat_kind": {
+            "options": {
+                "space_heating": "Space heating (floor or radiators, about 35 °C)",
+                "hot_water": "Hot water tank (about 50 °C)",
+                "room": "Direct room heating or air conditioner (room temperature)"
+            }
         }
     },
     "issues": {
@@ -2251,6 +3009,53 @@
         "inverter_readings_differ": {
             "title": "Two descriptions of an inverter",
             "description": "Load Juggler and Load Insights read this inverter from different sensors, and their figures did not agree. Open the inverter's settings and choose one under Inverter readings."
+        },
+        "temperature_pair_incomplete": {
+            "title": "The outdoor temperature sensor needs a weather entity",
+            "description": "Load Insights has an outdoor temperature sensor but no weather entity. The temperature response is applied to the weather entity's forecast, so the sensor alone can never take effect. Add a weather entity under Configure -> Explanatory inputs, or clear the sensor. (A weather entity alone is enough: its own recorded temperature is used then.)"
+        },
+        "no_pv_forecast": {
+            "title": "No PV forecast is linked to the Energy dashboard",
+            "description": "This site produces PV, but its Energy dashboard has no forecast integration linked to the solar source. The grid forecast therefore predicts a week of sunless days, and its import figures are badly pessimistic. Link one (Solcast, Forecast.Solar and others) to the PV source in Settings -> Dashboards -> Energy."
+        },
+        "battery_not_modelled": {
+            "title": "The battery is not being modelled",
+            "description": "The Energy dashboard has a battery at this site, but not {missing}. Without it the state of charge cannot be forecast, so no SOC forecast sensor is created and the grid forecast is the net BEFORE the battery - it says so in its battery_modelled attribute. Both are optional fields on the battery source in Settings -> Dashboards -> Energy."
+        },
+        "no_power_factor": {
+            "title": "Some phases cannot tell a heater from a motor",
+            "description": "Load detection has a power reading on phase {phases} but no way to work out a power factor there: that needs the phase's current AND voltage, or a power factor sensor. Watts alone cannot separate a 2 kW heater from a 2 kW motor, so detected loads on those phases get no guess at what they are. Add them under Configure -> Load detection."
+        },
+        "detection_found_nothing": {
+            "title": "Load detection has found nothing at all",
+            "description": "The whole history has been read - {samples} readings - and not one load was found. A meter that never moves is the usual cause: an inverter's AC INPUT reads zero at an off-grid site, for instance, while the loads are all on its output. Point load detection at the reading that carries what the house actually draws, under Configure -> Load detection. Devices with their own meters are unaffected."
+        },
+        "devices_without_power": {
+            "title": "Some metered devices cannot be detected",
+            "description": "{devices} appear on the Energy dashboard but publish no power reading, only energy. Hourly energy is far too coarse to line up with a load switching on, so these devices cannot locate or name anything in load detection. Their forecasts are unaffected."
+        },
+        "house_reading_negative": {
+            "title": "The house reading goes negative",
+            "description": "What Load Insights works out the house is drawing settles BELOW ZERO on phase {phases} ({watts}) when nothing is running. A house does not draw less than nothing, so the reading is something other than consumption.\n\nAlmost always one of two things. Either a grid meter is set as the house reading on **Detection settings** when it belongs on **Grid connection** - many meters report import as negative, and only the grid role applies that polarity. Or an inverter is missing from **Inverters**, so what it generates is never added back and the house appears to shrink as the sun rises.\n\nDetection carries on meanwhile, and everything it finds is unreliable."
+        },
+        "energy_dashboard_renamed": {
+            "title": "The Energy dashboard still names renamed entities",
+            "fix_flow": {
+                "step": {
+                    "confirm": {
+                        "title": "Point the Energy dashboard at the new ids",
+                        "description": "These entities were renamed. Home Assistant moved their history, but the Energy dashboard still names the old ids, so it finds no data for them:\n\n{renames}\n\nSubmit to change the dashboard to the new ids. Load Insights' forecast for each renamed device keeps its entity and its history, and Load Insights reloads. Nothing on the dashboard changes unless you submit."
+                    }
+                }
+            }
+        }
+    },
+    "exceptions": {
+        "autoname_fridge": {
+            "message": "Fridge {n}"
+        },
+        "autoname_heater": {
+            "message": "Heater {n}"
         }
     }
 }

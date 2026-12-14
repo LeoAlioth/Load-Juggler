@@ -79,7 +79,7 @@ from .const import (
 )
 from homeassistant.util import dt as dt_util
 
-from .flowgroups import CONFIG as CONFIG_GROUPS, OPTIONS as OPTIONS_GROUPS
+from .flowgroups import OPTIONS as OPTIONS_GROUPS
 from ..config_flow.sections import SectionedFlowMixin
 
 from .core.detect import (EDGE_HELPED_SHARE, METER_WAIT_CAP_S, SWITCH_PREFIX, edge_story, most_specific, same_device_phrase,
@@ -448,7 +448,7 @@ class LoadInsightsOptionsFlow(SectionedFlowMixin, config_entries.OptionsFlow):
     async def async_step_init(self, user_input: dict[str, Any] | None = None):
         return self.async_show_menu(step_id="init", menu_options=list(self.MENU))
 
-    async def async_step_overview(self, user_input: dict[str, Any] | None = None):
+    async def async_step_insights_overview(self, user_input: dict[str, Any] | None = None):
         """What it sees right now, read-only.
 
         A MENU rather than a form, the way Load Juggler does it: a form's
@@ -461,11 +461,11 @@ class LoadInsightsOptionsFlow(SectionedFlowMixin, config_entries.OptionsFlow):
             _LOGGER.exception("Could not build the overview page")
             text = "Could not read the live data - see the Home Assistant log."
         runner = runner_of(self.config_entry)
-        options = ["overview"]
+        options = ["insights_overview"]
         if runner is not None and runner.enabled:
             options.append("reset_detection")
         options.append("init")
-        return self.async_show_menu(step_id="overview", menu_options=options,
+        return self.async_show_menu(step_id="insights_overview", menu_options=options,
                                     description_placeholders={"overview": text})
 
     async def async_step_grid(self, user_input: dict[str, Any] | None = None):
@@ -533,13 +533,13 @@ class LoadInsightsOptionsFlow(SectionedFlowMixin, config_entries.OptionsFlow):
     async def async_step_reset_detection(self, user_input: dict[str, Any] | None = None):
         """Ask before forgetting: the library and every name in it go."""
         return self.async_show_menu(step_id="reset_detection",
-                                    menu_options=["reset_confirmed", "overview"])
+                                    menu_options=["reset_confirmed", "insights_overview"])
 
     async def async_step_reset_confirmed(self, user_input: dict[str, Any] | None = None):
         runner = runner_of(self.config_entry)
         if runner is not None:
             await runner.async_reset()
-        return await self.async_step_overview()
+        return await self.async_step_insights_overview()
 
     async def async_step_naming(self, user_input: dict[str, Any] | None = None):
         """The meters the detected loads were seen on, one row each, and the
@@ -1124,10 +1124,10 @@ class LoadInsightsOptionsFlow(SectionedFlowMixin, config_entries.OptionsFlow):
 class DetectionOptionsFlow(LoadInsightsOptionsFlow):
     """The load detection part's pages. The grid meter is the hub's, the inverters are inverter entries."""
 
-    MENU = ("overview", "detection", "naming", "reset_detection")
+    MENU = ("insights_overview", "detection", "naming", "reset_detection")
 
 
 class ForecastsOptionsFlow(LoadInsightsOptionsFlow):
     """The forecasts part's pages."""
 
-    MENU = ("overview", "inputs", "input_links", "suggested_inputs", "plan", "solar", "heat")
+    MENU = ("insights_overview", "inputs", "input_links", "suggested_inputs", "plan", "solar", "heat")
