@@ -2,6 +2,22 @@
 
 ## 3.0.0
 
+### Load Insights is now part of Load Juggler
+
+Load Juggler and Load Insights are one integration from this release on, under the new domain `load_juggler`. Your settings, entities and their history, devices and learned data move over by themselves at the first restart after the update; nothing has to be set up again.
+
+- **Before you update, take a full backup** (Settings, System, Backups). Restoring it is the way back to 2.x and Load Insights 0.5.
+- **One restart does it.** Load Juggler finds the old *Dynamic OCPP EVSE* (Load Juggler 2.x) and *Load Insights* entries, imports them one at a time and removes the old ones. Entity ids stay as they are, so dashboards, automations and history keep working. If an entry cannot be imported, a repair names it, it is left as it was, and the import tries again at the next start.
+- **The hub is now the site.** It holds the grid and the phases. Load control (loads and groups), *Load detection* and *Forecasts* are optional parts under it: a site that only used Load Juggler gets no Insights parts, a site that only used Load Insights gets a hub with nothing to control. A new hub takes its grid from the Energy dashboard, its breaker rating starts empty (loads then use only solar and battery until it is set), and it has a site type (grid-tied or off-grid).
+- **Load Juggler reads Load Insights' figures directly.** Fields such as an inverter's *Normal SOC ceiling source*, the pacing energy or a load's room to absorb can be left empty: they then read the hub's own Forecasts part. A field you set still wins; fields that pointed at the imported Load Insights sensors are cleared at the import, since they now read the same sensor directly.
+- **One description per inverter.** Where both integrations described the same inverter, the import keeps one when the two give the same house consumption over the last three days. If they differ, both are kept and a repair asks which to use.
+- **Forecasts sit on the device they forecast** (for example a washer's forecast on its smart plug). Load Insights' own devices that held nothing but a forecast are removed; a device trigger or a dashboard card picked by such a device must be pointed at the forecast entity again.
+- **Service names**: the services are now `load_juggler.*`. The old `dynamic_ocpp_evse.*` and `load_insights.*` names keep working until 3.2.0, each call raising a repair that names the replacement. `name_load` takes `pair_id` (the # the cards show) or `signature_id`; the old fields (`signature_id` for a pair, `load_id` for a signature) keep working with the old name until 3.2.0.
+- **`load_priority` attribute**: a load's priority is published as `load_priority`; `charger_priority` stays beside it until 3.2.0.
+- **Your own templates**: an automation that lists `integration_entities('dynamic_ocpp_evse')` or `integration_entities('load_insights')`, or filters by those integrations, needs `load_juggler` instead.
+- **Remove the old integrations afterwards.** A repair lists any `custom_components/dynamic_ocpp_evse` or `custom_components/load_insights` folder still installed; remove it through the Marketplace (or delete the folder) and restart. With its entries gone, old code that is still installed does nothing.
+- **Load Insights users without Load Juggler**: install Load Juggler from the Marketplace; the last Load Insights release only tells you to.
+
 ### New Features
 
 - **Phases are billed: individually or as their sum** (GitHub issue 23): a new hub setting on the export page. Where the meter adds the three phases together for billing - export on one phase pays for import on another at the same moment - choose *Sum of all phases*: Solar Only, Solar Priority and Excess loads then use the site's net surplus, so a single-phase charger on a three-phase site can take all three phases' worth of sun instead of only its own phase's share. An importing phase counts against the others. Breakers, the import power limit and the export limit still apply per phase. *Individually* (the default) keeps the behaviour of every earlier version.

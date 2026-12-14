@@ -189,12 +189,12 @@ A three-phase charger that answers `true` to `ConnectorSwitch3to1PhaseSupported`
 
 | Service | Description | Parameters |
 |---|---|---|
-| `dynamic_ocpp_evse.set_operating_mode` | Change a load's operating mode | `entry_id`, `mode` (Standard/Continuous/Solar Priority/Solar Only/Excess) |
-| `dynamic_ocpp_evse.set_distribution_mode` | Change hub distribution mode | `entry_id`, `mode` (Shared/Priority/Sequential - Optimized/Sequential - Strict) |
-| `dynamic_ocpp_evse.set_max_current` | Set charger max current | `entry_id`, `current` (A) |
-| `dynamic_ocpp_evse.set_min_current` | Set charger min current | `entry_id`, `current` (A) |
-| `dynamic_ocpp_evse.reset_ocpp_evse` | Reset charger profiles | `entry_id` |
-| `dynamic_ocpp_evse.move_priority` | Move a load one place sooner or later in the hub's priority order (what the Priorities card's arrows call) | `entity_id` (any entity of the load), `direction` (`up` / `down`) |
+| `load_juggler.set_operating_mode` | Change a load's operating mode | `entry_id`, `mode` (Standard/Continuous/Solar Priority/Solar Only/Excess) |
+| `load_juggler.set_distribution_mode` | Change hub distribution mode | `entry_id`, `mode` (Shared/Priority/Sequential - Optimized/Sequential - Strict) |
+| `load_juggler.set_max_current` | Set charger max current | `entry_id`, `current` (A) |
+| `load_juggler.set_min_current` | Set charger min current | `entry_id`, `current` (A) |
+| `load_juggler.reset_ocpp_evse` | Reset charger profiles | `entry_id` |
+| `load_juggler.move_priority` | Move a load one place sooner or later in the hub's priority order (what the Priorities card's arrows call) | `entity_id` (any entity of the load), `direction` (`up` / `down`) |
 
 The `entry_id` is the config entry ID of the hub or load. You can find it in the URL when viewing the integration entry in Settings, or by inspecting the device info.
 
@@ -206,7 +206,7 @@ You can also change modes directly via the select entity in automations:
 action:
   - service: select.select_option
     target:
-      entity_id: select.dynamic_ocpp_evse_<charger_name>_operating_mode
+      entity_id: select.load_juggler_<charger_name>_operating_mode
     data:
       option: "Standard"
 ```
@@ -224,7 +224,7 @@ automation:
     action:
       - service: select.select_option
         target:
-          entity_id: select.dynamic_ocpp_evse_garage_charger_operating_mode
+          entity_id: select.load_juggler_garage_charger_operating_mode
         data:
           option: "Standard"
 
@@ -235,7 +235,7 @@ automation:
     action:
       - service: select.select_option
         target:
-          entity_id: select.dynamic_ocpp_evse_garage_charger_operating_mode
+          entity_id: select.load_juggler_garage_charger_operating_mode
         data:
           option: "Solar Only"
 ```
@@ -251,7 +251,7 @@ automation:
     action:
       - service: select.select_option
         target:
-          entity_id: select.dynamic_ocpp_evse_garage_charger_operating_mode
+          entity_id: select.load_juggler_garage_charger_operating_mode
         data:
           option: "Standard"
 
@@ -262,7 +262,7 @@ automation:
     action:
       - service: select.select_option
         target:
-          entity_id: select.dynamic_ocpp_evse_garage_charger_operating_mode
+          entity_id: select.load_juggler_garage_charger_operating_mode
         data:
           option: "Solar Priority"
 ```
@@ -278,12 +278,12 @@ automation:
     action:
       - service: select.select_option
         target:
-          entity_id: select.dynamic_ocpp_evse_garage_charger_operating_mode
+          entity_id: select.load_juggler_garage_charger_operating_mode
         data:
           option: "Standard"
       - service: select.select_option
         target:
-          entity_id: select.dynamic_ocpp_evse_pool_heater_operating_mode
+          entity_id: select.load_juggler_pool_heater_operating_mode
         data:
           option: "Solar Only"
 ```

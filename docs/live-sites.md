@@ -133,3 +133,5 @@ The two-charger allocation fix (one-cycle zero -> 3-min pause; a full car holdin
 car's own draw) still needs live verification the next time both cars charge.
 
 **Phase switching (2026-11-01, replaces "no phase switching" of 2026-10-08):** the owner asked for it after Nova paused under the site's import cap (~6.9 kW, "Glajena povprecna moc do konca CB") and phase B's house load (9-20 A on the 20 A breaker). Nova answers `ConnectorSwitch3to1PhaseSupported` = true, profiles in amps, L1 on phase A; design `docs/plans/2026-11-01/phase-switching.md`. Old note, for history: the chargers stayed 3-phase and 1-phase switching was not to be proposed. Stara's go-e falls back to 16 A whenever it holds no Load Juggler profile (plug-in, after a Reset OCPP's clear) - that overshoot, not LJ, caused the 8 Oct 16:41 and 17:41 pauses.
+
+- **2026-12-14: 3.0.0 merge (Load Insights into Load Juggler, domain `load_juggler`)** built on the local branch `merge-insights`; rollout Kozolec first (manual install, backup with the recorder database first), then Home, Janko, Sean, Andrej, each on the owner's word. Gitea #55 tracks it.

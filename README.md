@@ -58,7 +58,7 @@ target, minimum and daily excess. Load Juggler can use them for pacing and early
 ## Install
 
 Click the HACS button above, or add `https://github.com/LeoAlioth/Load-Juggler` to HACS as a custom repository
-(integration). By hand: copy `custom_components/dynamic_ocpp_evse` into your config folder. Restart Home Assistant.
+(integration). By hand: copy `custom_components/load_juggler` into your config folder. Restart Home Assistant.
 
 ## Quick start
 
