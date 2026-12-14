@@ -459,13 +459,11 @@ class LoadJugglerOptionsFlow(SectionedFlowMixin, config_entries.OptionsFlow):
 
         own = dict(get_entry_value(self.config_entry, CONF_INSIGHTS_READINGS, None) or {})
         if user_input is not None:
+            from ..migration_inverters import apply_insights_description
+
             options = {k: v for k, v in self.config_entry.options.items() if k != CONF_INSIGHTS_READINGS}
             if user_input["keep"] == "insights":
-                for phase, conf in zip("abc", (CONF_INVERTER_OUTPUT_PHASE_A_ENTITY_ID,
-                                               CONF_INVERTER_OUTPUT_PHASE_B_ENTITY_ID,
-                                               CONF_INVERTER_OUTPUT_PHASE_C_ENTITY_ID)):
-                    options[conf] = own.get(f"power_{phase}") or own.get(f"current_{phase}")
-                options[CONF_INVERTER_INPUT_IS_GRID] = own.get("topology") == "series"
+                options = apply_insights_description(options, own)
             ir.async_delete_issue(self.hass, DOMAIN, f"inverter_readings_differ_{self.config_entry.entry_id}")
             return self.async_create_entry(data=options)
         return self.async_show_form(

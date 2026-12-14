@@ -3048,6 +3048,10 @@
                     }
                 }
             }
+        },
+        "import_failed": {
+            "title": "{title} ni bil uvožen",
+            "description": "Uvoz {title} v Load Juggler 3.0 ni uspel: {error}. Ostal je, kot je bil; uvoz se ponovi ob naslednjem zagonu."
         }
     },
     "exceptions": {

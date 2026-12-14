@@ -222,6 +222,14 @@ async def async_setup(hass: HomeAssistant, config: dict):
 
     await async_setup_component_parts(hass)
 
+    # 3.0.0: the old dynamic_ocpp_evse / load_insights entries become load_juggler ones, in the background
+    from .migration import legacy_entries
+
+    if legacy_entries(hass)[0]:
+        from .migration import async_import_all
+
+        hass.async_create_task(async_import_all(hass), "load_juggler import of the 2.x entries")
+
     async def handle_reset_service(call):
         """Handle the reset service call."""
         entry_id = call.data.get("entry_id")

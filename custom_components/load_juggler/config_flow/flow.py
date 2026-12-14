@@ -1042,6 +1042,14 @@ class LoadJugglerConfigFlow(SectionedFlowMixin, config_entries.ConfigFlow, domai
         hub is blanked BEFORE the already-configured abort - so a restart
         between entry creation and blanking still converges.
         """
+        if "legacy" in import_data:
+            # 3.0.0: one entry of the old dynamic_ocpp_evse / load_insights domains, already in the 3.1
+            # shape (migration.py); created as it is, under its old unique id where it had one
+            legacy = import_data["legacy"]
+            if legacy.get("unique_id"):
+                await self.async_set_unique_id(legacy["unique_id"])
+                self._abort_if_unique_id_configured()
+            return self.async_create_entry(title=legacy["title"], data=legacy["data"], options=legacy["options"])
         hub_entry_id = import_data.get("hub_entry_id")
         hub_entry = (
             self.hass.config_entries.async_get_entry(hub_entry_id)
