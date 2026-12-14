@@ -43,6 +43,7 @@ from homeassistant.util.json import load_json
 
 from .const import (
     GRID_PREFIX,
+    CONF_GRID_DEVICE,
     BASE_LOAD_GRID,
     CONF_BASE_LOAD,
     CONF_DETECTION,
@@ -99,6 +100,7 @@ from .core.detect import (
     offer_for_naming,
 )
 from ..phases import beside, match_meter_entities, share_split, voltage_votes
+from .runtime import InsightsSite, site_options
 from ..energy_prefs import SiteModel
 from .core.solar import array_rows
 from .autonaming import AutoNamer
@@ -156,10 +158,18 @@ def base_load_label(fleet, meter: str, phase: Optional[str]) -> str:
 
 @dataclass
 class RuntimeData:
-    """What a loaded entry runs - its ConfigEntry.runtime_data."""
-    coordinator: "InsightsCoordinator"
-    runner: "DetectionRunner"
+    """What a loaded Insights part runs - its ConfigEntry.runtime_data. Both parts reach both runtimes
+    through their hub's InsightsSite (insights/runtime.py); either is None while its part is missing."""
+    site: "InsightsSite"
     site_device_id: str
+
+    @property
+    def runner(self) -> Optional["DetectionRunner"]:
+        return self.site.detection
+
+    @property
+    def coordinator(self) -> Optional["InsightsCoordinator"]:
+        return self.site.forecasts
 
 
 def loaded(entry: Optional[ConfigEntry]) -> Optional[RuntimeData]:
@@ -173,14 +183,31 @@ def runner_of(entry: Optional[ConfigEntry]) -> Optional["DetectionRunner"]:
     return data.runner if data is not None else None
 
 
+def hub_grid_readings(hass: HomeAssistant, entry: ConfigEntry) -> dict:
+    """The grid readings of the hub's grid meter (3.0.0: one grid meter, on the hub), as CONF_DETECTION
+    keys - or the dashboard's grid meter when the hub names none. {} when neither has a device."""
+    from ..const import CONF_GRID_METER_DEVICE
+    from .runtime import hub_of
+
+    hub = hass.config_entries.async_get_entry(hub_of(entry) or "")
+    device = (hub.options or {}).get(CONF_GRID_METER_DEVICE) if hub is not None else None
+    if not device:
+        return {}
+    found = match_meter_entities(device_rows(hass, device), "grid")
+    return {CONF_GRID_DEVICE: device, **{f"{GRID_PREFIX}{k}": v for k, v in found.items()}}
+
+
 def named_load_energy(hass: HomeAssistant, entry: ConfigEntry, name: str) -> Optional[str]:
     """The entity - and so the statistic - a named load's energy is under: a
     load that IS a metered device is under that device's own meter."""
     runner = runner_of(entry)
-    meter = runner.metered_device(name) if runner is not None else None
+    if runner is None:
+        return None
+    meter = runner.metered_device(name)
     if meter:
         return runner.submeters[meter]["energy"]
-    return er.async_get(hass).async_get_entity_id("sensor", DOMAIN, load_uid(entry.entry_id, "energy", name))
+    # the named load's entities are the detection part's, whichever part asks
+    return er.async_get(hass).async_get_entity_id("sensor", DOMAIN, load_uid(runner.entry.entry_id, "energy", name))
 STORAGE_VERSION = 1
 # The DETECTOR's generation, separate from the store's format version: when
 # the algorithm changes shape, what it learned before is not comparable with
@@ -485,6 +512,7 @@ class DetectionRunner(DataUpdateCoordinator[None]):
         super().__init__(hass, _LOGGER, config_entry=entry, name=f"{DOMAIN} detection",
                          update_method=self._run, always_update=False)
         self.entry = entry
+        self._hub_grid: Optional[dict] = None
         # Meters below the main one come from the Energy dashboard, resolved once
         # per run: {name: {"fields": {...}, "parent": name|None, ...}}
         self.submeters: Dict[str, dict] = {}
@@ -610,7 +638,13 @@ class DetectionRunner(DataUpdateCoordinator[None]):
         # is harmless in storage and the fix has to hold for an entry written
         # by an older version that nobody re-saves. See
         # drop_stale_load_override for what it removes and why.
-        return drop_stale_load_override(dict(self.entry.options.get(CONF_DETECTION) or {}))
+        cfg = drop_stale_load_override(dict(self.entry.options.get(CONF_DETECTION) or {}))
+        if not any(k.startswith(GRID_PREFIX) and k != CONF_GRID_DEVICE for k in cfg):
+            if self._hub_grid is None:
+                # ponytail: read once per load of the part; a changed hub grid meter needs a reload of it
+                self._hub_grid = hub_grid_readings(self.hass, self.entry)
+            cfg.update(self._hub_grid)
+        return cfg
 
     async def _resolve_submeters(self) -> Dict[str, dict]:
         """Every individually metered device the Energy dashboard lists, with
@@ -680,7 +714,7 @@ class DetectionRunner(DataUpdateCoordinator[None]):
         sun exported (Andrej's site, 2026-10-21, until his inverter was entered by hand). A source that only
         has a total is spread over the grid meter's phases in equal shares, as an inverter's total is."""
         out: List[tuple] = []
-        if not self.entry.options.get(CONF_INVERTERS):
+        if not site_options(self.hass, self.entry).get(CONF_INVERTERS):
             phases = [p for p in PHASES if self.config.get(f"{GRID_PREFIX}power_{p}")] or list(PHASES)
             for fields in self._dashboard_arrays():
                 ids = {v for v in fields.values() if v}
@@ -692,7 +726,7 @@ class DetectionRunner(DataUpdateCoordinator[None]):
                 if rows:
                     out.append((rows, share))
             return out
-        for k, inv in enumerate(self.entry.options.get(CONF_INVERTERS) or []):
+        for k, inv in enumerate(site_options(self.hass, self.entry).get(CONF_INVERTERS) or []):
             for prefix, sign in (("", 1.0), (CONF_INV_INPUT_PREFIX, -1.0)):
                 cfg = {f"power_{p}": inv.get(f"{prefix}power_{p}") for p in PHASES}
                 total = inv.get(f"{prefix}power")
@@ -840,7 +874,7 @@ class DetectionRunner(DataUpdateCoordinator[None]):
         # array charging the battery through an MPPT never shows on the AC
         # side at all - so at Kozolec there is nothing for the dashboard's
         # view to find (2026-09-18).
-        configured = self.entry.options.get(CONF_INVERTERS) or []
+        configured = site_options(self.hass, self.entry).get(CONF_INVERTERS) or []
         if configured:
             out: List[Dict[str, str]] = []
             for inv in configured:
@@ -920,7 +954,7 @@ class DetectionRunner(DataUpdateCoordinator[None]):
         # every input the forecast is given, whatever it is linked to (the owner,
         # 2026-09-28: add the thermostat to the inputs first, and move it to
         # the device once the load it helped find is named)
-        read_ids = [e for e in self.entry.options.get(CONF_INPUT_ENTITIES) or []
+        read_ids = [e for e in site_options(self.hass, self.entry).get(CONF_INPUT_ENTITIES) or []
                     if e.split(".", 1)[0] in SWITCH_DOMAINS or e.split(".", 1)[0] in NUMBER_DOMAINS
                     or e.split(".", 1)[0] in STATE_DOMAINS]
         skip: set = set()
@@ -940,7 +974,7 @@ class DetectionRunner(DataUpdateCoordinator[None]):
             # every input's start row in one query: one per input was ~0.55 s of a pass at Home (19 inputs, 2026-11-09)
             self._input_starts = await self._start_rows(read_ids, since)
             await self._batch_inputs(read_ids, since, end)
-        for eid in self.entry.options.get(CONF_INPUT_ENTITIES) or []:
+        for eid in site_options(self.hass, self.entry).get(CONF_INPUT_ENTITIES) or []:
             domain = eid.split(".", 1)[0]
             if eid in skip:
                 continue
@@ -1737,7 +1771,7 @@ class DetectionRunner(DataUpdateCoordinator[None]):
         if any(self.config.get(f"{GRID_PREFIX}power_{p}") for p in PHASES):
             return True
         return any(inv.get("power") or any(inv.get(f"power_{p}") for p in PHASES)
-                   for inv in (self.entry.options.get(CONF_INVERTERS) or []))
+                   for inv in (site_options(self.hass, self.entry).get(CONF_INVERTERS) or []))
 
     async def async_start(self) -> None:
         # the file _write_store writes, or a Store wrote before it: the same envelope
@@ -2118,7 +2152,7 @@ class DetectionRunner(DataUpdateCoordinator[None]):
         (_on_state). Called again whenever the set grows; an entity first listened to now is seeded with its
         current state, its value before the first window. Live once the recorder has filled everything before
         listening began (_step)."""
-        inputs = set(self.entry.options.get(CONF_INPUT_ENTITIES) or [])
+        inputs = set(site_options(self.hass, self.entry).get(CONF_INPUT_ENTITIES) or [])
         want = set(self._wanted) | inputs
         if want == self._listening and self._unlisten is not None:
             return
@@ -2148,7 +2182,7 @@ class DetectionRunner(DataUpdateCoordinator[None]):
 
     @property
     def _input_ids(self) -> set:
-        return set(self.entry.options.get(CONF_INPUT_ENTITIES) or [])
+        return set(site_options(self.hass, self.entry).get(CONF_INPUT_ENTITIES) or [])
 
     @callback
     def _tick(self, _now) -> None:

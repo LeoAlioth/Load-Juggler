@@ -43,12 +43,22 @@ from .core.named import carry_reading
 from .core.profile import PART_MIN_WEEKS, Forecast
 from .core.scoring import LEADS, Ledger
 
+from .runtime import detection_entry_id, is_forecasts
+
 # the Pair library sensor's figures (counts, energy) are rewritten at most this often; what pairs exist and
 # their names at once (PairLibrarySensor._handle_coordinator_update). Policy: how fresh a card's counts are.
 LIBRARY_REFRESH_S = 600.0
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEntitiesCallback) -> None:
+    """A forecasts part's sensors, or a detection part's (3.0.0: the two are entries of their own)."""
+    if is_forecasts(entry):
+        await _setup_forecasts(hass, entry, add)
+    else:
+        await _setup_detection(hass, entry, add)
+
+
+async def _setup_forecasts(hass: HomeAssistant, entry: ConfigEntry, add: AddEntitiesCallback) -> None:
     coordinator: InsightsCoordinator = entry.runtime_data.coordinator
     # One sensor per thing forecast: the state is the prediction for the
     # coming hour, the attributes carry the rest - the horizon, the spread,
@@ -67,7 +77,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEnt
     # the first refresh does, rather than from that refresh: setup no longer
     # waits for it (2026-09-29), and each shows unavailable until it lands.
     # less this entry's own base loads (detection.base_load_entities), whose leftover device sensors go
-    based = base_load_entities(hass, entry.entry_id)
+    based = base_load_entities(hass, detection_entry_id(hass, entry) or "")
     site = SiteModel.from_prefs((await async_get_manager(hass)).data, ignore=based)
     for energy in based:
         for suffix in ("", "_room", "_rate", "_room_model"):
@@ -131,8 +141,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEnt
         if (ent.unique_id or "").startswith(f"{entry.entry_id}_heatnudge_") and ent.unique_id not in live:
             registry.async_remove(ent.entity_id)
     entities += [e for d in heat for e in (HeatIndexSensor(coordinator, entry, d), HeatScorecardSensor(coordinator, entry, d))]
+    add(entities)
+
+
+async def _setup_detection(hass: HomeAssistant, entry: ConfigEntry, add: AddEntitiesCallback) -> None:
     detection: DetectionRunner = entry.runtime_data.runner
-    entities += [DetectedLoadsSensor(detection, entry), PairLibrarySensor(detection, entry), UnknownLoadPowerSensor(detection, entry)]
+    site = SiteModel.from_prefs((await async_get_manager(hass)).data,
+                                ignore=base_load_entities(hass, entry.entry_id))
+    entities: list = [DetectedLoadsSensor(detection, entry), PairLibrarySensor(detection, entry), UnknownLoadPowerSensor(detection, entry)]
     entities += [BaseLoadSensor(detection, entry)]
     entities += _base_loads(hass, entry, detection)
     device_names = {d.label.casefold() for d in site.devices}

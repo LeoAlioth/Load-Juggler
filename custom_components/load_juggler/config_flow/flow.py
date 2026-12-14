@@ -70,6 +70,8 @@ from ..const import (
     ENTRY_TYPE_GROUP,
     ENTRY_TYPE_HUB,
     ENTRY_TYPE_INVERTER,
+    ENTRY_TYPE_DETECTION,
+    ENTRY_TYPE_FORECASTS,
     FIELD_OCPP_DEVICE,
     CONF_INVERTER_FEATURES,
     INVERTER_FEATURE_BATTERY,
@@ -166,6 +168,9 @@ _DEVICE_TYPE_BY_SETUP_TYPE = {
     "variable_load": DEVICE_TYPE_VARIABLE_LOAD,
     "group": DEVICE_TYPE_GROUP,
     "inverter": DEVICE_TYPE_INVERTER,
+    # the two Insights parts (3.0.0) - entry types of their own, chosen here like a device
+    ENTRY_TYPE_DETECTION: ENTRY_TYPE_DETECTION,
+    ENTRY_TYPE_FORECASTS: ENTRY_TYPE_FORECASTS,
 }
 
 # What charger_info lists as found, from the selected charger's payload.
@@ -227,6 +232,11 @@ class LoadJugglerConfigFlow(SectionedFlowMixin, config_entries.ConfigFlow, domai
             setup_type = user_input.get("setup_type")
             if setup_type == "hub":
                 return await self.async_step_hub_info()
+            if setup_type in (ENTRY_TYPE_DETECTION, ENTRY_TYPE_FORECASTS) and hubs:
+                if any(e.data.get(ENTRY_TYPE) == setup_type for e in self.hass.config_entries.async_entries(DOMAIN)):
+                    return self.async_abort(reason=f"already_configured_{setup_type}")
+                if not (await _energy_site(self.hass)).has_sources:
+                    return self.async_abort(reason="no_energy_dashboard")
             if setup_type in _DEVICE_TYPE_BY_SETUP_TYPE:
                 if not hubs:
                     errors["base"] = "no_hub_configured"
@@ -258,6 +268,8 @@ class LoadJugglerConfigFlow(SectionedFlowMixin, config_entries.ConfigFlow, domai
             options.append(
                 {"value": "group", "label": "Add Circuit Group (Shared Breaker)"}
             )
+            options.append({"value": ENTRY_TYPE_DETECTION, "label": "Add Load Detection (Insights)"})
+            options.append({"value": ENTRY_TYPE_FORECASTS, "label": "Add Forecasts (Insights)"})
 
         data_schema = vol.Schema(
             {
@@ -438,6 +450,8 @@ class LoadJugglerConfigFlow(SectionedFlowMixin, config_entries.ConfigFlow, domai
             DEVICE_TYPE_VARIABLE_LOAD: self.async_step_variable_load_config,
             DEVICE_TYPE_GROUP: self.async_step_group_config,
             DEVICE_TYPE_INVERTER: self.async_step_inverter_features,
+            ENTRY_TYPE_DETECTION: self.async_step_insights_part,
+            ENTRY_TYPE_FORECASTS: self.async_step_insights_part,
         }.get(self._data.get(CONF_DEVICE_TYPE), self.async_step_discover_chargers)
         return await first_step()
 
@@ -1346,8 +1360,33 @@ class LoadJugglerConfigFlow(SectionedFlowMixin, config_entries.ConfigFlow, domai
             last_step=True,
         )
 
+    async def async_step_insights_part(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.FlowResult:
+        """A load detection or forecasts part under the chosen hub: its name, and the forecasts' inputs."""
+        from ..insights.config_flow import _INPUT_KEYS, _inputs_schema, _single_weather_entity
+
+        part = self._data[CONF_DEVICE_TYPE]
+        default = "Load detection" if part == ENTRY_TYPE_DETECTION else "Forecasts"
+        if user_input is not None:
+            options = {k: v for k, v in user_input.items() if k in _INPUT_KEYS and v}
+            return self.async_create_entry(
+                title=user_input[CONF_NAME],
+                data={ENTRY_TYPE: part, CONF_HUB_ENTRY_ID: self._data[CONF_HUB_ENTRY_ID], CONF_NAME: user_input[CONF_NAME]},
+                options=options,
+            )
+        schema = {vol.Required(CONF_NAME, default=default): str}
+        if part == ENTRY_TYPE_FORECASTS:
+            schema.update(_inputs_schema({"weather_entity": _single_weather_entity(self.hass)}))
+        return self.async_show_form(step_id="insights_part", data_schema=vol.Schema(schema))
+
     @staticmethod
     @callback
     def async_get_options_flow(config_entry: config_entries.ConfigEntry):
-        """Get the options flow for this handler."""
+        """Get the options flow for this handler: an Insights part has its own (3.0.0)."""
+        part = config_entry.data.get(ENTRY_TYPE)
+        if part in (ENTRY_TYPE_DETECTION, ENTRY_TYPE_FORECASTS):
+            from ..insights.config_flow import DetectionOptionsFlow, ForecastsOptionsFlow
+
+            return DetectionOptionsFlow() if part == ENTRY_TYPE_DETECTION else ForecastsOptionsFlow()
         return LoadJugglerOptionsFlow()

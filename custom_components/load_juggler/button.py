@@ -20,6 +20,12 @@ _LOGGER = logging.getLogger(__name__)
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback):
     """Set up the button entity."""
+    from .insights.runtime import is_part
+
+    if is_part(entry):  # an Insights part: its own platform (3.0.0)
+        from .insights import button as part
+
+        return await part.async_setup_entry(hass, entry, async_add_entities)
     entry_type = entry.data.get(ENTRY_TYPE)
     if entry_type != ENTRY_TYPE_LOAD:
         _LOGGER.debug("Skipping button setup for non-load entry: %s", entry.title)

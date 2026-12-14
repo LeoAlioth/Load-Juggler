@@ -119,6 +119,12 @@ async def async_get_config_entry_diagnostics(
     hass: HomeAssistant, entry: ConfigEntry
 ) -> dict:
     """The whole site, from whichever entry the user pressed the button on."""
+    from .insights.runtime import is_part
+
+    if is_part(entry):  # an Insights part: its own platform (3.0.0)
+        from .insights import diagnostics as part
+
+        return await part.async_get_config_entry_diagnostics(hass, entry)
     domain_data = hass.data.get(DOMAIN, {}) or {}
 
     # The RELEASE that produced these numbers, from manifest.json. Not the

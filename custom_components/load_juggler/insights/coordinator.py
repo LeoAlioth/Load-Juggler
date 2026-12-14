@@ -90,6 +90,7 @@ from .core.covariates import interpolate_hourly, with_current_point
 from .core.detect import site_topology
 from .core import heatnudge, snow
 from .core.grid import GridForecast, build as build_grid
+from .runtime import site_options
 from .detection import base_load_entities, named_load_energy
 from .core.planning import absorption_rate, base_consumption, leave_out, plan_all, room_from_series, spread_evenly, sun_window
 from ..energy_prefs import SiteModel
@@ -278,7 +279,7 @@ class InsightsCoordinator(DataUpdateCoordinator):
         series = {sid: _rows_to_samples(rows.get(sid, []), now.tzinfo) for sid in ids}
 
         # --- the temperature pair: sensor history, weather-entity horizon ---
-        opts = self.config_entry.options if self.config_entry else {}
+        opts = site_options(self.hass, self.config_entry) if self.config_entry else {}
         temp_entity = opts.get(CONF_OUTDOOR_TEMPERATURE_ENTITY)
         weather_entity = opts.get(CONF_WEATHER_ENTITY)
         temps_hist: Dict[float, float] = {}
@@ -745,7 +746,7 @@ class InsightsCoordinator(DataUpdateCoordinator):
         if self.data is None or self._plan_inputs is None:
             return
         try:
-            plan = self._plan(*self._plan_inputs, self.config_entry.options)
+            plan = self._plan(*self._plan_inputs, site_options(self.hass, self.config_entry))
         except Exception:  # noqa: BLE001 - the last readings stand
             _LOGGER.exception("SOC planning failed; keeping its last readings")
             return
@@ -820,7 +821,7 @@ class InsightsCoordinator(DataUpdateCoordinator):
     def _raw_entries(self, site: SiteModel) -> list:
         """The solar forecast entries the correction starts from: the options page's choice, else the
         dashboard's linked entries - never Load Insights itself, which may be the dashboard's forecast now."""
-        opts = self.config_entry.options if self.config_entry else {}
+        opts = site_options(self.hass, self.config_entry) if self.config_entry else {}
         own = self.config_entry.entry_id if self.config_entry else None
         ids = opts.get(CONF_SOLAR_RAW_ENTRIES) or site.solar_forecast_entries or []
         entries = (self.hass.config_entries.async_get_entry(i) for i in ids if i != own)
@@ -844,7 +845,7 @@ class InsightsCoordinator(DataUpdateCoordinator):
     async def _raw_arrays(self, site: SiteModel, now: datetime) -> List[snow.Array]:
         """One Array per raw forecast entry: its hourly kWh and its geometry (tilt = declination, compass
         azimuth, a multi-array entry's lists averaged; the options page's tilt and due south without)."""
-        opts = self.config_entry.options if self.config_entry else {}
+        opts = site_options(self.hass, self.config_entry) if self.config_entry else {}
         out = []
         for entry in self._raw_entries(site):
             try:
@@ -891,7 +892,7 @@ class InsightsCoordinator(DataUpdateCoordinator):
         t = now.timestamp()
         if cached and t - cached[0] < WEATHER_TTL_S:
             return cached[1], None
-        opts = self.config_entry.options if self.config_entry else {}
+        opts = site_options(self.hass, self.config_entry) if self.config_entry else {}
         days = min(16, int(opts.get(CONF_PLAN_DAYS, PLAN_DEFAULTS[CONF_PLAN_DAYS])) + 2)
         try:
             payload = await self._fetch_weather(lat, lon, tilt, azimuth, days, getattr(now.tzinfo, "key", "auto"))

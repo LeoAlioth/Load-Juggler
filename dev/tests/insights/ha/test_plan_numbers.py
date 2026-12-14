@@ -15,7 +15,8 @@ from custom_components.load_juggler.insights.number import PLAN_NUMBERS, PlanNum
 def setup(options):
     calls = []
     coord = NS(options_seen=dict(options), async_replan=lambda: calls.append("replan"))
-    entry = NS(entry_id="e1", options=dict(options), runtime_data=NS(coordinator=coord))
+    # the sliders are the forecasts part's (3.0.0)
+    entry = NS(entry_id="e1", data={"entry_type": "forecasts"}, options=dict(options), runtime_data=NS(coordinator=coord))
 
     async def reload(entry_id):
         calls.append("reload")

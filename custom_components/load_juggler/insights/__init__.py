@@ -36,6 +36,8 @@ from .detection import DetectionRunner, RuntimeData, area_id, loaded, runner_of
 from .core.inputs import migrate_inputs, relink
 from ..energy_prefs import SiteModel
 from .core.renames import follow_renames
+from .runtime import hub_of, is_forecasts, is_part, site_of
+from ..const import ENTRY_TYPE, ENTRY_TYPE_DETECTION
 from .repairs import async_dashboard_renamed
 
 _LOGGER = logging.getLogger(__name__)
@@ -49,16 +51,17 @@ PLAN_LIVE_KEYS = frozenset({CONF_PLAN_FULL_SOC, CONF_PLAN_MINIMUM_FLOOR, CONF_PL
 
 
 def _loaded(hass: HomeAssistant) -> ConfigEntry | None:
-    """The loaded entry these services act on - the integration rather than
-    one entity, and a site has exactly one (single_config_entry)."""
-    return next(iter(hass.config_entries.async_loaded_entries(DOMAIN)), None)
+    """The loaded load detection part these services act on - a Home Assistant has at most one."""
+    return next((e for e in hass.config_entries.async_loaded_entries(DOMAIN)
+                 if e.data.get(ENTRY_TYPE) == ENTRY_TYPE_DETECTION), None)
 
 
-async def async_setup(hass: HomeAssistant, config) -> bool:
-    """Register the services once, whatever entries come and go."""
+async def async_setup_component_parts(hass: HomeAssistant) -> bool:
+    """Register the Insights services and the rename listener once, whatever entries come and go
+    (called from the integration's async_setup)."""
     # The cards are registered once for the whole integration (cards.py).
     async def _reset_detection(call) -> None:
-        if (entry := _loaded(hass)) is not None:
+        if (entry := _loaded(hass)) is not None and entry.runtime_data.runner is not None:
             await entry.runtime_data.runner.async_reset(forget_names=bool(call.data.get("forget_names", False)))
 
     async def _name_load(call) -> None:
@@ -137,9 +140,14 @@ async def async_setup(hass: HomeAssistant, config) -> bool:
         renames = dict(pending)
         pending.clear()
         for entry in hass.config_entries.async_entries(DOMAIN):
+            if not is_part(entry):
+                continue        # hubs and loads follow renames on Load Juggler's own listener
             if (rt := loaded(entry)) is not None:
-                await rt.runner.async_follow_renames(renames)
-                await rt.coordinator.async_follow_renames(renames)
+                if is_forecasts(entry):
+                    if rt.coordinator is not None:
+                        await rt.coordinator.async_follow_renames(renames)
+                elif rt.runner is not None:
+                    await rt.runner.async_follow_renames(renames)
             data, options = follow_renames(dict(entry.data), renames), follow_renames(dict(entry.options), renames)
             if data != dict(entry.data) or options != dict(entry.options):
                 _LOGGER.info("Following renamed entities in %s: %s", entry.title, renames)
@@ -230,15 +238,23 @@ def _migrate_plan(hass: HomeAssistant, entry: ConfigEntry, site: SiteModel) -> d
     return options
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    moved = _migrate_plan(hass, entry, SiteModel.from_prefs((await async_get_manager(hass)).data))
-    moved = migrate_inputs(moved)
-    if moved != dict(entry.options):
-        # before the update listener exists, so this does not reload
-        hass.config_entries.async_update_entry(entry, options=moved)
-    coordinator = InsightsCoordinator(hass, entry)
-    detection = DetectionRunner(hass, entry)
-    await detection.async_start()
+async def async_setup_part(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Set up a load detection or a forecasts part (3.0.0: the two are children of a hub). Each registers
+    its runtime in the hub's InsightsSite, where the other finds it."""
+    site = site_of(hass, hub_of(entry))
+    coordinator = None
+    if is_forecasts(entry):
+        moved = _migrate_plan(hass, entry, SiteModel.from_prefs((await async_get_manager(hass)).data))
+        moved = migrate_inputs(moved)
+        if moved != dict(entry.options):
+            # before the update listener exists, so this does not reload
+            hass.config_entries.async_update_entry(entry, options=moved)
+        coordinator = InsightsCoordinator(hass, entry)
+        site.forecasts, site.forecasts_entry = coordinator, entry
+    else:
+        detection = DetectionRunner(hass, entry)
+        site.detection, site.detection_entry = detection, entry
+        await detection.async_start()
     # The site device exists before any entity, so the per-device and
     # per-load devices can point at it with via_device_id - the registry's own
     # id. The old tuple form (`via_device`) is deprecated and breaks in
@@ -247,16 +263,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         config_entry_id=entry.entry_id,
         identifiers={(DOMAIN, entry.entry_id)},
         name=entry.data.get(CONF_NAME, DEFAULT_NAME),
-        manufacturer="Load Insights",
-        model="Site",
+        manufacturer="Load Juggler",
+        model="Forecasts" if coordinator is not None else "Load detection",
         # wherever the grid meter lives, rather than floating unassigned
         suggested_area=_area_of_the_meter(hass, SiteModel.from_prefs((await async_get_manager(hass)).data)),
     )
-    entry.runtime_data = RuntimeData(coordinator, detection, site_device.id)
+    entry.runtime_data = RuntimeData(site, site_device.id)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    coordinator.options_seen = dict(entry.options)
     entry.async_on_unload(entry.add_update_listener(_async_options_changed))
     _prune_empty_devices(hass, entry)
+    if coordinator is None:
+        return True
+    coordinator.options_seen = dict(entry.options)
     # The first forecast reads weeks of statistics and fits every device, and
     # Home Assistant's start waited on it every time ("Waiting for
     # integrations to complete setup: load_insights"). The entities exist
@@ -312,7 +330,10 @@ async def _async_options_changed(hass: HomeAssistant, entry: ConfigEntry) -> Non
     """A changed input is a different model: reload rather than patch - except a change to the
     planning sliders' options alone (PLAN_LIVE_KEYS), which only re-plans: a slider must not restart
     the detector each time it moves (the owner, 2026-12-11)."""
-    coordinator = entry.runtime_data.coordinator
+    coordinator = entry.runtime_data.coordinator if is_forecasts(entry) else None
+    if coordinator is None:
+        await hass.config_entries.async_reload(entry.entry_id)
+        return
     old, new = coordinator.options_seen, dict(entry.options)
     changed = {k for k in old.keys() | new.keys() if old.get(k) != new.get(k)}
     coordinator.options_seen = new
@@ -322,14 +343,20 @@ async def _async_options_changed(hass: HomeAssistant, entry: ConfigEntry) -> Non
     await hass.config_entries.async_reload(entry.entry_id)
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+async def async_unload_part(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if ok:
-        await entry.runtime_data.coordinator.async_shutdown()
-        await entry.runtime_data.runner.async_stop()
+        site = site_of(hass, hub_of(entry))
+        if is_forecasts(entry):
+            await site.forecasts.async_shutdown()
+            site.forecasts = site.forecasts_entry = None
+        else:
+            await site.detection.async_stop()
+            site.detection = site.detection_entry = None
     return ok
 
 
-async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    from .autonaming import async_remove_dashboard
-    await async_remove_dashboard(hass, entry.entry_id)
+async def async_remove_part(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    if not is_forecasts(entry):
+        from .autonaming import async_remove_dashboard
+        await async_remove_dashboard(hass, entry.entry_id)

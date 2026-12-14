@@ -70,6 +70,12 @@ _LOGGER = logging.getLogger(__name__)
 
 async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry, async_add_entities: AddEntitiesCallback):
     """Set up the number entities."""
+    from .insights.runtime import is_part
+
+    if is_part(config_entry):  # an Insights part: its own platform (3.0.0)
+        from .insights import number as part
+
+        return await part.async_setup_entry(hass, config_entry, async_add_entities)
     entry_type = config_entry.data.get(ENTRY_TYPE)
     name = config_entry.data.get(CONF_NAME, "Site Load Management")
     entity_id = config_entry.data.get(CONF_ENTITY_ID, "site_load_management")

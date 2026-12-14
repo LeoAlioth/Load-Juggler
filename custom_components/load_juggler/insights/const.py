@@ -284,3 +284,20 @@ JUGGLER_MODE_SUFFIX = "_operating_mode"      # the load's operating-mode select
 # Heat nudge, shadow mode (insights/heatnudge.py; the "Heat devices" options page): a list of
 # {name, source, kind, target, target_entity, activity_entity}, read with heatnudge.parse_devices.
 CONF_HEAT_DEVICES = "heat_devices"
+
+# Which part keeps which option (3.0.0): the detection entry, the forecasts entry, or the hub (the site).
+# CONF_DETECTION holds the meters' readings, the grid's among them (GRID_PREFIX, filled from the hub's grid
+# meter when not set - detection.DetectionRunner.config); CONF_INVERTERS sits on the hub until the
+# inverter entries take it over.
+DETECTION_KEYS = frozenset({CONF_DETECTION, CONF_PAIR_REVISION})
+FORECASTS_KEYS = frozenset({
+    CONF_WEATHER_ENTITY, CONF_OUTDOOR_TEMPERATURE_ENTITY, CONF_CALENDAR_ENTITIES, CONF_INPUT_ENTITIES,
+    CONF_BATTERY_CAPACITY_ENTITY, CONF_INPUT_LINKS, CONF_FORECAST_EXCLUDE,
+    CONF_PLAN_DAYS, CONF_PLAN_PRODUCTION_SCALE, CONF_PLAN_CONSUMPTION_SCALE, CONF_PLAN_FULL_SOC,
+    CONF_PLAN_FULL_SOC_ENTITY, CONF_PLAN_MINIMUM_FLOOR, CONF_PLAN_MINIMUM_CAP, CONF_PLAN_TARGET_OFFSET,
+    CONF_PLAN_TARGET_MARGIN, CONF_PLAN_HOLD_ABOVE_MINIMUM, CONF_PLAN_SPREAD, CONF_PLAN_EXPORT_LIMIT,
+    CONF_PLAN_EXCLUDE_MAX, CONF_PLAN_EXCLUDE_MIN, CONF_PLAN_CHARGERS_SEEDED,
+    CONF_SOLAR_CORRECTION, CONF_SOLAR_RAW_ENTRIES, CONF_SOLAR_LIMIT_ENTITIES, CONF_SOLAR_DEFAULT_TILT,
+    CONF_HEAT_DEVICES,
+})
+SITE_KEYS = frozenset({CONF_INVERTERS})

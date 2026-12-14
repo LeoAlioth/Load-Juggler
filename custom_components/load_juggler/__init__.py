@@ -89,6 +89,8 @@ from .const import (
     SITE_TYPE_GRID_TIED,
     CONF_MAIN_BREAKER_RATING,
     ENTRY_TYPE_INVERTER,
+    ENTRY_TYPE_DETECTION,
+    ENTRY_TYPE_FORECASTS,
     EVSE_RT_CLEAR_PAUSE,
     EVSE_RT_COMMANDED_LIMIT,
     MIGRATE_PLUG_SOLAR_ONLY_FLAG,
@@ -124,6 +126,9 @@ PLATFORMS = {
     ENTRY_TYPE_GROUP: ["sensor"],
     # Sensors plus the write-control opt-in switches
     ENTRY_TYPE_INVERTER: ["sensor", "switch"],
+    # the two Insights parts forward to insights/'s own platforms (insights.PLATFORMS), not these
+    ENTRY_TYPE_DETECTION: [],
+    ENTRY_TYPE_FORECASTS: [],
 }
 
 # Define the config schema
@@ -510,6 +515,11 @@ async def async_setup(hass: HomeAssistant, config: dict):
     except Exception:  # noqa: BLE001 - a card that will not load must not stop the integration
         _LOGGER.exception("Load Juggler dashboard cards not registered")
 
+    # Insights: its services and the rename listener of its two parts, once
+    from .insights import async_setup_component_parts
+
+    await async_setup_component_parts(hass)
+
     async def handle_reset_service(call):
         """Handle the reset service call."""
         entry_id = call.data.get("entry_id")
@@ -850,7 +860,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
     # Every child entry needs its hub up first. HA sets up config entries
     # concurrently in arbitrary order, so the hub may not be ready yet -
     # ConfigEntryNotReady has HA retry the child once it has finished.
-    if entry_type in (ENTRY_TYPE_LOAD, ENTRY_TYPE_GROUP, ENTRY_TYPE_INVERTER):
+    if entry_type in (ENTRY_TYPE_LOAD, ENTRY_TYPE_GROUP, ENTRY_TYPE_INVERTER, ENTRY_TYPE_DETECTION,
+                      ENTRY_TYPE_FORECASTS):
         hub_entry_id = entry.data.get(CONF_HUB_ENTRY_ID)
         if hub_entry_id not in hass.data[DOMAIN]["hubs"]:
             raise ConfigEntryNotReady(
@@ -865,6 +876,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
         await _setup_group_entry(hass, entry)
     elif entry_type == ENTRY_TYPE_INVERTER:
         await _setup_inverter_entry(hass, entry)
+    elif entry_type in (ENTRY_TYPE_DETECTION, ENTRY_TYPE_FORECASTS):
+        # the part keeps its own options listener (insights._async_options_changed)
+        from .insights import async_setup_part
+
+        return await async_setup_part(hass, entry)
 
     # Strip the persisted flag now that the select has had its chance: platform
     # setup above is awaited, so the select already ran async_added_to_hass.
@@ -1126,6 +1142,10 @@ async def _migrate_hub_entities_if_needed(hass: HomeAssistant, entry: ConfigEntr
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry):
     """Unload a Load Juggler config entry."""
     entry_type = entry.data.get(ENTRY_TYPE, ENTRY_TYPE_HUB)
+    if entry_type in (ENTRY_TYPE_DETECTION, ENTRY_TYPE_FORECASTS):
+        from .insights import async_unload_part
+
+        return await async_unload_part(hass, entry)
     domain_data = hass.data[DOMAIN]
 
     if entry_type == ENTRY_TYPE_HUB:
@@ -1164,3 +1184,16 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry):
         domain_data.get("inverters", {}).pop(entry.entry_id, None)
 
     return True
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """An Insights part takes its auto-naming dashboard with it."""
+    if entry.data.get(ENTRY_TYPE) in (ENTRY_TYPE_DETECTION, ENTRY_TYPE_FORECASTS):
+        from .insights import async_remove_part
+
+        await async_remove_part(hass, entry)
+
+
+async def async_remove_config_entry_device(hass: HomeAssistant, entry: ConfigEntry, device) -> bool:
+    """An Insights part's device may be deleted from the UI: its entities come back if the thing still exists."""
+    return entry.data.get(ENTRY_TYPE) in (ENTRY_TYPE_DETECTION, ENTRY_TYPE_FORECASTS)

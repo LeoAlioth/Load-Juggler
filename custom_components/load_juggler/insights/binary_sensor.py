@@ -13,10 +13,15 @@ from .const import CONF_HEAT_DEVICES
 from .detection import DetectionRunner
 from .core.detect import ref_label
 from .core.heatnudge import parse_devices
+from .runtime import is_forecasts
 from .sensor import _child_device, _forget, heat_uid
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEntitiesCallback) -> None:
+    if is_forecasts(entry):
+        add([HeatNudgeNow(entry.runtime_data.coordinator, entry, d)
+             for d in parse_devices(entry.options.get(CONF_HEAT_DEVICES))])
+        return
     runner: DetectionRunner = entry.runtime_data.runner
     entities = []
     for name in runner.fleet.entity_names():
@@ -24,8 +29,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEnt
             _forget(hass, "binary_sensor", _running_uid(entry.entry_id, name))
         else:
             entities.append(NamedLoadRunning(runner, entry, name))
-    entities += [HeatNudgeNow(entry.runtime_data.coordinator, entry, d)
-                 for d in parse_devices(entry.options.get(CONF_HEAT_DEVICES))]
     add(entities)
 
 

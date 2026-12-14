@@ -27,13 +27,15 @@ from .detection import DetectionRunner
 from .sensor import on_site
 
 
+from .runtime import is_forecasts
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEntitiesCallback) -> None:
-    coordinator: InsightsCoordinator = entry.runtime_data.coordinator
-    entities: list[ButtonEntity] = [RefreshButton(entry, coordinator)]
+    if is_forecasts(entry):
+        add([RefreshButton(entry, entry.runtime_data.coordinator)])
+        return
     runner: DetectionRunner = entry.runtime_data.runner
     if runner.enabled:
-        entities.append(ResetDetectionButton(entry, runner))
-    add(entities)
+        add([ResetDetectionButton(entry, runner)])
 
 
 class _Base(ButtonEntity):

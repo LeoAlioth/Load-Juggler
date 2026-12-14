@@ -424,38 +424,9 @@ def _plan_schema(current: dict, devices: dict) -> dict:
     return out
 
 
-class LoadInsightsConfigFlow(SectionedFlowMixin, config_entries.ConfigFlow, domain=DOMAIN):
-    VERSION = 1
-    GROUPS = CONFIG_GROUPS
-
-    @staticmethod
-    @callback
-    def async_get_options_flow(config_entry):
-        return LoadInsightsOptionsFlow()
-
-    async def async_step_user(self, user_input: dict[str, Any] | None = None):
-        # a second entry is turned away before this runs: single_config_entry
-        manager = await async_get_manager(self.hass)
-        site = SiteModel.from_prefs(manager.data)
-        if not site.has_sources:
-            return self.async_abort(reason="no_energy_dashboard")
-
-        if user_input is not None:
-            data = {CONF_NAME: user_input[CONF_NAME]}
-            options = {k: v for k, v in user_input.items() if k in _INPUT_KEYS and v}
-            return self.async_create_entry(title=data[CONF_NAME], data=data, options=options)
-
-        s = site.summary()
-        schema = {vol.Required(CONF_NAME, default=DEFAULT_NAME): str}
-        schema.update(_inputs_schema({CONF_WEATHER_ENTITY: _single_weather_entity(self.hass)}))
-        return self.async_show_form(
-            step_id="user",
-            data_schema=vol.Schema(schema),
-            description_placeholders={
-                "grid": str(s["grid"]), "solar": str(s["solar"]), "battery": str(s["battery"]),
-                "devices": str(s["devices"]), "forecasts": str(s["forecasts"]),
-            },
-        )
+# Insights' own ConfigFlow is gone (3.0.0): the two parts are created through Load Juggler's flow
+# (config_flow/flow.py, async_step_insights_part). A second ConfigFlow subclass for the domain would
+# replace Load Juggler's flow handler the moment this module is imported.
 
 
 class LoadInsightsOptionsFlow(SectionedFlowMixin, config_entries.OptionsFlow):
@@ -472,12 +443,10 @@ class LoadInsightsOptionsFlow(SectionedFlowMixin, config_entries.OptionsFlow):
         self._pending_links: dict | None = None   # what Done relinks and links - see _links
         self._linking: str | None = None
 
+    MENU: tuple = ()     # each part's pages (3.0.0): DetectionOptionsFlow, ForecastsOptionsFlow
+
     async def async_step_init(self, user_input: dict[str, Any] | None = None):
-        return self.async_show_menu(
-            step_id="init",
-            menu_options=["overview", "inputs", "input_links", "suggested_inputs", "plan", "solar", "heat", "detection",
-                          "grid", "inverters", "naming"],
-        )
+        return self.async_show_menu(step_id="init", menu_options=list(self.MENU))
 
     async def async_step_overview(self, user_input: dict[str, Any] | None = None):
         """What it sees right now, read-only.
@@ -1150,3 +1119,15 @@ class LoadInsightsOptionsFlow(SectionedFlowMixin, config_entries.OptionsFlow):
                     options=[selector.SelectOptionDict(value=v, label=label) for label, v in rows],
                     multiple=True, mode=selector.SelectSelectorMode.LIST))}),
         )
+
+
+class DetectionOptionsFlow(LoadInsightsOptionsFlow):
+    """The load detection part's pages. The grid meter is the hub's, the inverters are inverter entries."""
+
+    MENU = ("overview", "detection", "naming", "reset_detection")
+
+
+class ForecastsOptionsFlow(LoadInsightsOptionsFlow):
+    """The forecasts part's pages."""
+
+    MENU = ("overview", "inputs", "input_links", "suggested_inputs", "plan", "solar", "heat")

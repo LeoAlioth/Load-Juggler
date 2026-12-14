@@ -22,6 +22,8 @@ from ..energy_prefs import SiteModel
 from .sensor import on_site
 
 # (translation key, option, min, max): the options page's own ranges (config_flow._plan_fields)
+from .runtime import detection_entry_id, is_forecasts
+
 PLAN_NUMBERS = (
     ("plan_full_soc", CONF_PLAN_FULL_SOC, 50, 100),
     ("plan_top_buffer", CONF_PLAN_TARGET_MARGIN, 0, 50),
@@ -31,7 +33,10 @@ PLAN_NUMBERS = (
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEntitiesCallback) -> None:
     # only where the planning sensors exist (sensor.async_setup_entry): a sun forecast and the pack's size
-    site = SiteModel.from_prefs((await async_get_manager(hass)).data, ignore=base_load_entities(hass, entry.entry_id))
+    if not is_forecasts(entry):
+        return
+    site = SiteModel.from_prefs((await async_get_manager(hass)).data,
+                                ignore=base_load_entities(hass, detection_entry_id(hass, entry) or ""))
     if site.solar_forecast_entries and (site.battery_capacity_kwh or entry.options.get(CONF_BATTERY_CAPACITY_ENTITY)):
         add([PlanNumber(entry, *n) for n in PLAN_NUMBERS])
 

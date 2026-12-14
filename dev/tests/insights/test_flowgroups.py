@@ -51,7 +51,8 @@ def test_no_field_is_in_two_sections():
 
 def test_the_form_code_uses_the_groups():
     src = (BASE / "config_flow.py").read_text(encoding="utf-8")
-    assert "GROUPS = OPTIONS_GROUPS" in src and "GROUPS = CONFIG_GROUPS" in src
+    # the parts are created through Load Juggler's flow since 3.0.0; their options pages keep the groups
+    assert "GROUPS = OPTIONS_GROUPS" in src
 
 
 if __name__ == "__main__":

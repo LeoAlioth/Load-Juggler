@@ -25,6 +25,9 @@ ENTRY_TYPE_GROUP = "group"
 # their own options, so the one-time auto-import of an old hub's fields is a
 # verbatim key copy.
 ENTRY_TYPE_INVERTER = "inverter"
+# The two Insights parts (3.0.0): at most one of each per Home Assistant, each under a hub.
+ENTRY_TYPE_DETECTION = "detection"
+ENTRY_TYPE_FORECASTS = "forecasts"
 
 # configuration keys - common
 CONF_NAME = "name"
