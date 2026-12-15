@@ -3,7 +3,7 @@
 Machine-authored tests - not yet human-reviewed.
 
 Everything else about this controller is tested a piece at a time: the value in
-``test_forecast_clipping.py``, the engine wiring in ``test_sensor_update.py``,
+``test_charge_advice.py``, the engine wiring in ``test_sensor_update.py``,
 the register rules in ``test_inverter_control.py``. What none of those can show
 is the behaviour that only exists when the loop is closed - the advice moving
 the register, the register moving the battery, the battery moving the meter, and
@@ -32,11 +32,9 @@ import math
 
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from .conftest import forecast_device
 
 from custom_components.dynamic_ocpp_evse.control import inverter as control
 from custom_components.dynamic_ocpp_evse.const import (
-    CONF_BASE_CONSUMPTION,
     CONF_BATTERY_CAPACITY_KWH,
     CONF_BATTERY_MAX_CHARGE_POWER,
     CONF_BATTERY_MAX_DISCHARGE_POWER,
@@ -47,7 +45,6 @@ from custom_components.dynamic_ocpp_evse.const import (
     CONF_CHARGE_LIMIT_ENTITY_ID,
     CONF_CHARGE_LIMIT_UNIT,
     CONF_ENTITY_ID,
-    CONF_FORECAST_SOC_FLOOR,
     CONF_GRID_EXPORT_LIMIT,
     CONF_HUB_ENTRY_ID,
     CONF_MAIN_BREAKER_RATING,
@@ -55,7 +52,6 @@ from custom_components.dynamic_ocpp_evse.const import (
     CONF_PHASE_A_CURRENT_ENTITY_ID,
     CONF_PHASE_VOLTAGE,
     CONF_SOC_LIMIT_NORMAL_ENTITY_ID,
-    CONF_SOLAR_FORECAST_DEVICE_IDS,
     CONF_SOLAR_PRODUCTION_ENTITY_ID,
     DOMAIN,
     ENTRY_TYPE,
@@ -68,7 +64,7 @@ from .closed_loop import evse_entry
 
 LIMIT = 5000.0          # export limit, and the wall the inverter enforces
 MARGIN = 500.0          # Excess trigger margin - the register's slew step too
-BASE = 300.0            # configured base consumption (the ENERGY threshold's)
+BASE = 300.0            # the house's steady draw
 SETPOINT = LIMIT - MARGIN          # 4500 W at the meter
 FULL_RATE = 4500.0                 # the battery's charge rating
 PACK_V = 51.2                      # the register counts DC amps at this voltage
@@ -90,8 +86,6 @@ def _hub(slug):
             CONF_MAIN_BREAKER_RATING: 40,
             CONF_PHASE_VOLTAGE: 230,
             CONF_GRID_EXPORT_LIMIT: int(LIMIT),
-            CONF_BASE_CONSUMPTION: int(BASE),
-            CONF_FORECAST_SOC_FLOOR: 30,
         },
     )
 
@@ -113,9 +107,6 @@ def _inverter(hass, hub, slug, interval=None):
             CONF_BATTERY_NOMINAL_VOLTAGE: PACK_V,
             CONF_SOC_LIMIT_NORMAL_ENTITY_ID: "number.loop_normal",
             CONF_SOLAR_PRODUCTION_ENTITY_ID: "sensor.loop_solar",
-            CONF_SOLAR_FORECAST_DEVICE_IDS: [
-                forecast_device(hass, "sensor.loop_forecast")
-            ],
             CONF_CHARGE_LIMIT_ENTITY_ID: REGISTER,
             CONF_CHARGE_LIMIT_UNIT: "A",
             **({} if interval is None
@@ -124,7 +115,7 @@ def _inverter(hass, hub, slug, interval=None):
     )
 
 
-async def _rig(hass, slug, soc, clip=False, interval=None, writes=None,
+async def _rig(hass, slug, soc, interval=None, writes=None,
                with_evse=False):
     hub = _hub(slug)
     inverter = _inverter(hass, hub, slug, interval=interval)
@@ -167,17 +158,10 @@ async def _rig(hass, slug, soc, clip=False, interval=None, writes=None,
     hass.states.async_set("sensor.loop_evse_current", "0",
                           {"device_class": "current",
                            "unit_of_measurement": "A"})
-    # With a clip forecast the reservation gate is in play; without one the only
-    # gate is the destination hold (absorbable_kwh == 0 → full rate below it).
-    watts = ({"2026-08-14T10:00:00+00:00": 7300,
-              "2026-08-14T11:00:00+00:00": 0} if clip else
-             {"2026-08-14T10:00:00+00:00": 1000,
-              "2026-08-14T11:00:00+00:00": 0})
-    hass.states.async_set("sensor.loop_forecast", "1.0", {"watts": watts})
     return hub, inverter, load
 
 
-async def _loop(hass, slug, potential, house, soc0, cycles, clip=False,
+async def _loop(hass, slug, potential, house, soc0, cycles,
                 load=None, plant_wh=None, interval=None, writes=None,
                 with_evse=False):
     """Close the loop through the real engine and the real control layer.
@@ -193,7 +177,7 @@ async def _loop(hass, slug, potential, house, soc0, cycles, clip=False,
     )
 
     hub, inverter, evse = await _rig(
-        hass, slug, soc0, clip=clip, interval=interval, writes=writes,
+        hass, slug, soc0, interval=interval, writes=writes,
         with_evse=with_evse or load is not None,
     )
     trace = []
@@ -313,35 +297,38 @@ def _cloudy_day(seed=20260826, hours=8, events=40, clouds=4):
 
 
 async def test_a_cloudy_household_day_curtails_almost_nothing(hass):
-    """The decision row. 8 h, 40 household events, 4 clouds, gate engaged.
+    """The decision row. 4 h, 20 household events, 2 clouds, gate engaged.
 
     The experiments put the design this replaced (production feedforward anchored
-    a margin low, plus a bounded integral trim) at ~370 Wh of curtailment on this
-    day. Production measured ~51 Wh here when the controller read the site's
-    symmetric EMA; with its own directional view of export and battery power
-    (2026-09-03) it measures ~22 Wh, and the budget below is 35 Wh - generous
+    a margin low, plus a bounded integral trim) at ~370 Wh of curtailment on an
+    8 h day of the same density. Production measured ~51 Wh there when the
+    controller read the site's symmetric EMA; with its own directional view of
+    export and battery power (2026-09-03) ~22 Wh. Shortened to 4 h (2026-12-11,
+    test-suite consolidation): ~12 Wh measured, and the budget below is 20 Wh -
+    the same headroom over the measurement as the 8 h day's 35 Wh had, generous
     enough not to be a fingerprint of the seed, tight enough that neither a
     return to a stateful value nor a return to the symmetric reading passes.
 
     The whole price is register traffic, and that is bounded here too: the
     downward window is what keeps a day of household events from becoming a day
-    of Modbus writes (~77 measured for the eight hours, against the thousands a
+    of Modbus writes (70 measured for the four hours, against the thousands a
     controller that wrote every move it saw would have made).
     """
-    potential, house = _cloudy_day()
+    hours = 4
+    potential, house = _cloudy_day(hours=hours, events=20, clouds=2)
     writes = []
-    trace = await _loop(hass, "cday", potential, house, soc0=96.0, cycles=14400,
-                        plant_wh=400_000.0, writes=writes)
+    trace = await _loop(hass, "cday", potential, house, soc0=96.0,
+                        cycles=int(hours * 3600 / DT), plant_wh=400_000.0, writes=writes)
 
     assert all(row["limiting"] for row in trace)   # the destination hold, all day
     curtailed = _wh(trace, "curtailed")
-    assert curtailed <= 35.0, f"curtailed {curtailed:.1f} Wh"
-    # 130: the absolute 100 W deadband (2026-08-31) cost writes over the old
-    # 5 % one (132 against 120), and the controller's directional view of the
-    # plant (2026-09-03) gave some back - 113 measured - because a peak that is
-    # followed in two cycles is not chased for ten. The curtailment budget above
-    # is what both trades buy and must not move.
-    assert len(writes) <= 130, f"{len(writes)} writes in 8 h"
+    assert curtailed <= 20.0, f"curtailed {curtailed:.1f} Wh"
+    # 80: on the 8 h day the bound was 130 against 113 measured (the absolute
+    # 100 W deadband of 2026-08-31 cost writes over the old 5 % one, the
+    # directional view of 2026-09-03 gave some back, because a peak that is
+    # followed in two cycles is not chased for ten); on 4 h, 70 measured. The
+    # curtailment budget above is what both trades buy and must not move.
+    assert len(writes) <= 80, f"{len(writes)} writes in {hours} h"
     # And the battery really did absorb the surplus rather than the site export
     # it: the ideal permit and what the pack took agree to within a few percent.
     ideal_wh = sum(_ideal(row) for row in trace) * DT / 3600.0

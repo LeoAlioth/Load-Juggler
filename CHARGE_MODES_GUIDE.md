@@ -50,7 +50,7 @@ Continuous, and bar the grace window noted below) ever use the grid:
 | **Continuous** | minimum, then grid | Always on | Always on |
 | **Solar Priority** | minimum | On while battery SOC is **above the minimum** | On when live solar surplus covers the plug |
 | **Solar Only** | target | On while battery SOC is **above the target** | On when live solar surplus covers the plug |
-| **Excess** | near-full | On while battery SOC is **at/above the "full" SOC** (default 97%), or the site has run out of absorption capacity | On when grid export reaches the export allowance |
+| **Excess** | near-full | On while battery SOC is **at/above the "full" SOC** (default 97%) and the sun produced at least 100 W in the last 15 minutes, or the site has run out of absorption capacity | On when grid export reaches the export allowance |
 
 **Why the battery changes things:** with a battery, the battery *is* the
 surplus buffer - it stores solar. Each mode decides how deep into that buffer
@@ -469,11 +469,12 @@ site is dumping the most energy. Zeroing it is the same treatment as a battery
 that isn't there.
 
 **A battery held below its rating** is the same rule one step short of full. When
-an inverter's **Battery Charge Control** is armed and the PV clipping forecast
-has it holding the charge register at, say, 6.5 kW of a 10 kW rating, the missing
+an inverter's **Battery Charge Control** is armed and the charge advice has it
+holding the charge register at, say, 6.5 kW of a 10 kW rating (the battery at its
+ceiling), the missing
 3.5 kW is not a place this site can put production either - so the allowance is
 the rate the battery is *permitted* to take, not its plate rating. Counting the
-plate would put the trigger 3.5 kW out of reach for the whole clipping window,
+plate would put the trigger 3.5 kW out of reach for as long as the hold lasts,
 which is precisely when the site has surplus it cannot place and Excess loads are
 what it has to put it into. Only actual enforcement narrows the allowance: a
 battery that is merely *advised* a lower rate (the switch off, nothing written to
@@ -544,7 +545,9 @@ charge more slowly - it can never drain it. Beyond the full-battery rule, SOC
 plays no part in the Excess decision on any site.
 
 A **smart plug** in Excess mode has one extra trigger: it also turns on at/above
-the Battery Full SOC even with no export at all.
+the Battery Full SOC even with no export at all - while the sun has produced at
+least 100 W in the last 15 minutes, so a full battery after sunset is not run
+down by it.
 
 **Example Scenarios** (13000 W export allowance, 5000 W charge allowance):
 
@@ -1036,7 +1039,7 @@ The two limits act at different speeds. A **breaker overload** (the household ov
 | **Main Breaker Rating** | Maximum current per phase (A) | 25A | All modes |
 | **Phase Voltage** | Voltage per phase (V) | 230V | All modes |
 | **Max Import Power** | Maximum grid import power (W) | - | All modes |
-| **Grid Export Limit** | The site's physical/contract export ceiling (W); 0 = unlimited | 0 | Excess mode (trigger = limit − margin), PV clipping forecast |
+| **Grid Export Limit** | The site's physical/contract export ceiling (W); empty = no limit, 0 = zero export | empty | Excess mode (trigger = limit − margin), battery charge advice |
 | **Excess Trigger Margin** | How far below the export limit Excess engages (W) | 500W | Excess mode |
 | **Battery SOC Min** | Minimum battery SOC for charging (%) | 20% | All modes (with battery) |
 | **Battery SOC Target** | Target battery SOC (%) | 80% | Solar Priority, Solar Only |

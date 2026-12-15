@@ -1,7 +1,7 @@
 """Expected grid loss window (JUG-23): pre-charge the battery before a planned outage.
 
 Three layers, bottom up: the pure window rule (calculations/outage_window.py), the
-hub calculation that acts on it (target SOC raised to full, the clipping advice and
+hub calculation that acts on it (target SOC raised to full, the charge advice and
 the early starts stood down, the status note), and the SOC write-control that lifts
 the slots to full and restores them. The scenarios beside these
 (scenarios/features/test_outage_precharge.yaml) show the loads waiting.
@@ -166,8 +166,8 @@ FROZEN = "2026-08-14 08:00:00+00:00"
 
 
 def _rig(hass, **extra):
-    """The forecast rig of test_forecast_excess (a grid CT, a 20 kWh battery, the
-    clipping forecast), plus the planned-outage options."""
+    """The destination rig of test_sensor_update (a grid CT, a 20 kWh battery,
+    an export limit), plus the planned-outage options."""
     from pytest_homeassistant_custom_component.common import MockConfigEntry
 
     from custom_components.dynamic_ocpp_evse.const import DOMAIN
@@ -230,12 +230,10 @@ async def test_a_window_inside_the_lead_time_prepares_the_site(hass):
     # the allocation runs on full (97 % by default): the battery wants to charge
     assert result["battery_soc_target"] == 97
     assert result["hub_status"] == "Pre-charging for the planned outage 12:00-16:00"
-    # the clipping advice stands down: no ceiling below full, no rate cap
-    assert result["forecast_battery_max_soc"] is None
+    # the charge advice stands down: no rate cap
     assert result["forecast_charge_limit_w"] is None
     assert all(
-        section.get("forecast_battery_max_soc") is None
-        and section.get("forecast_charge_limit_w") is None
+        section.get("forecast_charge_limit_w") is None
         for section in result["inverters"].values()
     )
 
@@ -250,8 +248,8 @@ async def test_without_the_setting_nothing_changes(hass):
     assert result["outage_precharge"] is False
     assert result["battery_soc_target"] == 77
     assert result["hub_status"] == "OK"
-    # ... and the clipping advice is there, as it is for a site that uses the input
-    assert result["forecast_battery_max_soc"] is not None
+    # ... and the charge advice is there, as it is for a site that uses the input
+    assert result["forecast_charge_limit_w"] is not None
 
 
 async def test_a_window_beyond_the_lead_time_changes_nothing(hass):
@@ -261,7 +259,7 @@ async def test_a_window_beyond_the_lead_time_changes_nothing(hass):
     result = run()
     assert result["outage_precharge"] is False
     assert result["battery_soc_target"] == 77
-    assert result["forecast_battery_max_soc"] is not None
+    assert result["forecast_charge_limit_w"] is not None
 
 
 async def test_an_unavailable_input_is_no_window(hass):
@@ -295,7 +293,7 @@ async def test_it_is_back_to_normal_once_the_window_and_the_hold_are_over(hass):
     assert result["outage_precharge"] is False
     assert result["battery_soc_target"] == 77
     assert result["hub_status"] == "OK"
-    assert result["forecast_battery_max_soc"] is not None
+    assert result["forecast_charge_limit_w"] is not None
     # and the memory is gone
     hub_runtime = next(iter(hass.data["dynamic_ocpp_evse"]["hubs"].values()))
     assert hub_runtime.get("_outage_hold") is None
@@ -304,11 +302,11 @@ async def test_it_is_back_to_normal_once_the_window_and_the_hold_are_over(hass):
 async def test_a_real_fault_stays_the_status(hass):
     """The note stands in for 'OK' only."""
     states, calendar, run = _rig(
-        hass, **_with_calendar(), base_consumption_entity_id="sensor.base_gone"
+        hass, **_with_calendar(), max_import_power_entity_id="sensor.import_gone"
     )
     states()
     calendar("on", NOW - H, NOW + 4 * H)
-    hass.states.async_set("sensor.base_gone", "unavailable")
+    hass.states.async_set("sensor.import_gone", "unavailable")
     result = run()
     assert result["outage_precharge"] is True
     assert not result["hub_status"].startswith("Pre-charging")
@@ -336,14 +334,14 @@ def _soc(slots=None, normal=None, options=None):
     return hass, entry, _arm_soc(hass, entry)
 
 
-def _send_soc(hass, entry, advice, now, lift):
+def _send_soc(hass, entry, now, lift):
     import asyncio
 
     from custom_components.dynamic_ocpp_evse.control.inverter import (
         send_inverter_soc_limit,
     )
 
-    asyncio.run(send_inverter_soc_limit(hass, entry, advice, now, lift=lift))
+    asyncio.run(send_inverter_soc_limit(hass, entry, now, lift=lift))
 
 
 def test_the_slots_are_lifted_to_full_then_restored():
@@ -358,18 +356,13 @@ def test_the_slots_are_lifted_to_full_then_restored():
         normal=80,
         options={CONF_SOC_LIMIT_NORMAL_ENTITY_ID: NORMAL_ENTITY},
     )
-    # a clipping advice of 60 % is standing; the outage lifts over it
-    _send_soc(hass, entry, 60.0, 0.0, lift=True)
+    # the source asks 80 %; the outage lifts over it
+    _send_soc(hass, entry, 0.0, lift=True)
     assert _soc_writes(hass) == [(eid, 100.0) for eid in SOC_SLOTS]
 
     for eid in SOC_SLOTS:
         hass.states.set(eid, 100)
-    _send_soc(hass, entry, 60.0, 10.0, lift=False)  # window over: the ordinary rule
-    assert _soc_writes(hass)[-3:] == [(eid, 60.0) for eid in SOC_SLOTS]
-
-    for eid in SOC_SLOTS:
-        hass.states.set(eid, 60)
-    _send_soc(hass, entry, None, 20.0, lift=False)  # advice gone: back to the normal
+    _send_soc(hass, entry, 10.0, lift=False)  # window over: back to the source
     assert _soc_writes(hass)[-3:] == [(eid, 80.0) for eid in SOC_SLOTS]
 
 
@@ -377,7 +370,7 @@ def test_a_lift_with_slots_already_full_writes_nothing():
     from .test_inverter_control import SOC_SLOTS, _soc_writes
 
     hass, entry, rt = _soc()  # slots at 100, normal 100
-    _send_soc(hass, entry, None, 0.0, lift=True)
+    _send_soc(hass, entry, 0.0, lift=True)
     assert _soc_writes(hass) == []
 
 
@@ -386,15 +379,25 @@ def test_nothing_is_lifted_while_the_switch_is_off():
 
     hass, entry, _ = _soc(slots={eid: 70 for eid in SOC_SLOTS})
     _arm_soc(hass, entry, enabled=False)
-    _send_soc(hass, entry, None, 0.0, lift=True)
+    _send_soc(hass, entry, 0.0, lift=True)
     assert _soc_writes(hass) == []
 
 
 def test_no_lift_is_the_ordinary_behaviour():
     from .test_inverter_control import SOC_SLOTS, _soc_writes
 
-    hass, entry, _ = _soc(slots={eid: 100 for eid in SOC_SLOTS})
-    _send_soc(hass, entry, 70.0, 0.0, lift=False)
+    from custom_components.dynamic_ocpp_evse.const import (
+        CONF_SOC_LIMIT_NORMAL_ENTITY_ID,
+    )
+
+    from .test_inverter_control import NORMAL_ENTITY
+
+    hass, entry, _ = _soc(
+        slots={eid: 100 for eid in SOC_SLOTS},
+        normal=70,
+        options={CONF_SOC_LIMIT_NORMAL_ENTITY_ID: NORMAL_ENTITY},
+    )
+    _send_soc(hass, entry, 0.0, lift=False)
     assert _soc_writes(hass) == [(eid, 70.0) for eid in SOC_SLOTS]
 
 
@@ -414,15 +417,15 @@ def test_a_floor_register_is_lifted_and_may_be_lowered_again_only_by_us():
         CONF_SOC_LIMIT_NORMAL_ENTITY_ID: NORMAL_ENTITY,
     }
     hass, entry, rt = _soc(slots={eid: 40 for eid in SOC_SLOTS}, normal=40, options=options)
-    _send_soc(hass, entry, None, 0.0, lift=True)
+    _send_soc(hass, entry, 0.0, lift=True)
     assert _soc_writes(hass) == [(eid, 100.0) for eid in SOC_SLOTS]
 
     for eid in SOC_SLOTS:
         hass.states.set(eid, 100)
-    _send_soc(hass, entry, None, 10.0, lift=False)
+    _send_soc(hass, entry, 10.0, lift=False)
     assert _soc_writes(hass)[-3:] == [(eid, 40.0) for eid in SOC_SLOTS]
 
     # an owner's own raised slot (a storm hold) is still never lowered
     hass, entry, rt = _soc(slots={eid: 100 for eid in SOC_SLOTS}, normal=40, options=options)
-    _send_soc(hass, entry, None, 0.0, lift=False)
+    _send_soc(hass, entry, 0.0, lift=False)
     assert _soc_writes(hass) == []

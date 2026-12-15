@@ -319,10 +319,10 @@ def item4():
     print('\n=== 4. Restart if it stops drawing: Kozolec Pond EVSE')
     start = '2026-10-05T10:00:00Z'
     st_id = 'sensor.pond_evse_status'
-    ids = [st_id, 'switch.pond_evse', 'sensor.pond_evse_power', 'sensor.pond_evse_allocated_current',
+    ids = [st_id, 'switch.pond_evse', 'sensor.pond_evse_power', 'sensor.pond_evse_available_current',
            'select.pond_evse_operating_mode']
     H = hist('kozolec', ids, start, attrs=(st_id,))
-    st, sw, pw, al = H[st_id], H['switch.pond_evse'], H['sensor.pond_evse_power'], H['sensor.pond_evse_allocated_current']
+    st, sw, pw, al = H[st_id], H['switch.pond_evse'], H['sensor.pond_evse_power'], H['sensor.pond_evse_available_current']
     end = ts(END)
     # a restart = restart_count stepping up
     restarts, last = [], 0
@@ -335,6 +335,8 @@ def item4():
     bad, resumed, cutouts, prev_t = [], 0, 0, None
     for t, c in restarts:
         quiet = [float(s) for _, s, _ in pw.between(t - dt.timedelta(seconds=570), t) if s not in ('unknown', 'unavailable')]
+        # the permit is Available Current; Allocated Current is what the engine books, 0 for a
+        # plug that draws nothing - which is exactly the case a restart is for (JUG-35)
         permitted = (al.num(t - dt.timedelta(seconds=10)) or 0) > 0
         offs = [x for x in intervals(sw, lambda s: s == 'off', end) if abs((x[0] - t).total_seconds()) < 60]
         off_s = (offs[0][1] - offs[0][0]).total_seconds() if offs else None

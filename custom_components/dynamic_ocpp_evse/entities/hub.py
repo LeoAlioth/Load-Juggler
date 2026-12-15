@@ -7,7 +7,9 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from datetime import datetime, timezone
-from ..const import DOMAIN
+from homeassistant.helpers.restore_state import RestoreEntity
+from homeassistant.util import dt as dt_util
+from ..const import DOMAIN, LAST_FULL_CHARGE_KEY, LAST_FULL_SEEDED_KEY
 from .mixins import HubEntityMixin, SiteCycleConsumerMixin
 from .readout import hub_estimate_attributes
 
@@ -112,6 +114,48 @@ class LoadJugglerHubStatusSensor(
         )
 
 
+class LoadJugglerHubLastFullChargeSensor(
+    SiteCycleConsumerMixin, HubEntityMixin, SensorEntity, RestoreEntity
+):
+    """When the battery last reached the hub's Full SOC (JUG-52).
+
+    The engine stamps it (hub_calculation._apply_full_charge) and this sensor
+    shows it. It is also the memory across restarts: its restored state seeds
+    the engine's value, so the "full charge every N days" count does not start
+    over with every restart. A value the engine only seeded with "now" (no
+    stamp yet) gives way to the restored one; a real stamp is newer anyway.
+    """
+
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_icon = "mdi:battery-check"
+
+    def __init__(self, hass, config_entry, name, entity_id):
+        self._init_entity(
+            hass, config_entry, f"{name} Last Full Charge", f"{entity_id}_last_full_charge"
+        )
+        self._attr_native_value = None
+
+    async def async_added_to_hass(self) -> None:
+        last = await self.async_get_last_state()
+        restored = dt_util.parse_datetime(last.state) if last is not None else None
+        if restored is not None:
+            restored = dt_util.as_local(restored)
+            runtime = self._runtime()
+            current = runtime.get(LAST_FULL_CHARGE_KEY)
+            if current is None or runtime.get(LAST_FULL_SEEDED_KEY) or restored > current:
+                runtime[LAST_FULL_CHARGE_KEY] = restored
+                runtime[LAST_FULL_SEEDED_KEY] = False
+            self._attr_native_value = runtime.get(LAST_FULL_CHARGE_KEY, restored)
+        await super().async_added_to_hass()
+
+    def _read_site_data(self):
+        # The runtime, not the published dict: right after the restore above the
+        # last published value may still be the engine's "first seen" seed.
+        value = self._runtime().get(LAST_FULL_CHARGE_KEY)
+        if value is not None:
+            self._attr_native_value = value
+
+
 @dataclass(frozen=True, kw_only=True)
 class DataSensorDescription(SensorEntityDescription):
     """A numeric sensor showing one figure of its hub's published site result.
@@ -121,8 +165,7 @@ class DataSensorDescription(SensorEntityDescription):
     published dict - hub_data, or the inverter's own section of it - rounded to
     ``decimals``. A reading is MEASUREMENT unless the description says
     otherwise. The requires_* flags gate creation (sensor.py); a
-    ``nets_managed_draw`` figure reports when it is an estimate, and the
-    ``restores_gain`` one carries the forecast gain series (entities/inverter.py).
+    ``nets_managed_draw`` figure reports when it is an estimate.
     """
 
     data_key: str
@@ -131,9 +174,7 @@ class DataSensorDescription(SensorEntityDescription):
     requires_battery: bool = False
     requires_phase: str | None = None
     requires_forecast: bool = False
-    requires_forecast_device: bool = False
     nets_managed_draw: bool = False
-    restores_gain: bool = False
 
 
 HUB_SENSOR_DEFINITIONS = [
@@ -294,94 +335,8 @@ HUB_SENSOR_DEFINITIONS = [
         decimals=0,
         nets_managed_draw=True,
     ),
-    # PV clipping forecast - advisory battery headroom. The kWh sensors carry
-    # device_class ENERGY with state_class TOTAL (developer decision,
-    # 2026-08-17): HA rejects ENERGY + MEASUREMENT, and TOTAL is the class for
-    # "an amount that can both increase and decrease" - which is exactly what
-    # a remaining-today advisory figure does. TOTAL keeps them out of the
-    # energy dashboard's metered pipeline (no last_reset, nothing accumulates).
-    #
-    # All three describe the NEXT clipping window rather than the calendar day
-    # (``select_clipping_window``): the remainder of today while today still
-    # clips, and from the evening onward TOMORROW's peak. So these do not fall
-    # to zero at dusk and sit there - they roll over to what the site is about
-    # to face, which is the figure the overnight SOC reservation is made from.
-    # A day with no clip today and none tomorrow reads 0.00 on all three.
-    DataSensorDescription(
-        name="Forecast Clippable Energy",
-        key="forecast_clippable_energy",
-        data_key="forecast_clipped_kwh",
-        native_unit_of_measurement="kWh",
-        device_class=SensorDeviceClass.ENERGY,
-        state_class=SensorStateClass.TOTAL,
-        icon="mdi:content-cut",
-        decimals=2,
-        requires_forecast=True,
-    ),
-    DataSensorDescription(
-        name="Forecast Storable Energy",
-        key="forecast_storable_energy",
-        data_key="forecast_absorbable_kwh",
-        native_unit_of_measurement="kWh",
-        device_class=SensorDeviceClass.ENERGY,
-        state_class=SensorStateClass.TOTAL,
-        icon="mdi:battery-plus-variant",
-        decimals=2,
-        requires_forecast=True,
-    ),
-    DataSensorDescription(
-        name="Battery Headroom Deficit",
-        key="forecast_headroom_deficit",
-        data_key="forecast_headroom_deficit_kwh",
-        native_unit_of_measurement="kWh",
-        device_class=SensorDeviceClass.ENERGY,
-        state_class=SensorStateClass.TOTAL,
-        icon="mdi:battery-alert",
-        decimals=2,
-        requires_forecast=True,
-    ),
-    # OBSERVE-ONLY: how much the site ACTUALLY clipped today against what a
-    # 15-minute average predicted it would. 100% means the block average told
-    # the whole truth; above it is the Jensen gap - clipping is convex and
-    # one-sided, so a block average can never overstate it. Measured from the
-    # site's own production samples, no cloud model involved. Nothing acts on
-    # it (see calculations/calibration.py and dev/TODO.md).
-    # The ground truth for the whole clipping feature: what the site ACTUALLY
-    # threw away today, next to what the forecast predicted it would
-    # (Forecast Clippable Energy). Accumulated only while the Excess verdict
-    # holds - export allowance used up AND the battery taking all it can - and
-    # estimated as the forecast's excess over measured production, because
-    # curtailed energy cannot be metered: the inverter never makes it. Bounded
-    # by the forecast's own accuracy, and in the same direction.
-    DataSensorDescription(
-        name="Clipped Energy Today",
-        key="forecast_clipped_actual",
-        data_key="forecast_clipped_actual_kwh",
-        native_unit_of_measurement="kWh",
-        device_class=SensorDeviceClass.ENERGY,
-        # Rises through the day and resets at local midnight - the state class
-        # HA documents for a daily-resetting energy counter. The advisory
-        # forecast kWh sensors above are TOTAL instead because they rise AND
-        # fall as the remaining day shrinks.
-        state_class=SensorStateClass.TOTAL_INCREASING,
-        icon="mdi:content-cut",
-        decimals=2,
-        requires_forecast=True,
-    ),
-    DataSensorDescription(
-        name="Forecast Peakiness",
-        key="forecast_peakiness",
-        data_key="forecast_peakiness_pct",
-        native_unit_of_measurement="%",
-        icon="mdi:chart-bell-curve",
-        decimals=1,
-        requires_forecast=True,
-    ),
-    # The recommended max-SOC and charge-limit sensors live on the inverter
-    # entries (entities/inverter.py) - the advice is per battery, and that is
-    # where the future write-control will act. The fleet values remain in
-    # hub_data (forecast_battery_max_soc / forecast_charge_limit_w) for
-    # automations.
+    # The charge-limit advice lives on the inverter entries (entities/inverter.py);
+    # the fleet value stays in hub_data (forecast_charge_limit_w) for automations.
 ]
 
 
@@ -400,14 +355,16 @@ _HUB_REPUBLISH_KEYS = frozenset(
     "excess_margin_power",
     "forecast_excess",
     "outage_precharge",
+    # JUG-52 / JUG-53: the Last Full Charge sensor's value, and whether the grid
+    # present sensor says the grid is gone this cycle (for automations).
+    "last_full_charge",
+    "grid_lost",
     "inverters",
-    # Fleet forecast advice - no hub sensor anymore (the per-battery sensors
-    # live on the inverter entries) but kept in hub_data for automations.
-    "forecast_battery_max_soc",
+    # Fleet charge advice - the per-battery sensors live on the inverter
+    # entries, kept in hub_data for automations.
     "forecast_charge_limit_w",
     # Read by the Overview page (config_flow/pages.py): the raw-basis
-    # reconstructed export, the per-load measured draws and permits, and the
-    # forecast figures that have no hub sensor of their own. Anything the
+    # reconstructed export, the per-load measured draws and permits. Anything the
     # Overview reads must be listed here or it silently falls back -
     # test_the_overview_reads_only_republished_keys pins the set.
     "total_export_power_raw",
@@ -422,14 +379,6 @@ _HUB_REPUBLISH_KEYS = frozenset(
     # A Variable Load's per-leg current on all its legs while it runs on fewer
     # (calculations.target_calculator._set_potential_current) - its phase advice.
     "load_potential",
-    "forecast_window_tomorrow",
-    "forecast_accuracy_pct",
-    "forecast_clipped_actual_yesterday_kwh",
-    # The clamped headroom figure the reserve is actually sized on
-    # (min(absorbable, capacity)) - absorbable_kwh has a hub sensor, this does
-    # not, and the Overview shows this one because the raw rate integral runs
-    # past the pack and is discarded before anything decides with it.
-    "forecast_room_needed_kwh",
     # The three allocator pools per phase - no hub sensor: seven signed fields
     # per pool is a debugging structure, not a number to graph. Read by the
     # Overview page and carried into the diagnostics dump.

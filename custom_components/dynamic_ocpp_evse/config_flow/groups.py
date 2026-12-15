@@ -42,7 +42,7 @@ _SG_READY = [
     ("relays", ("sg_relay_1_entity_id", "sg_relay_2_entity_id", "sg_power_entity_id", "sg_nominal_power"), False),
     ("rules", ("sg_min_state_time", "sg_max_block_time", "sg_max_blocks_per_day"), False),
     _SITE,
-    ("forecast", ("early_room_entity_id", "early_rate_entity_id"), False),
+    ("forecast", ("early_room_entity_id", "early_rate_entity_id", "sg_house_forecast_entity_id"), False),
     ("timing", ("manual_override_timeout",), False),
 ]
 
@@ -63,26 +63,27 @@ _CHARGER_CURRENT = [
 ]
 
 _CHARGER_TIMING = [
-    ("profile", ("charge_rate_unit", "profile_validity_mode", "ocpp_profile_timeout", "stack_level"), False),
+    ("profile", ("charge_rate_unit", "profile_validity_mode", "remote_start", "ocpp_profile_timeout", "stack_level"), False),
     ("pause", ("charge_pause_duration", "pause_profile_validity"), False),
     ("forecast", ("pace_over_horizon", "catch_up_enabled"), False),
     ("timing", ("update_frequency", "solar_grace_period"), False),
 ]
 
 _HUB = [
-    ("grid", ("phase_a_current_entity_id", "phase_b_current_entity_id", "phase_c_current_entity_id", "invert_phases"), False),
+    ("grid", ("phase_a_current_entity_id", "phase_b_current_entity_id", "phase_c_current_entity_id", "invert_phases",
+              "grid_present_entity_id"), False),
     ("limits", ("main_breaker_rating", "phase_voltage", "enable_max_import_power", "max_import_power_entity_id"), False),
     ("generator", ("grid_input_is_generator", "generator_rating"), False),
-    ("export", ("grid_export_limit", "grid_export_limit_per_phase"), False),
+    ("export", ("grid_export_limit", "phase_billing"), False),
     ("excess", ("excess_trigger_margin", "excess_hysteresis"), False),
     ("timing", ("site_update_frequency", "auto_detect_phase_mapping", "solar_grace_period"), False),
     ("battery", ("battery_soc_hysteresis", "battery_soc_freeze_floor"), False),
-    ("base", ("base_consumption", "base_consumption_entity_id"), False),
-    ("sources", ("forecast_soc_floor", "pacing_energy_entity_id", "pacing_horizon_entity_id",
+    ("sources", ("pacing_energy_entity_id", "pacing_horizon_entity_id",
                  "forecast_excess_full_entity_id"), False),
-    ("early", ("forecast_excess_enabled", "forecast_clip_early_enabled", "forecast_excess_soc_source",
+    ("early", ("forecast_excess_enabled", "forecast_excess_soc_source",
                "forecast_excess_soc"), False),
     ("outage", ("outage_entity_id", "outage_precharge_lead_hours", "outage_hold_hours"), False),
+    ("full_charge", ("full_charge_every_days", "full_charge_start_hour", "full_charge_end_hour", "full_charge_hold_minutes", "full_charge_finish_power"), False),
 ]
 
 _FILTERS = [
@@ -97,12 +98,12 @@ _INVERTER = [
                 "inverter_output_phase_c_entity_id"), False),
     ("input", ("inverter_input_phase_a_entity_id", "inverter_input_phase_b_entity_id",
                "inverter_input_phase_c_entity_id", "inverter_input_is_grid"), False),
-    ("solar", ("solar_production_entity_id", "solar_forecast_device_ids"), False),
+    ("solar", ("solar_production_entity_id",), False),
 ]
 
 _BATTERY = [
-    ("sensors", ("battery_soc_entity_id", "battery_power_entity_id", "battery_capacity_entity_id",
-                 "battery_charge_target_entity_id"), False),
+    ("sensors", ("battery_soc_entity_id", "battery_power_entity_id", "battery_capacity_entity_id"),
+     False),
     ("capacity", ("battery_max_charge_power", "battery_max_discharge_power", "battery_capacity_kwh"), False),
 ]
 
@@ -113,6 +114,8 @@ _CONTROL = [
     ("voltage", ("battery_voltage_entity_id", "battery_nominal_voltage"), False),
     ("ceiling", ("inverter_soc_limit_entity_ids", "inverter_soc_limit_normal_entity_id",
                  "inverter_soc_limit_semantics"), False),
+    ("grid_charge", ("inverter_grid_charge_entity_ids", "inverter_grid_charge_below_soc",
+                     "inverter_grid_charge_on_option", "inverter_grid_charge_off_option"), False),
 ]
 
 CONFIG = {

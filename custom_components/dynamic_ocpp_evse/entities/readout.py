@@ -134,6 +134,12 @@ def status_with_readout_note(status, watch):
     if not status:
         return status
     if _stuck(watch):
+        # Judged against a 0 A limit (our pause, a no-energy status), the frozen
+        # reading only claims a draw the charger cannot give: control is already on
+        # 0 A, and the note read as a fault on every pause (Home's EVBox leaves its
+        # per-phase readings standing while paused, 2026-11-26 - JUG-49).
+        if (watch or {}).get("stuck_limit") == 0:
+            return status
         return f"{status} ({READOUT_STUCK_NOTE})"
     if _awaiting(watch):
         return f"{status} ({READING_AWAITED_NOTE})"

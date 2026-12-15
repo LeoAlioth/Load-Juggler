@@ -143,6 +143,21 @@ EVSE_RT_CLEAR_PAUSE = "clear_pause"
 CONF_PHASE_SWITCH_UP_MARGIN = "phase_switch_up_margin"
 DEFAULT_PHASE_SWITCH_UP_MARGIN = 1000
 PHASE_SWITCH_UP_HOLD_S = 300
+# A charger answers a profile late now and then (the EVBox Elvi, 14-38 s) while
+# the ocpp integration gives up after a fixed 10 s: after a failed send nothing
+# goes out for SEND_BACKOFF_S (the late "Accepted" has landed by then, and a
+# retry never overlaps the unanswered call), and a connector that is not
+# Charging is sent to at most every IDLE_SEND_INTERVAL_S (the owner, 2026-11-19).
+# When the back-off ends (monotonic), in the load's runtime.
+EVSE_RT_SEND_BACKOFF_UNTIL = "send_backoff_until"
+EVSE_RT_GATE_STATUS = "gate_status"
+SEND_BACKOFF_S = 45
+IDLE_SEND_INTERVAL_S = 60
+# An absolute profile's validFrom lies this far in the past (s): a charger whose
+# clock runs behind ours otherwise holds a profile that is not valid yet - the
+# third site's go-e (1.35 s behind, 2026-11-19) fell back to three phases for
+# that moment on every send and stopped a one-phase charge each time.
+PROFILE_VALID_FROM_LEAD_S = 60
 # How often an unanswered capability read is tried again (s).
 PHASE_SWITCH_PROBE_RETRY_S = 600
 
@@ -166,6 +181,23 @@ CONF_PROFILE_VALIDITY_MODE = "profile_validity_mode"
 PROFILE_VALIDITY_MODE_RELATIVE = "relative"
 PROFILE_VALIDITY_MODE_ABSOLUTE = "absolute"
 DEFAULT_PROFILE_VALIDITY_MODE = PROFILE_VALIDITY_MODE_ABSOLUTE
+
+# Whether Load Juggler starts a charging session itself (the ocpp integration's
+# charge-control switch, RemoteStartTransaction) when a car is plugged in and no
+# session is running. OCPP 1.6 has no standard key saying a charger needs one -
+# every maker has its own - so Auto learns it from what the charger does: a
+# charger that starts its own session within REMOTE_START_SETTLE_S of the plug
+# never gets one (a start in that moment is rejected - Home's EVBox, 2026-11-29),
+# one still waiting then gets it, and gets it at once from then on.
+CONF_REMOTE_START = "remote_start"
+REMOTE_START_AUTO = "auto"
+REMOTE_START_ALWAYS = "always"
+REMOTE_START_NEVER = "never"
+REMOTE_START_OPTIONS = [REMOTE_START_AUTO, REMOTE_START_ALWAYS, REMOTE_START_NEVER]
+DEFAULT_REMOTE_START = REMOTE_START_AUTO
+# What Auto learned this run: "self" (starts its own sessions) or "needs" (waits
+# for a start); not stored - a restart learns it again at the next plug-in.
+EVSE_RT_REMOTE_START_LEARNED = "remote_start_learned"
 
 # EVSE operating modes - priority is the distribution urgency tier (1-4).
 EVSE_MODE_STANDARD = OperatingMode(

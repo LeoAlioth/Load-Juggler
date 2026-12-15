@@ -28,10 +28,8 @@ from ..const import (
     CHARGE_RATE_UNIT_AMPS,
     CHARGE_RATE_UNIT_WATTS,
     CONF_AUTO_DETECT_PHASE_MAPPING,
-    CONF_BASE_CONSUMPTION,
     CONF_BATTERY_CAPACITY_KWH,
     CONF_BATTERY_CAPACITY_ENTITY_ID,
-    CONF_BATTERY_CHARGE_TARGET_ENTITY_ID,
     CONF_BATTERY_MAX_CHARGE_POWER,
     CONF_BATTERY_MAX_DISCHARGE_POWER,
     CONF_BATTERY_NOMINAL_VOLTAGE,
@@ -67,11 +65,12 @@ from ..const import (
     CONF_EVSE_MINIMUM_CHARGE_CURRENT,
     CONF_EXCESS_HYSTERESIS,
     CONF_EXCESS_TRIGGER_MARGIN,
-    CONF_FORECAST_SOC_FLOOR,
     CONF_GENERATOR_RATING,
     CONF_GRID_EXPORT_LIMIT,
-    CONF_GRID_EXPORT_LIMIT_PER_PHASE,
     CONF_GRID_INPUT_IS_GENERATOR,
+    CONF_PHASE_BILLING,
+    DEFAULT_PHASE_BILLING,
+    PHASE_BILLING_OPTIONS,
     CONF_HEATING_ELEMENT_POWER,
     CONF_INVERTER_MAX_POWER,
     CONF_INVERTER_MAX_POWER_ENTITY_ID,
@@ -103,6 +102,9 @@ from ..const import (
     CONF_PLUG_FINISH_FOR,
     CONF_PLUG_SWITCH_ENTITY_ID,
     CONF_PROFILE_VALIDITY_MODE,
+    CONF_REMOTE_START,
+    DEFAULT_REMOTE_START,
+    REMOTE_START_OPTIONS,
     # The Filters page: its keys, and the constants that are its defaults.
     CONF_FILTER_CTRL_FAST_TAU_S,
     CONF_FILTER_DEAD_BAND,
@@ -124,25 +126,35 @@ from ..const import (
     CONF_SOC_LIMIT_ENTITY_IDS,
     CONF_SOC_LIMIT_NORMAL_ENTITY_ID,
     CONF_SOC_LIMIT_SEMANTICS,
+    CONF_GRID_CHARGE_ENTITY_IDS,
+    CONF_GRID_CHARGE_BELOW_SOC,
+    CONF_GRID_CHARGE_ON_OPTION,
+    CONF_GRID_CHARGE_OFF_OPTION,
+    DEFAULT_GRID_CHARGE_BELOW_SOC,
+    DEFAULT_GRID_CHARGE_ON_OPTION,
+    DEFAULT_GRID_CHARGE_OFF_OPTION,
     DEFAULT_SOC_LIMIT_SEMANTICS,
     SOC_LIMIT_SEMANTICS_CEILING,
     SOC_LIMIT_SEMANTICS_FLOOR,
-    CONF_SOLAR_FORECAST_DEVICE_IDS,
     CONF_SOLAR_GRACE_PERIOD,
     CONF_MANUAL_OVERRIDE_TIMEOUT,
-    CONF_FORECAST_CLIP_EARLY_ENABLED,
     CONF_FORECAST_EXCESS_ENABLED,
     CONF_FORECAST_EXCESS_SOC,
     CONF_FORECAST_EXCESS_SOC_SOURCE,
     CONF_OUTAGE_ENTITY_ID,
     CONF_OUTAGE_HOLD_HOURS,
     CONF_OUTAGE_LEAD_HOURS,
+    CONF_FULL_CHARGE_EVERY_DAYS,
+    CONF_FULL_CHARGE_START_HOUR,
+    CONF_FULL_CHARGE_END_HOUR,
+    CONF_FULL_CHARGE_HOLD_MINUTES,
+    CONF_FULL_CHARGE_FINISH_POWER,
+    CONF_GRID_PRESENT_ENTITY_ID,
     CONF_PACE_OVER_HORIZON,
     CONF_CATCH_UP_ENABLED,
     CONF_EARLY_ROOM_ENTITY_ID,
     CONF_EARLY_RATE_ENTITY_ID,
     CONF_PACING_ENERGY_ENTITY_ID,
-    CONF_BASE_CONSUMPTION_ENTITY_ID,
     CONF_PACING_HORIZON_ENTITY_ID,
     CONF_FORECAST_EXCESS_FULL_ENTITY_ID,
     CONF_SOLAR_PRODUCTION_ENTITY_ID,
@@ -161,7 +173,6 @@ from ..const import (
     CONF_TANK_OFF_OPERATION_MODE,
     CONF_TANK_PRIORITIZE_BELOW_NORMAL,
     CONF_UPDATE_FREQUENCY,
-    DEFAULT_BASE_CONSUMPTION,
     DEFAULT_BATTERY_CAPACITY_KWH,
     DEFAULT_BATTERY_MAX_POWER,
     DEFAULT_BATTERY_NOMINAL_VOLTAGE,
@@ -177,10 +188,7 @@ from ..const import (
     DEFAULT_PAUSE_PROFILE_VALIDITY,
     DEFAULT_EXCESS_HYSTERESIS,
     DEFAULT_EXCESS_TRIGGER_MARGIN,
-    DEFAULT_FORECAST_SOC_FLOOR,
     DEFAULT_GENERATOR_RATING,
-    DEFAULT_GRID_EXPORT_LIMIT,
-    DEFAULT_GRID_EXPORT_LIMIT_PER_PHASE,
     DEFAULT_HEATING_ELEMENT_POWER,
     DEFAULT_MAIN_BREAKER_RATING,
     DEFAULT_MAX_CHARGE_CURRENT,
@@ -199,12 +207,15 @@ from ..const import (
     DEFAULT_SOLAR_GRACE_PERIOD,
     DEFAULT_MANUAL_OVERRIDE_TIMEOUT,
     DEFAULT_MANUAL_OVERRIDE_TIMEOUT_VARIABLE_LOAD,
-    DEFAULT_FORECAST_CLIP_EARLY_ENABLED,
     DEFAULT_FORECAST_EXCESS_ENABLED,
     DEFAULT_FORECAST_EXCESS_SOC,
     DEFAULT_FORECAST_EXCESS_SOC_SOURCE,
     DEFAULT_OUTAGE_HOLD_HOURS,
     DEFAULT_OUTAGE_LEAD_HOURS,
+    DEFAULT_FULL_CHARGE_EVERY_DAYS,
+    DEFAULT_FULL_CHARGE_START_HOUR,
+    DEFAULT_FULL_CHARGE_HOLD_MINUTES,
+    DEFAULT_FULL_CHARGE_FINISH_POWER,
     DEFAULT_PACE_OVER_HORIZON,
     DEFAULT_CATCH_UP_ENABLED,
     FORECAST_EXCESS_SOC_SOURCES,
@@ -226,6 +237,7 @@ from ..const import (
     INVERTER_FEATURES,
 )
 from ..const.sg_ready import (
+    CONF_SG_HOUSE_FORECAST_ENTITY_ID,
     CONF_SG_MAX_BLOCK_TIME,
     CONF_SG_MAX_BLOCKS_PER_DAY,
     CONF_SG_MIN_STATE_TIME,
@@ -371,6 +383,21 @@ def _num(key, defaults, default, lo, hi, step, unit, mode="box", required=False)
     return marker(key, default=defaults.get(key, default)), selector({"number": number})
 
 
+def _opt_num(key, defaults, lo, hi, step, unit):
+    """An optional number field that can be left empty: the stored value is
+    only a suggestion, so clearing the field stores None (the page lists the
+    key in its ``entity_keys``), never a default filled back in."""
+    stored = defaults.get(key)
+    marker = (
+        vol.Optional(key, description={"suggested_value": stored})
+        if stored is not None
+        else vol.Optional(key)
+    )
+    return marker, selector(
+        {"number": {"min": lo, "max": hi, "step": step, "mode": "box", "unit_of_measurement": unit}}
+    )
+
+
 def _override_duration(defaults, default):
     """The manual override timeout as hours and minutes (Home Assistant's
     duration input), stored as minutes (helpers._normalize_optional_inputs).
@@ -418,6 +445,11 @@ def _build_hub_grid_schema(hass, defaults: dict | None = None) -> list[tuple]:
             ),
             bool,
         ),
+        # JUG-53: off = the grid is gone, the site runs as off-grid that cycle.
+        (
+            _optional_entity_field(CONF_GRID_PRESENT_ENTITY_ID, defaults),
+            selector({"entity": {"domain": ["binary_sensor", "sensor"]}}),
+        ),
         # JUG-13: the sensors above read a backup generator on the inverter's AC
         # input, not a grid. Off-grid, with the generator one more supply capped
         # at its own rating; nothing can be exported to it.
@@ -450,13 +482,26 @@ def _build_hub_grid_schema(hass, defaults: dict | None = None) -> list[tuple]:
             100, 400, 1, "V", required=True,
         ),
         # The ONE export number: the site's physical/contract ceiling.
-        # The Excess trigger derives from it (limit − trigger margin)
-        # and the PV clipping forecast integrates above it. 0 = no
-        # limit: grid-side Excess never triggers, forecast off.
-        _num(CONF_GRID_EXPORT_LIMIT, defaults, DEFAULT_GRID_EXPORT_LIMIT, 0, 50000, 100, "W"),
-        # Optional second ceiling, per phase: only the curtailment test reads it.
-        _num(
-            CONF_GRID_EXPORT_LIMIT_PER_PHASE, defaults, DEFAULT_GRID_EXPORT_LIMIT_PER_PHASE, 0, 20000, 100, "W",
+        # The Excess trigger derives from it (limit − trigger margin).
+        # Empty = no limit (grid-side Excess never triggers); 0 = zero
+        # export, as off-grid.
+        _opt_num(CONF_GRID_EXPORT_LIMIT, defaults, 0, 50000, 100, "W"),
+        # GitHub issue 23: a meter that sums the phases lets a single-phase load
+        # take the surplus of all three.
+        (
+            vol.Required(
+                CONF_PHASE_BILLING,
+                default=defaults.get(CONF_PHASE_BILLING, DEFAULT_PHASE_BILLING),
+            ),
+            selector(
+                {
+                    "select": {
+                        "options": PHASE_BILLING_OPTIONS,
+                        "mode": "dropdown",
+                        "translation_key": CONF_PHASE_BILLING,
+                    }
+                }
+            ),
         ),
         _num(
             CONF_EXCESS_TRIGGER_MARGIN, defaults, DEFAULT_EXCESS_TRIGGER_MARGIN,
@@ -493,15 +538,6 @@ def _build_hub_grid_schema(hass, defaults: dict | None = None) -> list[tuple]:
             CONF_BATTERY_SOC_FREEZE_FLOOR, defaults, DEFAULT_BATTERY_SOC_FREEZE_FLOOR,
             0, 50, 1, "%", mode="slider",
         ),
-        _num(CONF_BASE_CONSUMPTION, defaults, DEFAULT_BASE_CONSUMPTION, 0, 10000, 50, "W"),
-        (
-            _optional_entity_field(CONF_BASE_CONSUMPTION_ENTITY_ID, defaults),
-            _entity_sel(hass, {None, "power"}, _POWER_UNITS, ["sensor", "input_number"]),
-        ),
-        _num(
-            CONF_FORECAST_SOC_FLOOR, defaults, DEFAULT_FORECAST_SOC_FLOOR,
-            0, 90, 1, "%", mode="slider",
-        ),
         # Pacing: the energy a paced Excess load may still use, and when the
         # time to use it ends (a load opts in on its own settings page).
         (
@@ -519,17 +555,6 @@ def _build_hub_grid_schema(hass, defaults: dict | None = None) -> list[tuple]:
                 CONF_FORECAST_EXCESS_ENABLED,
                 default=defaults.get(
                     CONF_FORECAST_EXCESS_ENABLED, DEFAULT_FORECAST_EXCESS_ENABLED
-                ),
-            ),
-            bool,
-        ),
-        # JUG-18: the same early start, counted back from the PV clipping window
-        # instead of the next full charge.
-        (
-            vol.Required(
-                CONF_FORECAST_CLIP_EARLY_ENABLED,
-                default=defaults.get(
-                    CONF_FORECAST_CLIP_EARLY_ENABLED, DEFAULT_FORECAST_CLIP_EARLY_ENABLED
                 ),
             ),
             bool,
@@ -573,46 +598,45 @@ def _build_hub_grid_schema(hass, defaults: dict | None = None) -> list[tuple]:
             CONF_OUTAGE_HOLD_HOURS, defaults, DEFAULT_OUTAGE_HOLD_HOURS,
             0, 24, 0.5, "h",
         ),
+        # JUG-52: take the battery to full every N days (0 = off); from the
+        # start hour the SOC slots lift to full like the outage pre-charge.
+        _num(
+            CONF_FULL_CHARGE_EVERY_DAYS, defaults, DEFAULT_FULL_CHARGE_EVERY_DAYS,
+            0, 90, 1, "d",
+        ),
+        _num(
+            CONF_FULL_CHARGE_START_HOUR, defaults, DEFAULT_FULL_CHARGE_START_HOUR,
+            0, 23, 1, "h",
+        ),
+        # Equal to the start hour (the default): no end, until full.
+        _num(
+            CONF_FULL_CHARGE_END_HOUR, defaults,
+            defaults.get(CONF_FULL_CHARGE_START_HOUR, DEFAULT_FULL_CHARGE_START_HOUR),
+            0, 23, 1, "h",
+        ),
+        _num(
+            CONF_FULL_CHARGE_HOLD_MINUTES, defaults, DEFAULT_FULL_CHARGE_HOLD_MINUTES,
+            0, 600, 5, "min",
+        ),
+        _num(
+            CONF_FULL_CHARGE_FINISH_POWER, defaults, DEFAULT_FULL_CHARGE_FINISH_POWER,
+            0, 2000, 10, "W",
+        ),
     ]
 
 
 def _build_inverter_solar_schema(hass, defaults: dict | None = None) -> list[tuple]:
     """PV fields for an INVERTER entry - the array behind this inverter.
 
-    Its production sensor and its Open-Meteo forecast device(s) belong to
-    the inverter, not the site: a hybrid and an AC-coupled string inverter
-    each have their own array. The engine sums the fleet's production and
-    merges the fleet's forecast devices into ONE site forecast, because
-    clipping is decided by the site-wide export limit.
+    Its production sensor belongs to the inverter, not the site: a hybrid
+    and an AC-coupled string inverter each have their own array. The engine
+    sums the fleet's production.
     """
     defaults = defaults or {}
     return [
         (
             _optional_entity_field(CONF_SOLAR_PRODUCTION_ENTITY_ID, defaults),
             _entity_sel(hass, {None, "power"}, _POWER_UNITS),
-        ),
-        (
-            # One forecast DEVICE per PV array - the Open-Meteo Solar
-            # Forecast integration creates one device per array, and
-            # several of its sensors carry the same watts series, so
-            # letting the user pick sensors risks double-counting.
-            vol.Optional(
-                CONF_SOLAR_FORECAST_DEVICE_IDS,
-                # suggested_value, NOT default - same clearing rule as
-                # CONF_SOC_LIMIT_ENTITY_IDS (_normalize_list).
-                description={
-                    "suggested_value": defaults.get(CONF_SOLAR_FORECAST_DEVICE_IDS)
-                    or []
-                },
-            ),
-            selector(
-                {
-                    "device": {
-                        "multiple": True,
-                        "filter": {"integration": "open_meteo_solar_forecast"},
-                    }
-                }
-            ),
         ),
     ]
 
@@ -708,12 +732,6 @@ def _build_inverter_battery_schema(hass, defaults: dict | None = None) -> list[t
                 hass, {None, "energy_storage"}, _ENERGY_UNITS, ["sensor", "input_number"]
             ),
         ),
-        (
-            # Where this battery is meant to end the day: the clipping reserve is carved
-            # below it. Unlike the ceiling source on the control page it is never written.
-            _optional_entity_field(CONF_BATTERY_CHARGE_TARGET_ENTITY_ID, defaults),
-            selector({"entity": {"domain": ["input_number", "number", "sensor"]}}),
-        ),
     ]
 
 
@@ -721,7 +739,7 @@ def _build_inverter_control_schema(hass, defaults: dict | None = None) -> list[t
     """Write-control fields for an INVERTER entry - optional throughout.
 
     With no target entity the inverter stays advisory: the forecast's
-    recommended charge limit is published as a sensor and nothing is
+    recommended charge rate limit is published as a sensor and nothing is
     written. Naming a register adds the opt-in switch that starts writes.
 
     Two independent controls share this page - the charge RATE (one register)
@@ -851,6 +869,42 @@ def _build_inverter_control_schema(hass, defaults: dict | None = None) -> list[t
                 }
             ),
         ),
+        (
+            # The grid charging permit (const/inverter.py): suggested_value for
+            # the same clearing reason as the SOC slots above.
+            vol.Optional(
+                CONF_GRID_CHARGE_ENTITY_IDS,
+                description={
+                    "suggested_value": defaults.get(CONF_GRID_CHARGE_ENTITY_IDS) or []
+                },
+            ),
+            selector(
+                {
+                    "entity": {
+                        "multiple": True,
+                        "domain": ["select", "input_select", "switch", "input_boolean"],
+                    }
+                }
+            ),
+        ),
+        _num(
+            CONF_GRID_CHARGE_BELOW_SOC, defaults, DEFAULT_GRID_CHARGE_BELOW_SOC,
+            0, 100, 1, "%",
+        ),
+        (
+            vol.Optional(
+                CONF_GRID_CHARGE_ON_OPTION,
+                default=defaults.get(CONF_GRID_CHARGE_ON_OPTION, DEFAULT_GRID_CHARGE_ON_OPTION),
+            ),
+            selector({"text": {}}),
+        ),
+        (
+            vol.Optional(
+                CONF_GRID_CHARGE_OFF_OPTION,
+                default=defaults.get(CONF_GRID_CHARGE_OFF_OPTION, DEFAULT_GRID_CHARGE_OFF_OPTION),
+            ),
+            selector({"text": {}}),
+        ),
     ]
 
 
@@ -908,6 +962,7 @@ HUB_CONNECTION_KEYS = (
     CONF_PHASE_B_CURRENT_ENTITY_ID,
     CONF_PHASE_C_CURRENT_ENTITY_ID,
     CONF_INVERT_PHASES,
+    CONF_GRID_PRESENT_ENTITY_ID,
     CONF_GRID_INPUT_IS_GENERATOR,
     CONF_MAIN_BREAKER_RATING,
     CONF_GENERATOR_RATING,
@@ -917,26 +972,27 @@ HUB_CONNECTION_KEYS = (
 )
 HUB_EXPORT_KEYS = (
     CONF_GRID_EXPORT_LIMIT,
-    CONF_GRID_EXPORT_LIMIT_PER_PHASE,
+    CONF_PHASE_BILLING,
     CONF_EXCESS_TRIGGER_MARGIN,
     CONF_EXCESS_HYSTERESIS,
 )
 HUB_POLICY_KEYS = (
     CONF_BATTERY_SOC_HYSTERESIS,
     CONF_BATTERY_SOC_FREEZE_FLOOR,
-    CONF_BASE_CONSUMPTION,
-    CONF_BASE_CONSUMPTION_ENTITY_ID,
-    CONF_FORECAST_SOC_FLOOR,
     CONF_PACING_ENERGY_ENTITY_ID,
     CONF_PACING_HORIZON_ENTITY_ID,
     CONF_FORECAST_EXCESS_FULL_ENTITY_ID,
     CONF_FORECAST_EXCESS_ENABLED,
-    CONF_FORECAST_CLIP_EARLY_ENABLED,
     CONF_FORECAST_EXCESS_SOC_SOURCE,
     CONF_FORECAST_EXCESS_SOC,
     CONF_OUTAGE_ENTITY_ID,
     CONF_OUTAGE_LEAD_HOURS,
     CONF_OUTAGE_HOLD_HOURS,
+    CONF_FULL_CHARGE_EVERY_DAYS,
+    CONF_FULL_CHARGE_START_HOUR,
+    CONF_FULL_CHARGE_END_HOUR,
+    CONF_FULL_CHARGE_HOLD_MINUTES,
+    CONF_FULL_CHARGE_FINISH_POWER,
 )
 HUB_TIMING_KEYS = (
     CONF_SITE_UPDATE_FREQUENCY,
@@ -1203,6 +1259,21 @@ def _charger_timing_schema(
                         }
                     ),
                 ),
+                (
+                    vol.Required(
+                        CONF_REMOTE_START,
+                        default=defaults.get(CONF_REMOTE_START, DEFAULT_REMOTE_START),
+                    ),
+                    selector(
+                        {
+                            "select": {
+                                "options": REMOTE_START_OPTIONS,
+                                "mode": "dropdown",
+                                "translation_key": CONF_REMOTE_START,
+                            }
+                        }
+                    ),
+                ),
                 _num(
                     CONF_UPDATE_FREQUENCY, defaults, DEFAULT_UPDATE_FREQUENCY,
                     5, 300, 1, "s", required=True,
@@ -1446,6 +1517,12 @@ def _sg_ready_schema(defaults: dict | None = None) -> vol.Schema:
                 (
                     # Power sensors: Load Insights' "Absorption rate"
                     _optional_entity_field(CONF_EARLY_RATE_ENTITY_ID, defaults),
+                    power_selector,
+                ),
+                (
+                    # Power sensors: Load Insights' house forecast (the next hour,
+                    # hourly detailedForecast attribute)
+                    _optional_entity_field(CONF_SG_HOUSE_FORECAST_ENTITY_ID, defaults),
                     power_selector,
                 ),
                 _override_duration(defaults, DEFAULT_MANUAL_OVERRIDE_TIMEOUT),

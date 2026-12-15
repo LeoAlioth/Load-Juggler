@@ -10,6 +10,8 @@ from homeassistant.core import callback
 from datetime import datetime, timezone
 from ..const import (
     behaviour_type,
+    PHASE_SWITCH_SETTLE_S,
+    RT_PHASE_SWITCH_AT,
     CONF_LOAD_PRIORITY,
     CONF_BINARY_MIN_OFF_TIME,
     CONF_CHARGE_PAUSE_DURATION,
@@ -51,6 +53,7 @@ from ..const import (
     EVSE_RT_READOUT_WATCH,
     EVSE_RT_COMMANDED_PHASES,
     EVSE_RT_PHASE_PAUSE_AT,
+    EVSE_RT_PHASES_SINCE,
     EVSE_RT_CLEAR_PAUSE,
     LOAD_RT_SUN_PROBE,
     EVSE_MODE_HOLD,
@@ -68,7 +71,9 @@ from ..control.smoothing import apply_smoothing, cut_now
 from ..control.status import determine_charging_status
 from ..control.compliance import check_profile_compliance
 from ..control import stamp_command
-from ..control.ocpp import phase_pause_over, probe_phase_switching, send_ocpp_command, told_phases
+from ..control.ocpp import (
+    phase_pause_over, probe_phase_switching, send_ocpp_command, send_slot_open, told_phases,
+)
 from ..control.plug import send_plug_command
 from ..control.hot_water_tank import send_hot_water_tank_command
 from ..control.power_station import send_power_station_command
@@ -450,6 +455,10 @@ class LoadJugglerDeviceSensor(SiteFreshnessMixin, LoadEntityMixin, SensorEntity)
             # instruction, and making it wait out a dwell begun under the
             # previous mode would read as the switch simply ignoring the user.
             self._binary_off_since = None
+            # ...and the minimum time between phase changes: the new mode may
+            # need the other phase count now (Shared beside a one-phase charger
+            # left the third site's second go-e paused on three, 2026-11-20).
+            self._runtime().pop(EVSE_RT_PHASES_SINCE, None)
 
         self._prev_operating_mode = self._operating_mode
         self._prev_distribution_mode = current_distribution_mode
@@ -856,7 +865,17 @@ class LoadJugglerDeviceSensor(SiteFreshnessMixin, LoadEntityMixin, SensorEntity)
                     self._attr_name, self._last_commanded_limit, cut,
                 )
                 self._available_current = cut
-        if cut is None and now_mono - self._last_command_time < command_interval:
+        if device_type == DEVICE_TYPE_EVSE:
+            # Back-off after a failed send, slow while not Charging (a cut
+            # still goes out at once).
+            slot_open = send_slot_open(
+                load_rt,
+                units.state_or_unknown(self.hass.states.get(self._connector_status_entity)),
+                self._last_command_time, command_interval, now_mono,
+            )
+        else:
+            slot_open = now_mono - self._last_command_time >= command_interval
+        if cut is None and not slot_open:
             _LOGGER.debug(
                 "Site refresh for %s (command send in %.0fs)",
                 self._attr_name,
@@ -938,7 +957,25 @@ class LoadJugglerDeviceSensor(SiteFreshnessMixin, LoadEntityMixin, SensorEntity)
             # of 1.1 kW surplus after every restart, and an options change
             # reloads the entry, so it was not a rare event. Withholding a
             # permit is only meaningful once there was one to withhold.
-            if self._pause_started_at is None and self._had_runnable_permit:
+            #
+            # Nor is it one when the engine gave nothing because the car asks
+            # for nothing (it finished): that is not a shed, and the pause it
+            # armed met the car's next start. The third
+            # site's first charger (2026-11-20): its car sat at its charge
+            # limit, a pause was armed, the car was released ten seconds later,
+            # got its share and was stopped by that pause's 0 A for 3 minutes.
+            idle = hub_data.get("load_connector_status", {}).get(
+                self.config_entry.entry_id
+            ) == "Finishing"
+            # Nor while a phase change of ours settles (JUG-43): the switch
+            # restarts the allowance at the minimum and the charger stops to
+            # switch, so a shortage of a cycle or two is expected - the third
+            # site's Nova moved to one phase to share and then sat paused for
+            # 3 minutes with 9.6 A allocated (2026-11-20). The 0 A still goes
+            # out while the engine itself sees the shortage.
+            # (the cycle that decides the change comes before its stamp).
+            settling = phase_due or time.monotonic() - load_rt.get(RT_PHASE_SWITCH_AT, -math.inf) < PHASE_SWITCH_SETTLE_S
+            if self._pause_started_at is None and self._had_runnable_permit and not idle and not settling:
                 self._pause_started_at = time.monotonic()
                 _LOGGER.debug("Charge pause started for %s", self._attr_name)
             limit = 0

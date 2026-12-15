@@ -83,7 +83,6 @@ class FleetMember:
     # lie in daylight, and it lands in long-term statistics either way (see
     # member_solar_published / solar_is_assumed).
     solar_assumed: bool = False
-    forecast_device_ids: tuple = ()  # this inverter's PV forecast sources
     has_battery: bool = False  # a battery SOC or power entity is configured
     has_battery_power_entity: bool = False
     battery_soc: Optional[float] = None
@@ -103,12 +102,10 @@ class FleetMember:
     enforced_charge_limit: Optional[float] = None
     discharge_cap: Optional[float] = None  # W
     soc_full: Optional[float] = None  # %
-    # % - this battery's DESTINATION: the live value of the same "normal SOC
-    # ceiling source" entity the SOC write-control idles its slots at, which is
-    # where this pack ends the day when the forecast says nothing. The clipping
-    # reserve is carved out below it (see soc_target_weighted). None means no
-    # destination is known - no entity configured, or one configured that has
-    # never yet been readable - and anchors that member at 100 %.
+    # % - this battery's DESTINATION: the live value of its "normal SOC ceiling
+    # source" (Load Insights' Max SOC), where the SOC write-control idles its
+    # slots and the charge advice holds the pack. None: none configured, or never
+    # yet readable - that member counts as heading for 100 %.
     soc_target: Optional[float] = None
     capacity_kwh: Optional[float] = None
 
@@ -164,7 +161,7 @@ def charge_power_total(members) -> Optional[float]:
     verdict compares the site's placed power against
     (``calculations.excess_margin`` - the only consumer of
     ``SiteContext.battery_max_charge_power``), and the whole point of the
-    distinction is the clipping window: while the forecast holds the battery at,
+    distinction is the destination hold: while the advice holds the battery at,
     say, 6.5 kW of a 10 kW rating, the missing 3.5 kW is not somewhere the site
     can put its production, so counting it would read the site as having room
     left exactly when it has surplus it cannot place, and Excess loads -
@@ -180,7 +177,7 @@ def charge_power_total(members) -> Optional[float]:
     One cycle behind by nature: the register write is performed by a site-cycle
     worker AFTER the result that carries the advice is published, so what any
     cycle can know is what the previous cycle's write enforced. At seconds-scale
-    cycles against a forecast that moves over hours, that lag is invisible; and
+    cycles that lag is invisible; and
     the value is the register's own read-back, so it reports what the battery is
     permitted rather than what we intend it to be permitted.
     """
@@ -230,24 +227,11 @@ def soc_full_scalar(members) -> Optional[float]:
     return None
 
 
-def capacity_total(members) -> float:
-    return sum(m.capacity_kwh or 0 for m in members)
-
-
 def soc_target_weighted(members, default: float = 100.0) -> float:
     """The fleet's battery destination in percent - capacity-weighted.
 
-    Capacity weighting is not a matter of taste. The forecast reserves headroom
-    at ONE uniform ceiling ``s`` for the whole fleet, which buys
-    ``Σ cap_i × (target_i − s)/100`` kWh, so the ``s`` that leaves exactly
-    ``absorbable_kwh`` is
-
-        s = (Σ cap_i × target_i) / Σ cap_i  −  absorbable / Σ cap × 100
-
-    - the capacity-weighted mean destination, minus the reserve. That is the
-    same derivation as the flat-100 % one in ``_compute_forecast_advice``, with
-    each member's own destination in place of the 100, and it is what makes
-    ``battery_max_soc``'s single anchor exact for a mixed fleet.
+    Capacity-weighted, like the fleet SOC it is compared against
+    (``weighted_soc``), so the charge advice's crossing is judged in one unit.
 
     Only members that HAVE a battery with a known capacity count - a member
     with no pack has no destination to average, and one with no capacity
@@ -256,8 +240,7 @@ def soc_target_weighted(members, default: float = 100.0) -> float:
     counts as ``default``: 100 %, where an unmanaged battery is heading.
 
     Reduces to exactly the member's own target for a single battery, and to
-    ``default`` when nothing is configured anywhere - byte-identical to the
-    behavior before the destination anchor existed.
+    ``default`` when nothing is configured anywhere.
     """
     weighted = [
         (
@@ -642,20 +625,6 @@ def solar_is_measured(members) -> bool:
     """True only when EVERY member reports production from its own sensor -
     the one case with nothing left to re-derive after the feedback loop."""
     return bool(members) and all(m.has_solar_entity for m in members)
-
-
-def forecast_device_ids(members) -> list:
-    """Every PV forecast device configured across the fleet, de-duplicated.
-
-    Clipping is a site-level question - all arrays compete for the same export
-    headroom - so the per-inverter sources are merged into one site forecast.
-    """
-    seen = []
-    for m in members:
-        for device_id in m.forecast_device_ids or ():
-            if device_id not in seen:
-                seen.append(device_id)
-    return seen
 
 
 def charging_power_total(members) -> float:

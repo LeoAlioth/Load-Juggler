@@ -282,6 +282,9 @@ DEAD_BAND = 0.3          # Ignore changes smaller than this (Schmitt trigger, am
 GRID_STALE_TIMEOUT = 60  # Seconds of grid CT unavailability before falling to min_current
 INPUT_STALE_TIMEOUT = 60  # Seconds of solar/battery/inverter sensor unavailability before falling back to a safe value
 SUSPENDED_EV_IDLE_TIMEOUT = 60  # Seconds of SuspendedEV + near-zero draw before treating as inactive
+# Seconds a charger whose status went unavailable while Charging is still booked at its
+# maximum on every leg: off OCPP (a reboot) it charges at its own default (JUG-45)
+EVSE_OFFLINE_HOLD_S = 120
 
 # Household hold - per-phase household is derived from the inverter output minus
 # the managed draws. The draw side (OCPP, sub-second) rises the moment a car

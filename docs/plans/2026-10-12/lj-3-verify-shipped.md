@@ -195,7 +195,7 @@ Verdict: N/A. The script prints this; it needs no history.
   restarts don't change the text)
 - `switch.pond_evse`
 - `sensor.pond_evse_power`
-- `sensor.pond_evse_allocated_current` (permit; above 0 means permitted)
+- `sensor.pond_evse_available_current` (permit; above 0 means permitted - not Allocated Current, which reads 0 while the plug draws nothing, JUG-35)
 - `select.pond_evse_operating_mode` (Solar Only)
 
 Log: `GET /api/error_log` on Kozolec, counting lines with "still draws nothing after" for Pond. This only

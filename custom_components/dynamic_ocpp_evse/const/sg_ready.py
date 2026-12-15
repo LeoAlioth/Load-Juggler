@@ -10,6 +10,9 @@ CONF_SG_POWER_ENTITY_ID = "sg_power_entity_id"  # optional: the pump's total dra
 CONF_SG_MIN_STATE_TIME = "sg_min_state_time"  # minutes every state lasts at least
 CONF_SG_MAX_BLOCK_TIME = "sg_max_block_time"  # minutes one Block lasts at most
 CONF_SG_MAX_BLOCKS_PER_DAY = "sg_max_blocks_per_day"  # rolling 24 h
+# optional: Load Insights' house forecast sensor (W now + hourly detailedForecast);
+# a forecast peak within FORECAST_PEAK_HORIZON_S holds the pump in Block
+CONF_SG_HOUSE_FORECAST_ENTITY_ID = "sg_house_forecast_entity_id"
 DEFAULT_SG_NOMINAL_POWER = 2000
 DEFAULT_SG_MIN_STATE_TIME = 10
 DEFAULT_SG_MAX_BLOCK_TIME = 120

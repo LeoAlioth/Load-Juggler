@@ -20,7 +20,7 @@ from functools import partial
 from ..calculations import LoadContext, CircuitGroup
 from ..calculations.models import is_inactive_status
 from ..calculations.pacing import pace_cap_current
-from ..calculations.phase_switch import ONE, THREE, full_mask
+from ..calculations.phase_switch import ONE, THREE, full_mask, set_phases
 from ..calculations.utils import managed_phase_draws
 from ..const import (
     thermostat_defaults, behaviour_type, DEVICE_TYPE_ROOM_THERMOSTAT,
@@ -118,6 +118,7 @@ from ..const import (
     SETTLE_PERMIT_MARGIN,
     EVSE_MODE_STANDARD,
     SUSPENDED_EV_IDLE_TIMEOUT,
+    EVSE_OFFLINE_HOLD_S,
     WATTS_PROFILE_TOLERANCE,
     resolve_operating_mode,
     resolve_tank_mode_priority,
@@ -839,21 +840,64 @@ def _build_evse_load(hass, entry, voltage, load_entity_id, priority,
     # SuspendedEV grace period: car may briefly pause during normal charging (BMS
     # balancing). Only treat as inactive after SUSPENDED_EV_IDLE_TIMEOUT seconds
     # of continuous SuspendedEV + near-zero draw.
+    #
+    # The idle marker also outlives our own 0 A hold (SuspendedEVSE: a phase
+    # switch's pause, a charge pause): a car that drew nothing BEFORE the hold
+    # still wants nothing, and kept half of a Shared pool while held - the third
+    # site, 2026-11-20 19:40: Stara's car complete, Nova limited to 7 A (JUG-44).
+    # A hold starts no marker of its own, so a car that was charging when we
+    # held it keeps its place.
     total_draw = load.l1_current + load.l2_current + load.l3_current
-    if connector_status == "SuspendedEV" and total_draw < 1.0:
+    idle_status = connector_status == "SuspendedEV" or (
+        connector_status == "SuspendedEVSE" and "_suspended_ev_since" in load_rt
+    )
+    if idle_status and total_draw < 1.0:
         if "_suspended_ev_since" not in load_rt:
             load_rt["_suspended_ev_since"] = time.monotonic()
         idle_duration = time.monotonic() - load_rt["_suspended_ev_since"]
         if idle_duration >= SUSPENDED_EV_IDLE_TIMEOUT:
             _LOGGER.debug(
-                "EVSE %s: SuspendedEV idle for %.0fs (>%ds) - treating as inactive",
+                "EVSE %s: %s idle for %.0fs (>%ds) - treating as inactive",
                 load_entity_id,
+                connector_status,
                 idle_duration,
                 SUSPENDED_EV_IDLE_TIMEOUT,
             )
             load.connector_status = "Finishing"
     else:
         load_rt.pop("_suspended_ev_since", None)
+
+    # Off OCPP in the middle of a charge (JUG-45, the third site 2026-11-20
+    # 19:34: Nova rebooted by itself and for 20 s charged at its own default,
+    # 16 A on three phases, while the unavailable status read as "no car" and
+    # Stara was paused). Its status cannot say what it draws, so for a while it
+    # is booked at its maximum on every leg - its own default is at most that.
+    # The grid CTs still see the real draw, so booking it here only keeps that
+    # draw from being handed to another load.
+    now_mono = time.monotonic()
+    if connector_status == "Charging":
+        load_rt["_charging_seen_at"] = now_mono
+    elif units.is_unavailable_state(connector_status) and (
+        now_mono - load_rt.get("_charging_seen_at", -math.inf) < EVSE_OFFLINE_HOLD_S
+    ):
+        if on_one:
+            set_phases(load, THREE)
+        load.connector_status = "Charging"
+        # A meter that still reads is believed (an unreadable status is no
+        # evidence about the draw); with none, its legs only - a one- or
+        # two-leg charger's spare legs sit on L1's phase.
+        if not (load.l1_current or load.l2_current or load.l3_current):
+            wired = THREE if on_one else max(1, min(THREE, len(legs) or phases))
+            load.l1_current = float(max_current)
+            load.l2_current = float(max_current) if wired >= 2 else 0.0
+            load.l3_current = float(max_current) if wired >= 3 else 0.0
+            load.unmetered = False
+            load.draw_settled = True
+        _LOGGER.debug(
+            "EVSE %s: status unavailable %.0f s after charging - still charging, %.1f/%.1f/%.1f A",
+            load_entity_id, now_mono - load_rt["_charging_seen_at"],
+            load.l1_current, load.l2_current, load.l3_current,
+        )
 
     _LOGGER.debug(
         "  EVSE %s [%s]: %s-%sA %dph(hw) L1->%s/L2->%s/L3->%s mask=%s(%dph) "

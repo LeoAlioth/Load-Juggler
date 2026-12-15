@@ -14,6 +14,7 @@ defining them; config_flow.py reuses two of them for its live previews.
 
 import logging
 import math
+import re
 import time
 from datetime import datetime, timezone
 
@@ -21,12 +22,9 @@ from homeassistant.util import dt as dt_util
 
 from ..calculations import PhaseValues
 from ..const import (
-    CONF_BASE_CONSUMPTION,
-    DEFAULT_BASE_CONSUMPTION,
     CHARGE_RATE_UNIT_WATTS,
     CONF_BATTERY_CAPACITY_KWH,
     CONF_BATTERY_CAPACITY_ENTITY_ID,
-    CONF_BATTERY_CHARGE_TARGET_ENTITY_ID,
     CONF_BATTERY_MAX_CHARGE_POWER,
     CONF_BATTERY_MAX_DISCHARGE_POWER,
     CONF_BATTERY_POWER_ENTITY_ID,
@@ -48,14 +46,12 @@ from ..const import (
     CONF_MAX_IMPORT_POWER_ENTITY_ID,
     CONF_NAME,
     CONF_PACING_ENERGY_ENTITY_ID,
-    CONF_BASE_CONSUMPTION_ENTITY_ID,
     CONF_PACING_HORIZON_ENTITY_ID,
     CONF_FORECAST_EXCESS_FULL_ENTITY_ID,
     CONF_PHASE_A_CURRENT_ENTITY_ID,
     CONF_PHASE_B_CURRENT_ENTITY_ID,
     CONF_PHASE_C_CURRENT_ENTITY_ID,
     CONF_SOC_LIMIT_NORMAL_ENTITY_ID,
-    CONF_SOLAR_FORECAST_DEVICE_IDS,
     CONF_SOLAR_PRODUCTION_ENTITY_ID,
     DEFAULT_BATTERY_CAPACITY_KWH,
     DEFAULT_BATTERY_SOC_FULL,
@@ -75,7 +71,6 @@ from ..helpers import get_entry_value
 from ..registry import get_inverters_for_hub
 from .. import units
 from . import fleet
-from .forecast_reader import resolve_forecast_sensor
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -301,6 +296,69 @@ def _read_entity(hass, entity_id: str, default=0, unit: str = None, voltage: flo
     return _UNAVAILABLE if value is None else value
 
 
+# A phase reading in W or kW is turned into amps with ITS phase's measured voltage
+# where the meter publishes one (JUG-51, the third site 2026-12-01: B sagged to
+# ~216 V under a one-phase charge and the fixed 230 V read it 1.3 A low, so the
+# charger was permitted that much over the breaker). A voltage outside this band
+# is taken for a glitch and the fixed one stands for that cycle.
+PHASE_VOLTAGE_MIN = 180.0
+PHASE_VOLTAGE_MAX = 260.0
+_PHASE_TOKEN = re.compile(r"(?<=_)(l?[123]|[abc])(?=_|$)")
+_PHASE_NUMBER = {"a": "1", "b": "2", "c": "3", "l1": "1", "l2": "2", "l3": "3", "1": "1", "2": "2", "3": "3"}
+# DC voltages on the same device are never a phase's voltage: Kozolec's GX has only
+# sensor.gx_device_dc_battery_voltage (~52 V), which the "only voltage sensor" rule took.
+_DC_TOKEN = re.compile(r"(?:^|[._])(dc|battery|bat|pv|mppt)(?=_|$)")
+# ponytail: cached by entity id for the life of the process; a re-wired meter needs a reload
+_VOLTS_FOR: dict = {}
+
+
+def _phase_of(entity_id: str):
+    """The phase an entity id names (its last phase token, as "1"/"2"/"3"), or None."""
+    found = _PHASE_TOKEN.findall(entity_id or "")
+    return _PHASE_NUMBER.get(found[-1]) if found else None
+
+
+def phase_voltage_entity(hass, entity_id):
+    """The voltage sensor of ``entity_id``'s phase on the same device, or None: the
+    one whose name carries the same phase, or the device's only voltage sensor
+    (a one-phase meter). Worked out once per entity (_VOLTS_FOR)."""
+    if entity_id in _VOLTS_FOR:
+        return _VOLTS_FOR[entity_id]
+    found = None
+    try:
+        from homeassistant.helpers import entity_registry as er
+
+        reg = er.async_get(hass)
+        entry = reg.async_get(entity_id)
+        if entry is not None and entry.device_id:
+            volts = []
+            for e in er.async_entries_for_device(reg, entry.device_id):
+                st = hass.states.get(e.entity_id)
+                unit = st.attributes.get("unit_of_measurement") if st is not None else None
+                if e.domain == "sensor" and not _DC_TOKEN.search(e.entity_id) and (
+                        (e.device_class or e.original_device_class) == "voltage"
+                        or units.normalize(unit) in ("V", "MV", "KV")):
+                    volts.append(e.entity_id)
+            phase = _phase_of(entity_id)
+            same = [v for v in volts if phase is not None and _phase_of(v) == phase]
+            found = same[0] if len(same) == 1 else (volts[0] if len(volts) == 1 else None)
+    except Exception:  # noqa: BLE001 - no registry (tests) or an odd device: the fixed voltage
+        found = None
+    _VOLTS_FOR[entity_id] = found
+    return found
+
+
+def _measured_voltage(hass, entity_id, voltage):
+    """The voltage a W / kW phase reading is divided by: its phase's measured one
+    when in PHASE_VOLTAGE_MIN..MAX, else ``voltage`` (the hub's fixed one)."""
+    state = hass.states.get(entity_id) if entity_id else None
+    unit = units.normalize(state.attributes.get("unit_of_measurement")) if state is not None else ""
+    if unit not in ("W", "KW"):
+        return voltage
+    v = units.read_number(hass, phase_voltage_entity(hass, entity_id), units.DOMAIN_VOLTS)
+    return v if v is not None and PHASE_VOLTAGE_MIN <= v <= PHASE_VOLTAGE_MAX else voltage
+
+
 def _read_signed_amps(hass, entity_id, voltage):
     """One grid CT or inverter output phase in amps, SIGNED (A/mA/W/kW accepted).
 
@@ -320,6 +378,8 @@ def _read_signed_amps(hass, entity_id, voltage):
     sensor that is temporarily unreadable - the caller's stale guard and EMA
     decide what that stands for.
     """
+    if entity_id:
+        voltage = _measured_voltage(hass, entity_id, voltage)
     return _read_entity(hass, entity_id, None, unit=units.DOMAIN_AMPS, voltage=voltage)
 
 
@@ -353,8 +413,6 @@ def _check_entity_availability(hass, hub_entry, members) -> list:
     instead of silently defaulting to 0.
     Returns the short label and the entity_id so the caller can both name the
     sensor in the status line and spell out the full detail in a warning.
-    ``members`` is this cycle's fleet (``_read_fleet_members``), whose forecast
-    devices are checked.
     """
     unavailable = _unavailable_entities(hass, hub_entry, (
         # Whenever it is configured, whatever the slider checkbox says: a set
@@ -369,7 +427,6 @@ def _check_entity_availability(hass, hub_entry, members) -> list:
         ("Max import power sensor", CONF_MAX_IMPORT_POWER_ENTITY_ID),
         # Pacing falls back to unpaced when either is unreadable - the very
         # moment a paced load starts racing, so the status says why.
-        ("Base consumption sensor", CONF_BASE_CONSUMPTION_ENTITY_ID),
         ("Pacing energy sensor", CONF_PACING_ENERGY_ENTITY_ID),
         ("Pacing horizon sensor", CONF_PACING_HORIZON_ENTITY_ID),
     ))
@@ -395,16 +452,7 @@ def _check_entity_availability(hass, hub_entry, members) -> list:
             (f"Inverter {inv_name} capacity", CONF_INVERTER_MAX_POWER_ENTITY_ID),
             (f"Battery SOC ({inv_name})", CONF_BATTERY_SOC_ENTITY_ID),
             (f"Battery power ({inv_name})", CONF_BATTERY_POWER_ENTITY_ID),
-            (f"Battery charge target ({inv_name})", CONF_BATTERY_CHARGE_TARGET_ENTITY_ID),
         ))
-
-    # Forecast sources fail open in the clipping maths - the status sensor is
-    # the only place a dropout is visible. A configured forecast DEVICE with
-    # no watts-bearing sensor right now (integration down, states missing)
-    # counts as unavailable.
-    for device_id in fleet.forecast_device_ids(members):
-        if resolve_forecast_sensor(hass, device_id) is None:
-            unavailable.append(("Solar forecast device", device_id))
     return unavailable
 
 
@@ -619,27 +667,6 @@ def _inverter_capacity(hass, entry, hub_runtime):
     return fixed if live is None else max(live, _CAPACITY_SENSOR_FLOOR_W)
 
 
-def _read_base_consumption(hass, hub_entry, hub_runtime):
-    """The house's base draw (W) the clipping forecast uses: the optional sensor's live
-    value, else the typed setting.
-
-    HELD while the sensor is unreadable, and the typed figure only until it has first read
-    in this hub's lifetime (the same shape as ``_inverter_capacity``).
-    """
-    typed = (
-        get_entry_value(hub_entry, CONF_BASE_CONSUMPTION, DEFAULT_BASE_CONSUMPTION) or 0
-    )
-    entity = get_entry_value(hub_entry, CONF_BASE_CONSUMPTION_ENTITY_ID, None)
-    if not entity:
-        return typed
-    live = units.read_number(hass, entity, units.DOMAIN_WATTS)
-    if live is None:
-        live = hub_runtime.get("_base_consumption_hold")
-    else:
-        hub_runtime["_base_consumption_hold"] = live
-    return typed if live is None else max(live, 0.0)
-
-
 def _read_fleet_member(hass, entry, hub_runtime, ema_inputs, voltage):
     """Read one inverter entry into a FleetMember."""
     # Per-phase output entities (optional). Each configured phase is read
@@ -744,38 +771,12 @@ def _read_fleet_member(hass, entry, hub_runtime, ema_inputs, voltage):
         else None
     )
 
-    # This member's battery DESTINATION - the live value of the same "normal SOC
-    # ceiling source" entity the SOC write-control idles its slots at. The
-    # clipping reserve is carved out below it rather than below 100 %
-    # (fleet.soc_target_weighted → calculations.battery_max_soc).
-    #
-    # HELD while unreadable, not stale-guarded: this is a SETPOINT, not a
-    # measurement. "The user asked for 95 %" stays true through a brief
-    # unavailability, where a held power reading would be a phantom kilowatt -
-    # and letting it snap back to 100 % would instead raise the published
-    # ceiling, which the ratchet would then resist lowering again for the rest
-    # of the day. None only while no entity is configured, or one is and has
-    # never yet been readable in this hub's lifetime; both anchor at 100 %,
-    # exactly as every site did before this existed. (The write-control's own
-    # fan-out defers all writes while the entity is unreadable, so nothing is
-    # written from a held value either way.)
-    #
-    # Read regardless of the SOC-limit SEMANTICS flag: that flag says what a
-    # WRITE to the slot registers means, never where the pack should go. On a
-    # floor inverter whose slot value doubles as the owner's charge target (a
-    # Deye slot at 90 doing both jobs), pointing this source at the slot is
-    # exactly right - the reserve is carved below 90 and the 90–100 % band
-    # stays the export-holding buffer the standing ceiling's feedback fills
-    # (``recommended_charge_limit``). A floor whose value is NOT the target
-    # (a cheap-tariff 20 %) simply leaves this source unset and anchors at
-    # 100 % - that knob already existed, so the flag must not duplicate it.
-    #
-    # A dedicated charge-target entity (JUG-21) takes precedence as the destination, so
-    # the ceiling source above keeps only its write-side job and the slots can be dropped
-    # (a cheap-tariff 20 %) without taking the destination with them.
-    soc_target_entity = get_entry_value(
-        entry, CONF_BATTERY_CHARGE_TARGET_ENTITY_ID, None
-    ) or get_entry_value(entry, CONF_SOC_LIMIT_NORMAL_ENTITY_ID, None)
+    # This member's battery DESTINATION: the live value of its "normal SOC
+    # ceiling source" (Load Insights' Max SOC), the same entity the SOC
+    # write-control idles its slots at; the charge advice holds the pack there
+    # (hub_result._compute_charge_advice). HELD while unreadable - a setpoint, not
+    # a measurement. None while none is configured or it has never read.
+    soc_target_entity = get_entry_value(entry, CONF_SOC_LIMIT_NORMAL_ENTITY_ID, None)
     soc_target = None
     if soc_target_entity:
         held = hub_runtime.setdefault("_soc_target_hold", {})
@@ -798,14 +799,8 @@ def _read_fleet_member(hass, entry, hub_runtime, ema_inputs, voltage):
     # The rule is ALL SIX battery fields, not only the ones a bug has been
     # traced to, so that reading this constructor settles whether a phantom
     # pack can reach the fleet - no walk over every consumer to see which ones
-    # happen to re-test. ``capacity_kwh`` is the one that could still bite:
-    # ``capacity_total`` sums it ungated and it is the divisor in the forecast
-    # reserve, where an inflated Σ reserves too FEW SOC percent for the same
-    # kWh, so the site under-reserves and clips while the reserve still looks
-    # like it is working. It is inert today only because
-    # DEFAULT_BATTERY_CAPACITY_KWH is 0 - the power fields default to 5000,
-    # which is exactly why they bit first - and prefilling a plausible pack
-    # size would bring it straight back. ``soc_full`` and ``soc_target`` are
+    # happen to re-test. ``capacity_kwh`` weights the fleet SOC, so a phantom
+    # one would pull it. ``soc_full`` and ``soc_target`` are
     # provably unreachable (their consumers need a SOC reading, or filter on
     # has_battery themselves) and are gated for the uniformity, not a fix.
     has_battery = bool(soc_entity or power_entity)
@@ -828,9 +823,6 @@ def _read_fleet_member(hass, entry, hub_runtime, ema_inputs, voltage):
         has_solar_entity=bool(solar_entity),
         solar_measured=solar_measured,
         solar_assumed=solar_assumed,
-        forecast_device_ids=tuple(
-            get_entry_value(entry, CONF_SOLAR_FORECAST_DEVICE_IDS, None) or ()
-        ),
         has_battery=has_battery,
         has_battery_power_entity=bool(power_entity),
         battery_soc=_f(battery_soc),

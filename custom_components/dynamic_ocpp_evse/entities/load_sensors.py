@@ -20,6 +20,7 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from ..const import (
+    EVSE_RT_REMOTE_START_LEARNED,
     CONF_CLIMATE_ENTITY_ID,
     CONF_PLUG_SWITCH_ENTITY_ID,
     CONF_STATION_CHARGE_SPEED_ENTITY_ID,
@@ -212,6 +213,9 @@ class LoadJugglerDeviceStatusSensor(LoadJugglerLoadSensor):
         return {
             **readout_attributes(self._readout_watch()),
             **sun_probe_attributes(self._runtime().get(LOAD_RT_SUN_PROBE)),
+            # what the Start charging sessions setting's Auto learned this run:
+            # "self" (starts its own sessions), "needs" (waits for a start), None yet
+            "session_start_learned": self._runtime().get(EVSE_RT_REMOTE_START_LEARNED),
         }
 
     def _read_site_data(self):
@@ -594,6 +598,10 @@ class LoadJugglerTankStatusSensor(LoadJugglerLoadSensor):
             self._attr_native_value = hands_off_status(load_rt)
         elif not load_rt.get("tank_heating_permitted", True):
             self._attr_native_value = with_early_start("Waiting for Power", load_rt)
+        elif load_rt.get("tank_not_heating"):
+            # Permitted, well under its setpoint, and not heating for a while
+            # (control/hot_water_tank.judge_not_heating).
+            self._attr_native_value = "Not heating - check the heater"
         else:
             state = {
                 "heating": "Heating",
@@ -608,6 +616,7 @@ class LoadJugglerTankStatusSensor(LoadJugglerLoadSensor):
             "target_setpoint": load_rt.get("tank_setpoint"),
             "setpoint_source": load_rt.get("tank_setpoint_label"),
             "heating_permitted": load_rt.get("tank_heating_permitted"),
+            "not_heating": bool(load_rt.get("tank_not_heating")),
             "priority_elevated": load_rt.get("tank_priority_elevated", False),
         }
 

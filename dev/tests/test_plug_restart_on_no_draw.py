@@ -97,16 +97,17 @@ def _run(seconds, power, permit=lambda t: PERMIT, options=ENABLED):
     sensor = FakeSensor(hass, FakeEntry(options))
     on = True
     commands = []
-    for t in range(0, seconds, SITE_S):
-        hass.states.mapping[SWITCH] = FakeState("on" if on else "off")
-        hass.states.mapping[MONITOR] = FakeState(str(power(t) if on else 0.0), "W")
-        if t - sensor._last_command_time < INTERVAL_S:
-            continue
-        hass.services.calls.clear()
-        asyncio.run(send_plug_command(sensor, permit(t), float(t)))
-        for service in hass.services.calls:
-            commands.append((t, service))
-            on = service == "turn_on"
+    with asyncio.Runner() as runner:   # one event loop for the run, not one per command
+        for t in range(0, seconds, SITE_S):
+            hass.states.mapping[SWITCH] = FakeState("on" if on else "off")
+            hass.states.mapping[MONITOR] = FakeState(str(power(t) if on else 0.0), "W")
+            if t - sensor._last_command_time < INTERVAL_S:
+                continue
+            hass.services.calls.clear()
+            runner.run(send_plug_command(sensor, permit(t), float(t)))
+            for service in hass.services.calls:
+                commands.append((t, service))
+                on = service == "turn_on"
     return commands, sensor._runtime()
 
 

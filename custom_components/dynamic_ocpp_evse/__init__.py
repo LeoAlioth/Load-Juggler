@@ -36,6 +36,9 @@ from .const import (
     CONF_EXCESS_EXPORT_THRESHOLD,
     CONF_EXCESS_TRIGGER_MARGIN,
     CONF_GRID_EXPORT_LIMIT,
+    CONF_GRID_EXPORT_LIMIT_PER_PHASE,
+    LEGACY_FORECAST_HUB_KEYS,
+    LEGACY_FORECAST_INVERTER_KEYS,
     CONF_HUB_ENTRY_ID,
     CONF_INVERTER_MAX_POWER,
     CONF_INVERTER_MAX_POWER_PER_PHASE,
@@ -100,7 +103,7 @@ from .helpers import (
     strip_unfeatured_inverter_options,
 )
 from . import units
-from .control.ocpp import read_charger_setting
+from .control.ocpp import baseline_profile, read_charger_setting, told_phases
 from .control.sg_ready import release_relays
 from .control.variable_load import write_fallback
 from .ocpp_discovery import repair_ocpp_device_id, scan_ocpp_chargers
@@ -435,6 +438,38 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         )
         _LOGGER.info("Updated minor version to 10")
 
+    # 2.11: an export limit of 0 now means ZERO export and an empty one no
+    # limit (owner, 2026-12-10). A stored 0 was written meaning "no limit", so
+    # it becomes empty; the per-phase limit likewise. Idempotent: a second run
+    # finds no 0 left.
+    if entry.version == 2 and getattr(entry, "minor_version", 0) < 11:
+        data = dict(entry.data)
+        options = dict(entry.options)
+        if data.get(ENTRY_TYPE, ENTRY_TYPE_HUB) == ENTRY_TYPE_HUB:
+            for store in (data, options):
+                for key in (CONF_GRID_EXPORT_LIMIT, CONF_GRID_EXPORT_LIMIT_PER_PHASE):
+                    if key in store and store[key] is not None and float(store[key]) == 0:
+                        store[key] = None
+                        _LOGGER.info("%s: stored %s 0 (meant no limit) cleared", entry.title, key)
+        hass.config_entries.async_update_entry(
+            entry, data=data, options=options, minor_version=11
+        )
+        _LOGGER.info("Updated minor version to 11")
+
+    # 2.12: the PV clipping forecast is gone (owner, 2026-12-11) - the battery
+    # ceiling is Load Insights' Max SOC through the Normal SOC ceiling source. Its
+    # settings are dropped from every entry. Idempotent: a rerun finds none.
+    if entry.version == 2 and getattr(entry, "minor_version", 0) < 12:
+        data = dict(entry.data)
+        options = dict(entry.options)
+        for store in (data, options):
+            for key in (*LEGACY_FORECAST_HUB_KEYS, *LEGACY_FORECAST_INVERTER_KEYS):
+                store.pop(key, None)
+        hass.config_entries.async_update_entry(
+            entry, data=data, options=options, minor_version=12
+        )
+        _LOGGER.info("Updated minor version to 12")
+
     return True
 
 
@@ -532,6 +567,9 @@ async def async_setup(hass: HomeAssistant, config: dict):
         # (configured, or auto-detected from its current-offered sensor's unit)
         # and the hub's voltage is there to convert with.
         limit_for_charger = get_entry_value(entry, CONF_EVSE_MINIMUM_CHARGE_CURRENT, DEFAULT_MIN_CHARGE_CURRENT)
+        # A charger told its phase count keeps it in the baseline too.
+        load_rt = hass.data.get(DOMAIN, {}).get("loads", {}).get(entry_id)
+        told = told_phases(load_rt, entry) if load_rt is not None else None
         rate_unit = "A"
         charge_rate_unit = get_entry_value(entry, CONF_CHARGE_RATE_UNIT, DEFAULT_CHARGE_RATE_UNIT)
         if charge_rate_unit == CHARGE_RATE_UNIT_AUTO:
@@ -546,12 +584,13 @@ async def async_setup(hass: HomeAssistant, config: dict):
                 get_entry_value(hub_entry, CONF_PHASE_VOLTAGE, DEFAULT_PHASE_VOLTAGE)
                 or DEFAULT_PHASE_VOLTAGE
             )
-            limit_for_charger = round(limit_for_charger * voltage * _charger_phase_count(entry), 1)
+            limit_for_charger = round(
+                limit_for_charger * voltage * (1 if told == 1 else _charger_phase_count(entry)), 1
+            )
             rate_unit = "W"
 
-        # Stack level for reset should be 1 lower than regular operation
+        # Stack level for reset is 1 lower than regular operation (baseline_profile)
         configured_stack_level = int(get_entry_value(entry, CONF_STACK_LEVEL, DEFAULT_STACK_LEVEL))
-        reset_stack_level = max(1, configured_stack_level - 1)
 
         sequence = [
             {
@@ -570,18 +609,9 @@ async def async_setup(hass: HomeAssistant, config: dict):
                 "target": {},
                 "data": {
                     "devid": ocpp_device_id,
-                    "custom_profile": {
-                        "chargingProfileId": 10,
-                        "stackLevel": reset_stack_level,
-                        "chargingProfileKind": "Relative",
-                        "chargingProfilePurpose": "TxDefaultProfile",
-                        "chargingSchedule": {
-                            "chargingRateUnit": rate_unit,
-                            "chargingSchedulePeriod": [
-                                {"startPeriod": 0, "limit": limit_for_charger}
-                            ]
-                        }
-                    }
+                    "custom_profile": baseline_profile(
+                        configured_stack_level, limit_for_charger, rate_unit, told
+                    ),
                 }
             }
         ]
@@ -590,7 +620,6 @@ async def async_setup(hass: HomeAssistant, config: dict):
         # until a profile lands again. Unknown is the honest state for the
         # stuck-readout watch (engine/readout_watch.py), which judges nothing
         # against an unknown limit - the next accepted command re-arms it.
-        load_rt = hass.data.get(DOMAIN, {}).get("loads", {}).get(entry_id)
         if load_rt is not None:
             load_rt.pop(EVSE_RT_COMMANDED_LIMIT, None)
             load_rt[EVSE_RT_CLEAR_PAUSE] = True   # a reset ends any charge pause

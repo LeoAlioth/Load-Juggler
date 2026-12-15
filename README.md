@@ -12,7 +12,7 @@ each in its own operating mode. Grid-tied or off-grid, one to three phases.
 - **Priorities that follow the mode** - a more urgent mode is served first; the load's priority number decides within a mode.
 - **Phase-aware** - per-load phase mapping, symmetric and asymmetric inverters, circuit groups for loads sharing a breaker.
 - **A charger that can switch phases** charges on one phase instead of pausing, and returns to three when they have room.
-- **Battery and forecast aware** - SOC thresholds, pacing, early starts on a forecast excess, PV clipping advice, optional writes to the inverter.
+- **Battery and forecast aware** - SOC thresholds, pacing, early starts on a forecast excess, battery charge advice with Load Insights' Max SOC as the ceiling, optional writes to the inverter.
 - **Dynamic Control** - a switch per load that hands it back to you; what it is left at is a setting.
 - **Failsafe** - loads fall back to a safe value when a sensor goes unavailable.
 - **Auto-detection** of sensors, phase mapping and charger settings; setup forms open pre-filled from the Energy dashboard (read only).
@@ -77,7 +77,7 @@ Click the HACS button above, or add `https://github.com/LeoAlioth/Load-Juggler` 
 
 ## More
 
-- [Reference](docs/reference.md) - Variable Load, off-grid, several inverters, PV clipping forecast, every setting, services, troubleshooting
+- [Reference](docs/reference.md) - Variable Load, off-grid, several inverters, battery charge advice, every setting, services, troubleshooting
 - [Charge Modes Guide](CHARGE_MODES_GUIDE.md), [Distribution Modes Guide](DISTRIBUTION_MODES_GUIDE.md), [Release notes](RELEASE_NOTES.md)
 
 ## Feedback

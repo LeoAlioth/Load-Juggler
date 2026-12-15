@@ -150,10 +150,48 @@ def forecast_device(hass, entity_id: str) -> str:
     return device.id
 
 
+@pytest.hookimpl(tryfirst=True)
+def pytest_configure(config):
+    """With ``-n``, hand tests out by work stealing rather than in fixed chunks:
+    the long simulations no longer pile up on one worker at the end (24 s
+    against 28 s for the suite on 10 cores, 2026-12-11). Only ``load``, xdist's
+    default, is replaced (so ``--dist load`` itself cannot be asked for) - any
+    other explicit ``--dist`` stands; and CI,
+    which runs without xdist, never sees the option."""
+    if getattr(config.option, "numprocesses", None) and getattr(config.option, "dist", None) == "load":
+        config.option.dist = "worksteal"
+
+
 @pytest.fixture(autouse=True)
-def auto_enable_custom_integrations(enable_custom_integrations):
-    """Enable custom integrations for all tests."""
-    yield
+def auto_enable_custom_integrations(request):
+    """Enable custom integrations for every test that runs Home Assistant.
+
+    Only those: ``enable_custom_integrations`` needs ``hass``, and asking for it
+    from every test built a whole Home Assistant instance for each pure test
+    too - the YAML scenarios and the calculator tests - ~10 ms each, about a
+    fifth of the suite's time (2026-12-11, test-suite consolidation).
+    """
+    if "hass" in request.fixturenames:
+        request.getfixturevalue("enable_custom_integrations")
+
+
+@pytest.fixture(autouse=True)
+def memory_soc_written_store(monkeypatch):
+    """The inverter SOC slots' "what we last wrote" record, kept in memory per
+    entry: the fake hass of the control tests has no storage. Clearing the
+    runtime (a restart) keeps it, as the real store does."""
+    import custom_components.dynamic_ocpp_evse.control.inverter as inverter_mod
+
+    stored: dict = {}
+
+    async def load(hass, entry):
+        return dict(stored.get(entry.entry_id, {}))
+
+    async def save(hass, entry, written):
+        stored[entry.entry_id] = dict(written)
+
+    monkeypatch.setattr(inverter_mod, "_load_written", load)
+    monkeypatch.setattr(inverter_mod, "_save_written", save)
 
 
 @pytest.fixture

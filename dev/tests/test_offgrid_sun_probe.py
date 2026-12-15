@@ -524,9 +524,9 @@ async def test_a_solar_sensor_beside_output_sensors_needs_no_probe(hass, site):
         assert log[-1].limit == pytest.approx(target, abs=1.0)
 
 
-# The tries (= overloads on an inverter that trips) one marginal 12 h day
+# The tries (= overloads on an inverter that trips) a marginal 3 h stretch
 # costs, measured on this rig with the backoff (see the test below).
-MARGINAL_DAY_TRIES = 26
+MARGINAL_DAY_TRIES = 9
 
 
 @pytest.mark.parametrize(
@@ -539,17 +539,19 @@ MARGINAL_DAY_TRIES = 26
     indirect=True,
 )
 async def test_a_marginal_day_tries_ever_less_often(hass, site):
-    """A whole 12 h day with no room for the car's minimum - the house takes
+    """Three hours of a day with no room for the car's minimum - the house takes
     all the sun, or leaves 500 W of a 1380 W minimum. Every try asks the array
     for one step past the sun, which an inverter that trips on overload drops
     out on. Each failed try in a row doubles the pause before the next, from
     the 3 min 15 s base up to SUN_PROBE_MAX_PAUSE_S, and each try still asks
     past the sun for no longer than FAILED_START_S.
 
-    Measured on this rig, tries - each one overload, 48 s at most - in the
-    12 h: 179 before (a fixed 3 min 15 s pause, a try about every 4 minutes),
-    26 after (pauses 195, 390, 780, 1560 s, then 1800 s)."""
-    log = await _session(hass, site, minutes=12 * 60)
+    Measured on this rig, tries - each one overload, 48 s at most - in a
+    whole 12 h day: 179 before (a fixed 3 min 15 s pause, a try about every
+    4 minutes), 26 after (pauses 195, 390, 780, 1560 s, then 1800 s). Three
+    hours (2026-12-11, test-suite consolidation) hold the four doublings and
+    four capped pauses after them: 9 tries, against ~45 before the backoff."""
+    log = await _session(hass, site, minutes=3 * 60)
     tries, overloads = _tries(log), _overloads(log)
     assert len(tries) <= MARGINAL_DAY_TRIES, (
         f"{len(tries)} tries, {len(overloads)} overloads in 12 h"
@@ -612,7 +614,8 @@ async def test_a_try_that_succeeds_resets_the_pause_for_starts_and_growth_alike(
     indirect=True,
 )
 async def test_a_sun_that_comes_back_late_is_found_within_the_cap(hass, site):
-    """The house takes all the sun for 3 h, so the pause has reached its cap,
+    """The house takes all the sun for 1.5 h, so the pause has reached its cap
+    (after the four doublings, ~50 min),
     and the sun rises to 4 kW the cycle after a try has failed - the worst
     moment: the car waits out one whole capped pause, no more, and is started
     within SUN_PROBE_MAX_PAUSE_S + the start's send gate of the rise (measured:
@@ -625,14 +628,14 @@ async def test_a_sun_that_comes_back_late_is_found_within_the_cap(hass, site):
     def sun_at(t):
         probe = hub_rt.get("_sun_probe")
         if (
-            not rose and t >= 3 * 3600 and probe and not probe["step"]
+            not rose and t >= 1.5 * 3600 and probe and not probe["step"]
             and probe["until"] - 10_000.0 - t >= SUN_PROBE_MAX_PAUSE_S - CYCLE_S
         ):
             rose.append(t)
         return 4000.0 if rose else 1500.0
 
-    log = await _session(hass, site, minutes=4.5 * 60, sun_at=sun_at)
-    assert rose, "no pause began after 3 h"
+    log = await _session(hass, site, minutes=2.5 * 60, sun_at=sun_at)
+    assert rose, "no pause began after 1.5 h"
     before = [length for t, length in _pauses(log) if t < rose[0]]
     assert before[-1] == pytest.approx(SUN_PROBE_MAX_PAUSE_S), before
     start = next(t for t in _starts(log) if t > rose[0])

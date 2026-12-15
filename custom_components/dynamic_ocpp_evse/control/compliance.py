@@ -24,12 +24,86 @@ from ..const import (
     DEFAULT_PHASE_VOLTAGE,
     EVSE_RT_COMMANDED_LIMIT,
     EVSE_RT_READOUT_WATCH,
+    CONF_OCPP_DEVICE_ID,
 )
 from ..engine.readout_watch import normal_gap
-from ..helpers import get_entry_value
+from ..helpers import get_entry_value, load_label
 from .. import units
 
 _LOGGER = logging.getLogger(__name__)
+
+# The charger's own current setting, read over OCPP (a go-eCharger's ``amp``).
+# Under the command it caps what the charger offers whatever profile it
+# accepted - the third site's Nova sat at 6 A on 19-20 Nov and compliance ran
+# three resets and a hard reboot for nothing (JUG-46).
+OCPP_KEY_STATION_MAX = "Station-MaxCurrent"
+# runtime: the charger's limit while it holds the offer under the command (A), shown by the status
+EVSE_RT_CHARGER_LIMIT = "charger_limit"
+
+
+def _issue_id(sensor) -> str:
+    return f"charger_limited_{sensor.config_entry.entry_id}"
+
+
+def charger_limits_itself(sensor, offered: float, commanded: float, tolerance: float) -> bool:
+    """Is the offer under the command the charger's OWN current setting? True
+    holds back the escalating resets: while the setting is being read (in the
+    background, once per episode) and when it is about the offer. False when
+    the charger has no such key or its setting is not what holds the offer."""
+    runtime = getattr(sensor, "_runtime", None)
+    if runtime is None or offered <= 0.0:
+        return False                     # 0 A offered is no current setting: the resets stand
+    rt = runtime()
+    known = rt.get("_station_max")
+    if known is None:
+        devid = get_entry_value(sensor.config_entry, CONF_OCPP_DEVICE_ID, None)
+        if not devid:
+            return False
+        rt["_station_max"] = "pending"
+
+        async def _read():
+            from .ocpp import read_charger_setting
+            value = await read_charger_setting(sensor.hass, devid, OCPP_KEY_STATION_MAX)
+            try:
+                rt["_station_max"] = float(value)
+            except (TypeError, ValueError):
+                rt["_station_max"] = "n/a"
+
+        sensor.hass.async_create_task(_read())
+        return True
+    if known == "pending":
+        return True
+    if not isinstance(known, float) or abs(known - offered) > 1.0 or known >= commanded - tolerance:
+        return False
+    if rt.get(EVSE_RT_CHARGER_LIMIT) != known:
+        rt[EVSE_RT_CHARGER_LIMIT] = known
+        _LOGGER.warning(
+            "%s: the charger's own current setting is %.0f A, under the %.1f A Load Juggler allows - "
+            "raise it in the charger's app; no reset is sent for it",
+            load_label(sensor), known, commanded,
+        )
+        from homeassistant.helpers import issue_registry as ir
+
+        ir.async_create_issue(
+            sensor.hass, DOMAIN, _issue_id(sensor), is_fixable=False,
+            severity=ir.IssueSeverity.WARNING, translation_key="charger_limited",
+            translation_placeholders={"name": load_label(sensor), "limit": f"{known:.0f}",
+                                      "allowed": f"{commanded:.0f}"},
+        )
+    return True
+
+
+def clear_charger_limit(sensor) -> None:
+    """The offer follows the command again: forget the limit, read it afresh next time."""
+    runtime = getattr(sensor, "_runtime", None)
+    if runtime is None:
+        return
+    rt = runtime()
+    rt.pop("_station_max", None)
+    if rt.pop(EVSE_RT_CHARGER_LIMIT, None) is not None:
+        from homeassistant.helpers import issue_registry as ir
+
+        ir.async_delete_issue(sensor.hass, DOMAIN, _issue_id(sensor))
 
 
 def _charger_id(sensor):
@@ -131,17 +205,19 @@ async def check_profile_compliance(
                     state.attributes.get("unit_of_measurement"),
                 )
                 # Must mirror the command-side encoding in control/ocpp.py: the
-                # W limit is sent as A × V × _car_active_phases. Decoding with the
-                # hardware _phases instead would understate the offered current for
-                # a 1-phase car on a multi-phase EVSE (e.g. 3680W/3φ = 5.3A vs the
-                # 16A commanded), producing a perpetual compliance mismatch.
+                # W limit is A x V x profile_phases (the numberPhases sent, else
+                # the charger's wired legs - never the car's).
                 #
                 # Field-unvalidated firmware assumption: power_offered echoes the
                 # commanded TOTAL power. If a watts-mode charger reports per-phase
                 # or measured power instead, this comparison misfires (symptom:
                 # false mismatches → escalating resets on a compliant charger) -
                 # adjust only this decode to what that firmware actually echoes.
-                phases = sensor._car_active_phases or sensor._phases or 1
+                from .ocpp import profile_phases, told_phases
+
+                phases = profile_phases(
+                    told_phases(sensor._runtime(), sensor.config_entry), sensor.config_entry
+                )
                 # Options-first (get_entry_value), exactly like the command side
                 # in control/ocpp.py: the hub reconfigure flow writes the edited
                 # voltage to entry.options, and decoding with a stale data-side
@@ -159,7 +235,7 @@ async def check_profile_compliance(
                     _LOGGER.debug(
                         "Using power_offered fallback for %s: %.0fW → %.1fA "
                         "(voltage=%dV, phases=%d)",
-                        sensor._attr_name,
+                        load_label(sensor),
                         power_w,
                         current_offered,
                         voltage,
@@ -213,7 +289,7 @@ async def check_profile_compliance(
         _LOGGER.debug(
             "Profile mismatch for %s: commanded=%.1fA, offered=%.1fA, diff=%.1fA "
             "(%d checks, %.0f/%.0f s)",
-            sensor._attr_name,
+            load_label(sensor),
             sensor._last_commanded_limit,
             current_offered,
             diff,
@@ -225,10 +301,18 @@ async def check_profile_compliance(
         if sensor._mismatch_count > 0:
             _LOGGER.debug(
                 "Profile compliance restored for %s (was at %d cycles, %d resets)",
-                sensor._attr_name,
+                load_label(sensor),
                 sensor._mismatch_count,
                 sensor._profile_reset_count,
             )
+        _clear_mismatch(sensor)
+        sensor._profile_reset_count = 0
+        clear_charger_limit(sensor)
+        return
+
+    if mismatched_s >= window and current_offered < sensor._last_commanded_limit and charger_limits_itself(
+        sensor, current_offered, sensor._last_commanded_limit, tolerance
+    ):
         _clear_mismatch(sensor)
         sensor._profile_reset_count = 0
         return
@@ -240,7 +324,7 @@ async def check_profile_compliance(
         if sensor._profile_reset_count >= ESCALATION_PROFILE_RESET_LIMIT:
             _LOGGER.warning(
                 "Escalating to hard reset for %s: profile reset failed %d times",
-                sensor._attr_name,
+                load_label(sensor),
                 sensor._profile_reset_count,
             )
             await perform_hard_reset(sensor)
@@ -252,7 +336,7 @@ async def check_profile_compliance(
                 "Auto-reset %d/%d for %s: charger offered %.1fA but we commanded %.1fA",
                 sensor._profile_reset_count,
                 ESCALATION_PROFILE_RESET_LIMIT,
-                sensor._attr_name,
+                load_label(sensor),
                 current_offered,
                 sensor._last_commanded_limit,
             )
@@ -265,7 +349,7 @@ async def check_profile_compliance(
                 )
             except Exception as e:
                 _LOGGER.error(
-                    "Auto-reset service call failed for %s: %s", sensor._attr_name, e
+                    "Auto-reset service call failed for %s: %s", load_label(sensor), e
                 )
 
 
@@ -277,7 +361,7 @@ async def perform_hard_reset(sensor) -> None:
     charger_id = _charger_id(sensor)
     if not charger_id:
         _LOGGER.error(
-            "Cannot hard reset %s: no OCPP charger ID configured", sensor._attr_name
+            "Cannot hard reset %s: no OCPP charger ID configured", load_label(sensor)
         )
         return
 
@@ -288,7 +372,7 @@ async def perform_hard_reset(sensor) -> None:
         _LOGGER.warning(
             "Hard reset entity %s not found for %s - falling back to profile reset",
             reset_entity_id,
-            sensor._attr_name,
+            load_label(sensor),
         )
         try:
             await sensor.hass.services.async_call(
@@ -298,11 +382,11 @@ async def perform_hard_reset(sensor) -> None:
             )
         except Exception as e:
             _LOGGER.error(
-                "Fallback profile reset failed for %s: %s", sensor._attr_name, e
+                "Fallback profile reset failed for %s: %s", load_label(sensor), e
             )
         return
 
-    _LOGGER.info("Hard OCPP reset for %s via %s", sensor._attr_name, reset_entity_id)
+    _LOGGER.info("Hard OCPP reset for %s via %s", load_label(sensor), reset_entity_id)
     # A rebooting charger may come back on its own default limit rather than
     # the one last recorded as accepted, so that record stops being a fact
     # about it until the next command lands (see the same step in the
@@ -316,4 +400,4 @@ async def perform_hard_reset(sensor) -> None:
             blocking=True,
         )
     except Exception as e:
-        _LOGGER.error("Hard reset failed for %s: %s", sensor._attr_name, e)
+        _LOGGER.error("Hard reset failed for %s: %s", load_label(sensor), e)

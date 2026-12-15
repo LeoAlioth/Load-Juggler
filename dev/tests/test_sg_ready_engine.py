@@ -158,20 +158,10 @@ def test_a_full_battery_counts_as_actual_excess_like_the_excess_behaviour_does()
     assert state_of(out, load) == sg.FORCE
 
 
-def test_early_start_recommends_from_the_forecast_source_only_by_default():
+def test_the_planned_early_start_recommends():
     hass = Hass()
     load, _ = device(hass)
     assert state_of(decide(hass, site(), [load], {"_early_planned_on": True}), load) == sg.RECOMMENDED
-    load2, _ = device(hass)
-    out = decide(hass, site(), [load2], {"_early_clip_on": True})
-    assert state_of(out, load2) == sg.NORMAL  # the clipping early start is not followed
-
-
-def test_following_the_clipping_early_start_is_one_flag(monkeypatch):
-    monkeypatch.setattr(sg, "FOLLOW_CLIP_EARLY", True)
-    hass = Hass()
-    load, _ = device(hass)
-    assert state_of(decide(hass, site(), [load], {"_early_clip_on": True}), load) == sg.RECOMMENDED
 
 
 def test_battery_above_target_recommends_and_a_battery_free_site_never_does():

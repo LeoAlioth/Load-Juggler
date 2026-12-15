@@ -15,9 +15,15 @@ inverter's current output, our own loads' draw included, taken off its rating,
 where the pool hands that draw back.
 
 The published figures now come FROM those pools (``SiteContext.pool_snapshot``,
-the same dict the Overview shows as the pool detail). Pinned here on every
-settled cycle of every YAML scenario: each published figure equals the pool
-it names, to the rounding the sensor publishes.
+the same dict the Overview shows as the pool detail). Pinned on every
+cycle of every YAML scenario: ``test_scenarios.test_scenario`` checks
+``_disagreements`` (below) as it runs each one - each published figure equals
+the pool it names, to the rounding the sensor publishes. (Its own replay of
+every scenario was folded in there 2026-12-11, test-suite consolidation.)
+Before the fix, measured: 95 of 223 scenarios settled on a Site Remaining
+Power more than 5 W from the pool their loads were offered, from +22 080 W to
+-14 950 W; and 52 of 230 published a Solar Remaining Power more than 2 W from
+the solar pool's sun share, from +5 599 W to -4 000 W.
 
 Solar Remaining Power / Current joined them later. It was re-derived as the
 solar production less ``household_consumption_total`` - a total built only
@@ -37,10 +43,6 @@ bare export, every watt of it the battery's at night (4 000 W in
 grid-battery-power-unread-2kw-import).
 """
 
-import contextlib
-import io
-from pathlib import Path
-
 from custom_components.dynamic_ocpp_evse.calculations.target_calculator import (
     household_unknown,
 )
@@ -48,9 +50,6 @@ from custom_components.dynamic_ocpp_evse.engine.hub_result import (
     _build_hub_result,
 )
 
-from . import run_tests
-
-SCENARIOS = Path(__file__).resolve().parent / "scenarios"
 # The pool snapshot rounds to 0.01 A; at 230 V that is 1.15 W, and the
 # published watts round to 1 W.
 TOLERANCE_W = 2.0
@@ -108,60 +107,3 @@ def _disagreements(site):
         if result[key] is None or abs(result[key] - pool) > tolerance:
             out.append(f"{key} {result[key]} where the pool is {pool:.2f}")
     return out
-
-
-def _scenario_disagreements():
-    """(scenario, cycle, [disagreements]) for every cycle of every scenario."""
-    found = []
-    real = run_tests.calculate_all_load_targets
-    current = {}
-
-    def calculate_and_compare(site):
-        real(site)
-        current["cycle"] = current.get("cycle", -1) + 1
-        wrong = _disagreements(site)
-        if wrong:
-            found.append((current["name"], current["cycle"], wrong))
-
-    run_tests.calculate_all_load_targets = calculate_and_compare
-    try:
-        for path in sorted(SCENARIOS.rglob("*.yaml")):
-            for scenario in run_tests.load_scenarios(path):
-                current.clear()
-                current["name"] = scenario["name"]
-                with contextlib.redirect_stdout(io.StringIO()):
-                    run_tests.run_scenario_simulation(scenario)
-    finally:
-        run_tests.calculate_all_load_targets = real
-    return found
-
-
-def test_every_published_remaining_figure_is_the_pool_it_names():
-    """On every cycle of every scenario. Before the fix, measured: 95 of 223
-    scenarios settled on a Site Remaining Power more than 5 W from the pool
-    their loads were offered, from +22 080 W to -14 950 W; and 52 of 230
-    published a Solar Remaining Power more than 2 W from the solar pool's sun
-    share, from +5 599 W to -4 000 W."""
-    found = _scenario_disagreements()
-    scenarios = sorted({name for name, *_ in found})
-    # The headline figure on its own, in watts: the worst Site Remaining Power.
-    worst = max(
-        (
-            (float(w.split()[1]) - float(w.split()[-1]) * 1.0, name, cycle)
-            for name, cycle, wrong in found
-            for w in wrong
-            if w.startswith("total_site_available_power")
-        ),
-        key=lambda item: abs(item[0]),
-        default=None,
-    )
-    assert not found, (
-        f"{len(scenarios)} scenarios publish figures that are not their pools"
-        + (
-            f"; Site Remaining Power worst {worst[0]:+.0f} W off the pool "
-            f"({worst[1]} cycle {worst[2]})"
-            if worst
-            else ""
-        )
-        + f"; e.g. {found[0][0]} cycle {found[0][1]}: {'; '.join(found[0][2])}"
-    )

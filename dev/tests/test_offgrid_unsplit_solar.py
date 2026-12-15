@@ -14,15 +14,13 @@ That figure stays in the CONTROL path - the off-grid pool is built from it
 (``target_calculator._calculate_inverter_limit``, solar + rating with the
 battery unread), and taking it away would cut the chargers off. What it must
 not be is PUBLISHED as production - on Current Solar Power, the inverter's
-Solar Production sensor, the Overview and in long-term statistics - nor learned
-from by the forecast observers (gain, peakiness, clipped energy). The same
+Solar Production sensor, the Overview and in long-term statistics. The same
 contract as a production sensor that is configured but dead
 (``FleetMember.solar_assumed``): the engine keeps its figure, the publication
 reads unknown.
 
 The rig: one inverter entry off-grid, rated 6 kW, output metered on phase A
-at 10 A (2300 W), battery SOC read and battery power not, and a per-inverter
-forecast device of 7 kW - the shape the gain observer keys on.
+at 10 A (2300 W), battery SOC read and battery power not.
 """
 
 from unittest.mock import patch
@@ -33,7 +31,6 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from .conftest import INPUT_GRID, INPUT_NONE, input_options
 
 from custom_components.dynamic_ocpp_evse.const import (
-    CONF_BASE_CONSUMPTION,
     CONF_BATTERY_CAPACITY_KWH,
     CONF_BATTERY_MAX_CHARGE_POWER,
     CONF_BATTERY_SOC_ENTITY_ID,
@@ -44,14 +41,11 @@ from custom_components.dynamic_ocpp_evse.const import (
     CONF_MAIN_BREAKER_RATING,
     CONF_NAME,
     CONF_PHASE_VOLTAGE,
-    CONF_SOLAR_FORECAST_DEVICE_IDS,
     DOMAIN,
     ENTRY_TYPE,
     ENTRY_TYPE_HUB,
     ENTRY_TYPE_INVERTER,
 )
-
-from .test_sensor_update import _forecast_device
 
 V = 230.0
 OUTPUT_A = 10.0
@@ -66,19 +60,13 @@ def _rig(hass, slug, topology, soc, *, battery=True):
         domain=DOMAIN, version=2, minor_version=8, title=f"Unsplit {slug}",
         data={CONF_NAME: f"Unsplit {slug}", CONF_ENTITY_ID: f"us_{slug}",
               ENTRY_TYPE: ENTRY_TYPE_HUB},
-        options={CONF_MAIN_BREAKER_RATING: 40, CONF_PHASE_VOLTAGE: int(V),
-                 CONF_BASE_CONSUMPTION: 250},
+        options={CONF_MAIN_BREAKER_RATING: 40, CONF_PHASE_VOLTAGE: int(V)},
     )
     hub.add_to_hass(hass)
-    device_id = _forecast_device(
-        hass, f"us_{slug}_array",
-        {"2026-08-14T10:00:00+00:00": 7000, "2026-08-14T11:00:00+00:00": 0},
-    )
     options = {
         CONF_INVERTER_OUTPUT_PHASE_A_ENTITY_ID: f"sensor.us_{slug}_out_a",
         CONF_INVERTER_MAX_POWER: 6000,
         **input_options(topology),
-        CONF_SOLAR_FORECAST_DEVICE_IDS: [device_id],
     }
     if battery:
         options.update({
@@ -129,9 +117,7 @@ def _sensors(hass, hub, inverter):
 
 
 async def _cycle(hass, hub, inverter):
-    """Two cycles a minute apart inside the forecast block (the first only
-    stamps the observers' monotonic clock, which freezegun freezes too),
-    published as the hub coordinator publishes and read by the sensors on the
+    """Two cycles a minute apart, published as the hub coordinator publishes and read by the sensors on the
     same clock. Returns the solar figure the ENGINE computed with on the last
     cycle, and each sensor's ``(value, available)``."""
     from freezegun import freeze_time
@@ -160,19 +146,6 @@ async def _cycle(hass, hub, inverter):
     return engine_solar[-1], published
 
 
-def _observed(hass, hub):
-    """What each forecast observer has taken in so far: the gain's measured
-    and forecast energy, peakiness's production energy, clipped energy."""
-    runtime = hass.data[DOMAIN]["hubs"][hub.entry_id]
-    gain = next(iter(runtime["_forecast_gain_observer"].values()))["acc"]
-    return {
-        "gain actual Wh": gain.get("actual_wh", 0.0),
-        "gain forecast Wh": gain.get("forecast_wh", 0.0),
-        "peakiness Wh": runtime["_forecast_peak_observer"]["sums"]["wh"],
-        "clipped Wh": runtime["_forecast_clipped_observer"]["wh"],
-    }
-
-
 @pytest.mark.parametrize("soc", ["60", "100"], ids=["room", "full"])
 @pytest.mark.parametrize(
     "topology", [INPUT_NONE, INPUT_GRID]
@@ -180,18 +153,13 @@ def _observed(hass, hub):
 async def test_an_output_nothing_splits_publishes_no_solar(hass, topology, soc):
     """Battery configured, its power unread: the output is not production.
 
-    Room in the pack is an honest interval the gain and peakiness observers
-    learn from; a full pack is a saturated one where the clipped observer books
-    forecast less "production". Before, on either wiring and at either SOC:
+    Before, on either wiring and at either SOC:
 
     ==========================  ========  =================================
     figure                      before    after
     ==========================  ========  =================================
     Current Solar Power         2300 W    unknown (sensor available)
     inverter Solar Production   2300 W    unknown
-    gain, measured energy       38.3 Wh   0 (room)
-    peakiness, production       38.3 Wh   0
-    clipped energy              78.3 Wh   0 (full: 7000 - 2300 W for 60 s)
     engine's solar              2300 W    2300 W - unchanged
     ==========================  ========  =================================
     """
@@ -205,10 +173,6 @@ async def test_an_output_nothing_splits_publishes_no_solar(hass, topology, soc):
         f"published (value, available): {published}, with nothing separating "
         f"the panels from the battery"
     )
-    assert _observed(hass, hub) == {
-        "gain actual Wh": 0.0, "gain forecast Wh": 0.0,
-        "peakiness Wh": 0.0, "clipped Wh": 0.0,
-    }
     # The control figure is untouched: the pool is still built from the output.
     assert engine_solar == pytest.approx(OUTPUT_W)
 

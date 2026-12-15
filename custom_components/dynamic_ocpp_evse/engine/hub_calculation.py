@@ -19,14 +19,21 @@ from ..calculations import (
     grid_overdraw,
 )
 from ..calculations import sg_ready
-from ..calculations.target_calculator import grid_headroom_w, grid_headrooms_w
+from ..calculations.target_calculator import grid_headroom_w, grid_headrooms_w, grid_supply_w, sun_power
 from ..calculations.catch_up import catch_up_verdict, max_power_w
 from ..calculations.forecast_excess import (
-    clip_load_room_kwh,
+    EARLY_START_MARGIN,
     early_blocker,
     early_group,
     forecast_excess_gate,
     forecast_excess_verdict,
+)
+from ..calculations.full_charge import (
+    full_charge_note,
+    full_charge_state,
+    full_since_after,
+    grid_present,
+    stamp_last_full,
 )
 from ..calculations.outage_window import (
     precharge_note,
@@ -53,13 +60,20 @@ from ..const import (
     CONF_ENABLE_MAX_IMPORT_POWER,
     CONF_EXCESS_HYSTERESIS,
     CONF_EXCESS_TRIGGER_MARGIN,
-    CONF_FORECAST_CLIP_EARLY_ENABLED,
     CONF_FORECAST_EXCESS_ENABLED,
     CONF_FORECAST_EXCESS_SOC,
     CONF_FORECAST_EXCESS_SOC_SOURCE,
+    CONF_FULL_CHARGE_EVERY_DAYS,
+    CONF_FULL_CHARGE_START_HOUR,
+    CONF_FULL_CHARGE_END_HOUR,
+    CONF_FULL_CHARGE_HOLD_MINUTES,
+    CONF_FULL_CHARGE_FINISH_POWER,
     CONF_GENERATOR_RATING,
+    CONF_GRID_PRESENT_ENTITY_ID,
     CONF_GRID_EXPORT_LIMIT,
     CONF_GRID_INPUT_IS_GENERATOR,
+    CONF_PHASE_BILLING,
+    PHASE_BILLING_SUMMED,
     CONF_INVERTER_OUTPUT_PHASE_A_ENTITY_ID,
     CONF_INVERTER_OUTPUT_PHASE_B_ENTITY_ID,
     CONF_INVERTER_OUTPUT_PHASE_C_ENTITY_ID,
@@ -83,14 +97,19 @@ from ..const import (
     DEFAULT_CHARGE_PAUSE_DURATION,
     DEFAULT_BATTERY_SOC_MIN,
     DEFAULT_BATTERY_SOC_FULL,
+    SUN_PRODUCING_W,
+    SUN_RECENT_SECONDS,
     DEFAULT_BATTERY_SOC_TARGET,
     DEFAULT_DISTRIBUTION_MODE,
     DEFAULT_EXCESS_HYSTERESIS,
     DEFAULT_EXCESS_TRIGGER_MARGIN,
-    DEFAULT_FORECAST_CLIP_EARLY_ENABLED,
     DEFAULT_FORECAST_EXCESS_ENABLED,
     DEFAULT_FORECAST_EXCESS_SOC,
     DEFAULT_FORECAST_EXCESS_SOC_SOURCE,
+    DEFAULT_FULL_CHARGE_EVERY_DAYS,
+    DEFAULT_FULL_CHARGE_START_HOUR,
+    DEFAULT_FULL_CHARGE_HOLD_MINUTES,
+    DEFAULT_FULL_CHARGE_FINISH_POWER,
     DEFAULT_GENERATOR_RATING,
     DEFAULT_GRID_EXPORT_LIMIT,
     DEFAULT_MAIN_BREAKER_RATING,
@@ -108,6 +127,7 @@ from ..const import (
     DEVICE_TYPE_SG_READY,
     DEVICE_TYPE_VARIABLE_LOAD,
     LEG_DRAWING_CURRENT,
+    CONF_SG_HOUSE_FORECAST_ENTITY_ID,
     CONF_SG_MAX_BLOCK_TIME,
     CONF_SG_MAX_BLOCKS_PER_DAY,
     CONF_SG_MIN_STATE_TIME,
@@ -125,12 +145,18 @@ from ..const import (
     EVSE_RT_PHASES_ABOVE_AT,
     EVSE_RT_PHASES_REASON,
     EVSE_RT_PHASES_SINCE,
+    EVSE_RT_COMMANDED_PHASES,
+    EVSE_RT_PHASE_PAUSE_AT,
+    RT_PHASE_SWITCH_AT,
+    PHASE_SWITCH_SETTLE_S,
     EVSE_RT_PHASE_MODE,
     EVSE_RT_ONE_PHASE_AT,
     EVSE_RT_ONE_PHASE_COUNT,
     PHASE_MODE_ONE,
     PHASE_SWITCH_UP_HOLD_S,
     DOMAIN,
+    LAST_FULL_CHARGE_KEY,
+    LAST_FULL_SEEDED_KEY,
     GRID_STALE_TIMEOUT,
     HOUSEHOLD_HOLD_BRIDGE_SECONDS,
     HOUSEHOLD_HOLD_RESIDUAL,
@@ -150,10 +176,9 @@ from .. import units
 from .auto_detect import check_inversion, check_phase_mapping
 from . import fleet
 from .hub_result import (
-    _CLIP_EARLY_KEY,
-    OUTAGE_PRECHARGE_KEY,
+    BATTERY_WANTS_FULL_KEY,
     _build_hub_result,
-    _compute_forecast_advice,
+    _compute_charge_advice,
 )
 from .load_builders import (
     _add_loads_to_site,
@@ -423,12 +448,12 @@ def _read_hub_config(hub_entry):
     # Excess trigger, derived from the physical export limit: engage once
     # export is within the trigger margin of the limit (an inverter curtails
     # slightly under the limit, so a trigger exactly AT it would never fire).
-    # No limit configured (0) means the grid can absorb everything - the
+    # No limit configured (empty) means the grid can absorb everything - the
     # allowance is infinite, grid-side Excess never triggers, and only the
-    # battery side of excess_margin() remains.
-    grid_export_limit = (
-        get_entry_value(hub_entry, CONF_GRID_EXPORT_LIMIT, DEFAULT_GRID_EXPORT_LIMIT)
-        or 0
+    # battery side of excess_margin() remains. 0 is zero export: the allowance
+    # is 0, so Excess reads the battery alone, as off-grid.
+    grid_export_limit = get_entry_value(
+        hub_entry, CONF_GRID_EXPORT_LIMIT, DEFAULT_GRID_EXPORT_LIMIT
     )
     excess_trigger_margin = get_entry_value(
         hub_entry, CONF_EXCESS_TRIGGER_MARGIN, DEFAULT_EXCESS_TRIGGER_MARGIN
@@ -438,11 +463,27 @@ def _read_hub_config(hub_entry):
         get_entry_value(hub_entry, CONF_EXCESS_HYSTERESIS, DEFAULT_EXCESS_HYSTERESIS)
         or 0
     )
-    if grid_export_limit > 0:
-        excess_threshold = max(0.0, grid_export_limit - excess_trigger_margin)
+    if grid_export_limit is not None:
+        excess_threshold = max(0.0, grid_export_limit - (excess_trigger_margin or 0))
     else:
         excess_threshold = float("inf")
     return voltage, main_breaker_rating, excess_hysteresis, excess_threshold, float(excess_trigger_margin or 0)
+
+
+_SUN_SEEN_KEY = "_sun_last_producing"
+
+
+def _sun_recent(hub_runtime, sun_w, now):
+    """Has the sun produced at least SUN_PRODUCING_W within SUN_RECENT_SECONDS?
+
+    Stamps hub_runtime whenever it does; a cloud shorter than the window keeps
+    the battery-full Excess permit, sunset ends it once the window runs out.
+    Memory only: after a restart the first sunny cycle counts again.
+    """
+    if sun_w >= SUN_PRODUCING_W:
+        hub_runtime[_SUN_SEEN_KEY] = now
+    seen = hub_runtime.get(_SUN_SEEN_KEY)
+    return seen is not None and now - seen <= SUN_RECENT_SECONDS
 
 
 def _read_site_phases(hass, hub_entry, voltage):
@@ -571,8 +612,8 @@ def _read_max_import_power(hass, hub_entry, hub_runtime):
 def _apply_outage_precharge(hass, hub_entry, hub_runtime, has_grid_cts, members):
     """Decide, each cycle, whether the planned-outage pre-charge is on (JUG-23).
 
-    Returns the window ``(start, end)`` while it is on, else None, and records the
-    verdict in ``hub_runtime[OUTAGE_PRECHARGE_KEY]`` for the forecast advice, the
+    Returns the window ``(start, end)`` while it is on, else None; the caller folds
+    it into ``hub_runtime[BATTERY_WANTS_FULL_KEY]`` for the charge advice, the
     early starts and the SOC write-control. Grid-tied sites with a battery only -
     off-grid there is no grid to lose. No setting, an unreadable entity, no
     battery: no window, nothing changes. The only carried state is the hold
@@ -592,8 +633,83 @@ def _apply_outage_precharge(hass, hub_entry, hub_runtime, has_grid_cts, members)
         )
     else:
         hub_runtime.pop("_outage_hold", None)
-    hub_runtime[OUTAGE_PRECHARGE_KEY] = window is not None
     return window
+
+
+# Whether the periodic full charge (JUG-52) has begun lifting, in hub_runtime
+# (the last full charge itself: LAST_FULL_CHARGE_KEY, const/hub.py).
+_FULL_CHARGE_LIFTING_KEY = "_full_charge_lifting"
+# When the SOC reached Full SOC in the current unbroken stretch (the hold).
+_FULL_SINCE_KEY = "_full_charge_full_since"
+
+
+def _apply_full_charge(hub_entry, hub_runtime, grid_tied, members, battery_soc,
+                       battery_power=None):
+    """Stamp the last full charge and decide the periodic full charge (JUG-52).
+
+    Returns ``(due, lifting, last_full)``. The stamp runs on any site with a
+    battery (it is what the Last Full Charge sensor shows); due and lifting only
+    on a grid-tied one with the option above 0 - the same gate as the outage
+    pre-charge. ``grid_tied`` is the configured CTs, so a grid loss (JUG-53)
+    keeps the lifting latch; the lift itself is held off by the caller then.
+    """
+    if not any(m.has_battery for m in members):
+        hub_runtime.pop(_FULL_CHARGE_LIFTING_KEY, None)
+        hub_runtime.pop(_FULL_SINCE_KEY, None)
+        return False, False, None
+    now = dt_util.now()
+    previous = hub_runtime.get(LAST_FULL_CHARGE_KEY)
+    full = hub_runtime.get("battery_soc_full") or DEFAULT_BATTERY_SOC_FULL
+    full_since = full_since_after(
+        hub_runtime.get(_FULL_SINCE_KEY), battery_soc, full, now, battery_power,
+        float(get_entry_value(
+            hub_entry, CONF_FULL_CHARGE_FINISH_POWER, DEFAULT_FULL_CHARGE_FINISH_POWER
+        ) or 0),
+    )
+    hub_runtime[_FULL_SINCE_KEY] = full_since
+    hold = timedelta(minutes=float(get_entry_value(
+        hub_entry, CONF_FULL_CHARGE_HOLD_MINUTES, DEFAULT_FULL_CHARGE_HOLD_MINUTES
+    ) or 0))
+    last_full = stamp_last_full(previous, full_since, now, hold)
+    if last_full is not previous:
+        # A real stamp (SOC at full) ends the seed; a missing one IS the seed.
+        hub_runtime[LAST_FULL_SEEDED_KEY] = previous is None and not (
+            battery_soc is not None and battery_soc >= full
+        )
+    hub_runtime[LAST_FULL_CHARGE_KEY] = last_full
+    every = get_entry_value(
+        hub_entry, CONF_FULL_CHARGE_EVERY_DAYS, DEFAULT_FULL_CHARGE_EVERY_DAYS
+    )
+    due, lifting = (False, False)
+    if grid_tied:
+        due, lifting = full_charge_state(
+            every,
+            last_full,
+            now,
+            get_entry_value(
+                hub_entry, CONF_FULL_CHARGE_START_HOUR, DEFAULT_FULL_CHARGE_START_HOUR
+            ),
+            hub_runtime.get(_FULL_CHARGE_LIFTING_KEY, False),
+            get_entry_value(hub_entry, CONF_FULL_CHARGE_END_HOUR, None),
+        )
+    hub_runtime[_FULL_CHARGE_LIFTING_KEY] = lifting
+    return due, lifting, last_full
+
+
+def _grid_lost(hass, hub_entry):
+    """True while the hub's grid present sensor (JUG-53) says the grid is gone.
+
+    Unset: never. Unavailable / unknown: present (logged at debug), so a dead
+    sensor changes nothing."""
+    entity = get_entry_value(hub_entry, CONF_GRID_PRESENT_ENTITY_ID, None)
+    if not entity:
+        return False
+    state = hass.states.get(entity)
+    value = state.state if state is not None else None
+    if value is None or units.is_unavailable_state(value):
+        _LOGGER.debug("Grid present sensor %s is %s - taking the grid as present", entity, value)
+        return False
+    return not grid_present(value)
 
 
 def _apply_soc_hysteresis(
@@ -793,7 +909,7 @@ def _apply_forecast_excess(hub_runtime, hub_entry, site, pacing, full_hours):
     """
     planned = pacing[0] if pacing is not None else None
     # No early start while the battery is pre-charging for a planned outage.
-    if hub_runtime.get(OUTAGE_PRECHARGE_KEY):
+    if hub_runtime.get(BATTERY_WANTS_FULL_KEY):
         planned = None
     hours_left = full_hours
     gate, band = _forecast_gate(hub_entry, site)
@@ -823,89 +939,22 @@ def _apply_forecast_excess(hub_runtime, hub_entry, site, pacing, full_hours):
     )
     hub_runtime["_early_group_on"] = due
     hub_runtime["_excess_by_forecast_on"] = on
-    # The same rule counted back from the PV clipping window instead of the next
-    # full charge (JUG-18): the clip the battery cannot take is the energy, the
-    # hours until the window opens the time left. Its own latches; inert (and
-    # latch-free) unless the hub option is on and the clipping advice has a clip.
-    clip = None if hub_runtime.get(OUTAGE_PRECHARGE_KEY) else _clip_source(hub_runtime, hub_entry)
-    clip_on = clip_due = False
-    clip_pace = 0.0
-    if clip is not None:
-        kwh, start_h, span_h = clip
-        clip_on = forecast_excess_verdict(
-            True, site.battery_soc, gate, band, kwh,
-            hub_runtime.get("_excess_by_clip_on", False),
-        )
-        clip_due, _, _ = early_group(
-            [_load_watts(load, site) for load in group],
-            [
-                clip_load_room_kwh(
-                    load.early_room_kwh, _load_max_watts(load, site), span_h
-                )
-                for load in group
-            ],
-            kwh,
-            start_h,
-            site.battery_max_charge_power,
-            hub_runtime.get("_early_group_clip_on", False),
-        )
-        clip_pace = pace_watts(kwh, start_h + span_h)
-    for key, value in (("_early_group_clip_on", clip_due), ("_excess_by_clip_on", clip_on)):
-        if clip is None:
-            hub_runtime.pop(key, None)
-        else:
-            hub_runtime[key] = value
-    hub_runtime["_clip_active"] = clip if clip_on else None
     for load in site.loads:
-        load.early_start_ok = (
-            (due or (clip_on and clip_due)) and load in group if load in takers else True
-        )
+        load.early_start_ok = due and load in group if load in takers else True
     # who is in the group while it runs, for the headroom hysteresis next cycle
-    hub_runtime["_early_members"] = (
-        {load.load_id for load in group} if due or (clip_on and clip_due) else set()
-    )
-    # Each source's verdict stands only while one of its own loads is due.
-    on_planned = on and (not takers or any(due and load in group for load in takers))
-    on_clip = clip_on and (
-        not takers or any(clip_due and load in group for load in takers)
-    )
-    # which source says it, for the SG Ready heat pump (_apply_sg_ready)
-    hub_runtime["_early_planned_on"] = on_planned
-    hub_runtime["_early_clip_on"] = on_clip
-    on = on_planned or on_clip
+    hub_runtime["_early_members"] = {load.load_id for load in group} if due else set()
+    # The verdict stands only while one of its own loads is due.
+    on = on and (not takers or any(due and load in group for load in takers))
+    # for the SG Ready heat pump (_apply_sg_ready)
+    hub_runtime["_early_planned_on"] = on
     site.forecast_excess = on
-    site.forecast_excess_pace_w = max(
-        pace_watts(planned, hours_left) if on_planned else 0.0,
-        clip_pace if on_clip else 0.0,
-    )
+    site.forecast_excess_pace_w = pace_watts(planned, hours_left) if on else 0.0
     if on:
         _LOGGER.debug(
-            "Forecast Excess ON (SOC %.0f%% >= %s, planned %s kWh%s, paced %.0fW)",
-            site.battery_soc, gate, _fv(planned),
-            " + clipping forecast" if on_clip else "", site.forecast_excess_pace_w,
+            "Forecast Excess ON (SOC %.0f%% >= %s, planned %s kWh, paced %.0fW)",
+            site.battery_soc, gate, _fv(planned), site.forecast_excess_pace_w,
         )
     return on
-
-
-def _clip_source(hub_runtime, hub_entry):
-    """``(kwh, hours_to_start, span_hours)`` of the forecast clip the early start
-    on clipping works from, or None: the hub option off, or the clipping advice
-    has no clip the battery cannot take (``hub_result._compute_forecast_advice``
-    publishes it into ``hub_runtime`` each cycle)."""
-    if not get_entry_value(
-        hub_entry, CONF_FORECAST_CLIP_EARLY_ENABLED, DEFAULT_FORECAST_CLIP_EARLY_ENABLED
-    ):
-        return None
-    clip = hub_runtime.get(_CLIP_EARLY_KEY)
-    return (clip["kwh"], clip["start_h"], clip["span_h"]) if clip else None
-
-
-def _load_max_watts(load, site):
-    """The most a load could absorb per hour: what it really pulls when its
-    absorption-rate sensor says, else its maximum power."""
-    if load.early_rate_w:
-        return load.early_rate_w
-    return load.max_current * site.voltage * max(len(load.active_phases_mask or "A"), 1)
 
 
 def _load_watts(load, site):
@@ -921,10 +970,8 @@ def _publish_early_start(hass, hub_runtime, site, planned, hours_left, excess_on
     (``early_start_note`` in its runtime, read by the status sensors): while the
     group waits, when it will start and at what power (the sum of the loads in it);
     for a load that sits out, why. None while the verdict is off or the load is
-    already running early. With both sources on (the planned energy and the
-    forecast clip) the earlier start is the one told, the clip's marked as such."""
+    already running early."""
     on = hub_runtime.get("_excess_by_forecast_on", False)
-    clip = hub_runtime.get("_clip_active")
     takers = [load for load in site.loads if _takes_early_verdict(load)]
     members = hub_runtime.get("_early_members", ())
     group = [load for load in takers if early_blocker(load, load.load_id in members) is None]
@@ -935,23 +982,21 @@ def _publish_early_start(hass, hub_runtime, site, planned, hours_left, excess_on
         load.early_room_kwh for load in group
     )
     usable = planned if planned is None or room is None else min(planned, room)
-    # (hours until the group starts, what to add to the note) per source on
+    # (hours until the group starts, what to add to the note) per source on.
+    # The start is ``starts_early``'s: the energy has to fill EARLY_START_MARGIN
+    # times the group's power over the hours left - without the margin the note
+    # named the current time (local) for 13-20 minutes before each start, and
+    # read as sliding a minute a minute (JUG-47, Kozolec 2026-11-23).
     waits = []
+    start_w = EARLY_START_MARGIN * group_w
     if on and hours_left is not None and group_w > 0 and usable is not None:
-        waits.append((hours_left - usable * 1000.0 / group_w, ""))
-    if clip is not None and group_w > 0:
-        kwh, start_h, span_h = clip
-        clip_usable = min(kwh, sum(
-            clip_load_room_kwh(load.early_room_kwh, _load_max_watts(load, site), span_h)
-            for load in group
-        ))
-        waits.append((start_h - clip_usable * 1000.0 / group_w, " for forecast clipping"))
+        waits.append((hours_left - usable * 1000.0 / start_w, ""))
     for load in site.loads:
         load_rt = hass.data[DOMAIN]["loads"].get(load.load_id)
         if load_rt is None:
             continue
         note = None
-        if (on and hours_left is not None or clip is not None) and load in takers:
+        if on and hours_left is not None and load in takers:
             blocker = early_blocker(load, load.load_id in members)
             if blocker:
                 note = f"No early start: {blocker}"
@@ -984,7 +1029,7 @@ def _apply_catch_up(hub_runtime, hub_entry, site, pacing, hours_left):
     """
     latch = hub_runtime.setdefault("_catch_up_on", {})
     planned = pacing[0] if pacing is not None else None
-    if hub_runtime.get(OUTAGE_PRECHARGE_KEY):  # the battery comes first before an outage
+    if hub_runtime.get(BATTERY_WANTS_FULL_KEY):  # the battery comes first before an outage
         planned = None
     if get_entry_value(
         hub_entry, CONF_FORECAST_EXCESS_ENABLED, DEFAULT_FORECAST_EXCESS_ENABLED
@@ -1253,6 +1298,16 @@ def _apply_household_figures(
         )
         hub_runtime["_household_held"] = household
         site.household_consumption = household
+        if site.is_off_grid:
+            # Off-grid the total is the AC side too - what the inverters' output
+            # carries less our loads - not solar + battery, which also holds the
+            # inverters' own losses and DC consumers: Kozolec read ~120 W against
+            # 33 W on the Multi's AC out, and the inverter's AC rating was sized
+            # against the larger figure (the owner, 2026-11-30, JUG-10/11).
+            site.household_consumption_total = max(
+                0.0,
+                sum(v or 0.0 for v in (household.a, household.b, household.c)) * site.voltage,
+            )
         _LOGGER.debug(
             "Per-phase household from inverter output: A=%.1fA B=%.1fA "
             "C=%.1fA (raw A=%.1fA B=%.1fA C=%.1fA, hold decay %.3f)",
@@ -1440,6 +1495,31 @@ def _sg_relays_ok(hass, entry, load_rt) -> bool:
     return True
 
 
+def _house_forecast_peak_w(hass, entity_id, now=None):
+    """The highest house draw (W) Load Insights' house forecast sensor expects
+    within ``sg_ready.FORECAST_PEAK_HORIZON_S``: its state (the coming hour's
+    mean) and every ``detailedForecast`` hourly slot that overlaps the horizon
+    (kWh per hour = mean W / 1000). None when the sensor is unset or
+    unavailable - no forecast, no forecast peak."""
+    peak = units.read_number(hass, entity_id, units.DOMAIN_WATTS)
+    if peak is None:
+        return None
+    now = now or dt_util.utcnow()
+    end = now + timedelta(seconds=sg_ready.FORECAST_PEAK_HORIZON_S)
+    rows = hass.states.get(entity_id).attributes.get("detailedForecast")
+    for row in rows if isinstance(rows, list) else ():
+        try:
+            start = dt_util.parse_datetime(str(row["period_start"]))
+            watts = float(row["kwh"]) * 1000.0
+        except (KeyError, TypeError, ValueError):
+            continue
+        if start is None or start.tzinfo is None or not math.isfinite(watts):
+            continue
+        if start < end and start + timedelta(hours=1) > now:
+            peak = max(peak, watts)
+    return peak
+
+
 def grid_headroom_w_of(pair):
     """The tighter of a ``grid_headrooms_w`` pair, None when neither applies."""
     known = [h for h in pair if h is not None]
@@ -1461,8 +1541,7 @@ def _apply_sg_ready(hass, hub_runtime, site, excess_on, now):
       the forecast alone is not actual excess.
     - **Recommended / early start**: the forecast-excess early-start verdict for
       the planned energy (``_early_planned_on``, which already needs the hub
-      option on and this load in the group); the PV-clipping early start joins
-      with ``sg_ready.FOLLOW_CLIP_EARLY``.
+      option on and this load in the group).
     - **Recommended / battery above target** and Normal otherwise: the SOC
       against the target (never true on a battery-free site).
     - **Block / overload**: ``grid_headrooms_w`` is the household's room under the
@@ -1471,6 +1550,10 @@ def _apply_sg_ready(hass, hub_runtime, site, excess_on, now):
       devices in priority order (``overloaded_devices``), per cause: a breaker
       overload blocks within seconds, max import power only after 2 minutes
       (calculations/sg_ready.py).
+    - **Block / forecast peak**: the device's optional Load Insights house
+      forecast (``_house_forecast_peak_w``, the next 2 hours) plus its nominal
+      extra power over the grid's supply (``grid_supply_w``, the same breaker
+      less buffer and max import power, as a site total). No forecast, no row.
     """
     loads_rt = hass.data[DOMAIN]["loads"]
     devices = [c for c in site.loads if c.device_type == DEVICE_TYPE_SG_READY]
@@ -1513,19 +1596,22 @@ def _apply_sg_ready(hass, hub_runtime, site, excess_on, now):
     hit_breaker = sg_ready.overloaded_devices(shortage_of(0), candidates)
     hit_import = sg_ready.overloaded_devices(shortage_of(1), candidates)
     shortage_b, shortage_i = shortage_of(0), shortage_of(1)
-    full = site.battery_soc is not None and site.battery_soc_full is not None and site.battery_soc >= site.battery_soc_full
+    full = site.battery_full_in_sun
     above_target = (
         site.battery_soc is not None
         and site.battery_soc_target is not None
         and site.battery_soc > site.battery_soc_target
     )
+    supply = grid_supply_w(site)
     for load, rt, mem, cfg in managed:
         grouped = early_blocker(load, load.load_id in hub_runtime.get("_early_members", ())) is None
-        early = grouped and (
-            hub_runtime.get("_early_planned_on", False)
-            or (sg_ready.FOLLOW_CLIP_EARLY and hub_runtime.get("_early_clip_on", False))
-        )
+        early = grouped and hub_runtime.get("_early_planned_on", False)
         noted = mem.allowance_noted
+        peak = sg_ready.forecast_peak(
+            _house_forecast_peak_w(hass, get_entry_value(rt["entry"], CONF_SG_HOUSE_FORECAST_ENTITY_ID, None)),
+            float(get_entry_value(rt["entry"], CONF_SG_NOMINAL_POWER, DEFAULT_SG_NOMINAL_POWER) or 0),
+            supply,
+        )
         decision = sg_ready.step(
             mem,
             sg_ready.SgInputs(
@@ -1537,6 +1623,7 @@ def _apply_sg_ready(hass, hub_runtime, site, excess_on, now):
                 actual_excess=load.available_current > 0 and (excess_on or full),
                 early_start=early,
                 battery_above_target=above_target,
+                forecast_peak=peak,
                 relays_ok=_sg_relays_ok(hass, rt["entry"], rt),
             ),
             cfg,
@@ -1599,6 +1686,20 @@ def _apply_phase_switching(hass, site, now):
             interval_s=load.phase_switch_interval_s,
             resumable=load.dynamic_control and status != "Charging",
             forced_one=rt.get(EVSE_RT_PHASE_MODE) == PHASE_MODE_ONE,
+            spares=lambda load_id=load.load_id: phase_switch.spared_by_one_phase(site, load_id),
+            three_pauses=lambda load_id=load.load_id: phase_switch.paused_by_three_phases(site, load_id),
+            sharing="shared" in (site.distribution_mode or "").lower(),
+            voltage=site.voltage,
+            # Not charging, and not because of a switch of ours: the count it
+            # was last told is the one decided, no pause before a switch runs,
+            # and the last switch has settled.
+            unspaced=(
+                load.dynamic_control
+                and status != "Charging"
+                and rt.get(EVSE_RT_COMMANDED_PHASES, phase_switch.THREE) == on
+                and EVSE_RT_PHASE_PAUSE_AT not in rt
+                and now - rt.get(RT_PHASE_SWITCH_AT, -math.inf) >= PHASE_SWITCH_SETTLE_S
+            ),
         )
         rt[EVSE_RT_PHASES_SINCE] = since
         rt[EVSE_RT_PHASES_REASON] = reason
@@ -1868,6 +1969,17 @@ def run_hub_calculation(hass, hub_entry, load_entries=None):
     ) = _read_hub_config(hub_entry)
 
     raw_phases, has_grid_cts, gridless_phases = _read_site_phases(hass, hub_entry, voltage)
+    # The grid present sensor says the grid is gone (JUG-53): this cycle the site
+    # is off-grid - the CT phases read 0 A (they keep the site's phase count) and
+    # every off-grid rule applies: no grid headroom, solar and the battery above
+    # its minimum only, no export-based Excess. ``grid_tied`` keeps what the
+    # configuration says, for the hub status checks and the battery-to-full gates.
+    grid_tied = has_grid_cts
+    grid_lost = has_grid_cts and _grid_lost(hass, hub_entry)
+    if grid_lost:
+        raw_phases = [None if r is None else 0.0 for r in raw_phases]
+        has_grid_cts = False
+        gridless_phases = (False, False, False)
 
     # --- Input EMA smoothing (grid CT, solar, battery power) ---
     hub_runtime = hass.data[DOMAIN]["hubs"].get(hub_entry.entry_id, {})
@@ -1894,6 +2006,12 @@ def run_hub_calculation(hass, hub_entry, load_entries=None):
     # below runs on the assumption exactly as before - that is what keeps a
     # blind site from handing out headroom - but the PUBLISHED grid
     # measurements must not carry it (see _build_hub_result).
+    if grid_lost:
+        # The 0 A starts fresh: a filter easing down from the last import would
+        # count that import as household for a minute.
+        for i in range(3):
+            ema_inputs.pop(f"grid_{i}", None)
+            ema_inputs.pop(f"grid_ctrl_{i}", None)
     raw_phases, any_grid_stale, grid_assumed_phases = _resolve_grid_phases(
         raw_phases, ema_inputs, main_breaker_rating
     )
@@ -2009,10 +2127,22 @@ def run_hub_calculation(hass, hub_entry, load_entries=None):
     # Planned outage ahead (or running): the battery's target is "full", so the
     # allocation treats it as below target until it is - Solar and Solar Priority
     # loads wait for it, its discharge is not surplus. Standard loads as ever.
+    # A periodic full charge due (JUG-52) does the same; once it lifts the slots
+    # it is the pre-charge in every respect. Both gate on the CONFIGURED grid
+    # (``grid_tied``): while the grid is lost (JUG-53) they keep their state but
+    # lift nothing (``battery_lift`` below).
     outage_window = _apply_outage_precharge(
-        hass, hub_entry, hub_runtime, has_grid_cts, members
+        hass, hub_entry, hub_runtime, grid_tied, members
     )
-    if outage_window is not None:
+    full_due, full_lifting, last_full = _apply_full_charge(
+        hub_entry, hub_runtime, grid_tied, members, battery_soc, battery_power
+    )
+    # The one "battery wants full with its slots lifted" flag every consumer
+    # reads: the charge-rate advice, the early starts and
+    # the catch-up stand down while it is on.
+    hub_runtime[BATTERY_WANTS_FULL_KEY] = outage_window is not None or full_lifting
+    battery_lift = hub_runtime[BATTERY_WANTS_FULL_KEY] and not grid_lost
+    if outage_window is not None or full_due:
         battery_soc_target = precharge_target(
             battery_soc_target,
             hub_runtime.get("battery_soc_full") or DEFAULT_BATTERY_SOC_FULL,
@@ -2136,6 +2266,7 @@ def run_hub_calculation(hass, hub_entry, load_entries=None):
         inverter_max_power=_f(inverter_max_power),
         inverter_max_power_per_phase=_f(inverter_max_power_per_phase),
         inverter_supports_asymmetric=inverter_supports_asymmetric,
+        phases_summed_for_billing=get_entry_value(hub_entry, CONF_PHASE_BILLING, None) == PHASE_BILLING_SUMMED,
         inverter_net_per_phase=inverter_net_per_phase,
         inverter_output_total=_f(inverter_output_total),
         net_grid_power=float(net_grid_power),
@@ -2149,6 +2280,8 @@ def run_hub_calculation(hass, hub_entry, load_entries=None):
         generator_rating=generator_rating,
         generator_current=generator_current,
     )
+
+    site.sun_recent = _sun_recent(hub_runtime, sun_power(site), time.monotonic())
 
     # --- Add loads ---
     hub_entry_id = hub_entry.entry_id
@@ -2261,14 +2394,23 @@ def run_hub_calculation(hass, hub_entry, load_entries=None):
         hass,
         hub_entry,
         members,
-        has_grid_cts,
+        # The configured grid: a grid loss is not an off-grid setup to check.
+        grid_tied,
         inverter_net_per_phase,
         grid_stale,
         grid_stale_duration,
     )
-    # The pre-charge note stands in for "OK" only: a real fault stays the status.
-    if outage_window is not None and hub_status == "OK":
-        hub_status = precharge_note(outage_window, dt_util.now())
+    # The notes stand in for "OK" only: a real fault stays the status. A lost
+    # grid first, then the outage pre-charge, then the periodic full charge.
+    if hub_status == "OK":
+        if grid_lost:
+            hub_status = "Grid lost - running on battery"
+        elif outage_window is not None:
+            hub_status = precharge_note(outage_window, dt_util.now())
+        else:
+            hub_status = full_charge_note(
+                full_due, full_lifting, last_full, dt_util.now()
+            ) or hub_status
 
     # --- Per-inverter data for the inverter-entry sensors ---
     inverters_data = {
@@ -2284,16 +2426,10 @@ def run_hub_calculation(hass, hub_entry, load_entries=None):
         for m in members
     }
 
-    # --- PV clipping forecast (advisory battery headroom) ---
-    # Computed post-feedback so solar_production_total excludes managed draws.
-    forecast_advice, forecast_per_inverter = _compute_forecast_advice(
-        hass,
-        hub_entry,
-        hub_runtime,
-        site,
-        members,
-        ctrl_site=ctrl_site,
-        grid=smoothed_phases,
+    # --- Battery charge-rate advice (export-limited sites) ---
+    # Computed post-feedback, on the charge-control view.
+    forecast_advice, forecast_per_inverter = _compute_charge_advice(
+        hub_entry, hub_runtime, site, members, ctrl_site=ctrl_site
     )
     for inv_id, advice in forecast_per_inverter.items():
         if inv_id in inverters_data:
@@ -2319,8 +2455,13 @@ def run_hub_calculation(hass, hub_entry, load_entries=None):
         forecast_advice=forecast_advice,
         inverters_data=inverters_data,
     )
-    # Read by the SOC write-control: lift the ceiling to full while True (JUG-23).
-    result["outage_precharge"] = outage_window is not None
+    # Read by the SOC write-control: lift the ceiling to full while True - the
+    # outage pre-charge (JUG-23) or a running full charge (JUG-52), never while
+    # the grid is lost (JUG-53). The key keeps its JUG-23 name (published API).
+    result["outage_precharge"] = battery_lift
+    # The Last Full Charge sensor's value (JUG-52); None with no battery.
+    result["last_full_charge"] = last_full
+    result["grid_lost"] = grid_lost
     # SG Ready heat pumps: the state each relay pair is to be in (control/sg_ready.py)
     result["sg_ready"] = sg_states
     return result

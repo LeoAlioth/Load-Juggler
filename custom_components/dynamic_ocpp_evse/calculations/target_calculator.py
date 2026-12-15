@@ -12,7 +12,7 @@ Clear architecture:
 """
 
 import logging
-from dataclasses import asdict, replace
+from dataclasses import fields as dataclass_fields, replace
 from typing import Optional
 
 from .models import (
@@ -254,8 +254,10 @@ def _pool_snapshot(
     publish (start only: the distribution deducts from the pools, never from
     a part).
 
-    ``asdict`` rather than a hand-written field list, so a new
-    ``PhaseConstraints`` field reaches the dump without a second edit. The
+    The dataclass's own field list rather than a hand-written one, so a new
+    ``PhaseConstraints`` field reaches the dump without a second edit (read
+    once into ``_POOL_FIELDS``: ``asdict`` deep-copied every pool, a tenth of
+    a cycle's time). The
     site's phase letters travel along because a single-phase snapshot would
     otherwise read as a three-phase site with two dead legs.
     """
@@ -273,7 +275,7 @@ def _pool_snapshot(
         # is a bool and must survive un-rounded.
         return {
             key: value if isinstance(value, bool) else round(float(value), 2)
-            for key, value in asdict(pool).items()
+            for key, value in ((k, getattr(pool, k)) for k in _POOL_FIELDS)
         }
 
     snapshot = {"phases": phases}
@@ -282,6 +284,9 @@ def _pool_snapshot(
     for name, part in zip(("grid", "inverter", "sun"), parts):
         snapshot[name] = {"start": fields(part)}
     return snapshot
+
+
+_POOL_FIELDS = tuple(f.name for f in dataclass_fields(PhaseConstraints))
 
 
 def _set_available_current_for_loads(
@@ -491,6 +496,25 @@ def grid_headrooms_w(site: SiteContext, mask: str) -> tuple[Optional[float], Opt
         else site.max_grid_import_power - consumption.total * site.voltage
     )
     return breaker, imported
+
+
+def grid_supply_w(site: SiteContext) -> Optional[float]:
+    """What the grid can supply the whole site (W): the breaker less the power
+    buffer over the phases the site has, capped by the max import power - the
+    limits ``grid_headrooms_w`` judges by, as a site total. None without a grid
+    limit (off-grid). Read by the SG Ready forecast peak, whose house forecast
+    is a site total too."""
+    basis = _grid_basis(site)
+    if basis is None or site.voltage <= 0:
+        return None
+    rating, consumption = basis
+    present = sum(1 for c in (consumption.a, consumption.b, consumption.c) if c is not None)
+    if not present:
+        return None
+    breaker = rating * present * site.voltage - max(site.power_buffer or 0.0, 0.0)
+    if site.max_grid_import_power is None:
+        return breaker
+    return min(breaker, site.max_grid_import_power)
 
 
 def grid_headroom_w(site: SiteContext, mask: str) -> Optional[float]:
@@ -1138,6 +1162,23 @@ def _calculate_solar_surplus(
         discharge_potential = min(discharge_potential, inverter_headroom)
 
     def build(battery_adjustment_total: float) -> PhaseConstraints:
+        if _phases_netted(site):
+            # The meter sums the phases: the surplus is the site's NET flow
+            # (an importing phase cancels an exporting one) and any phase may
+            # take it - the load's phase imports what the others export, billed
+            # as nothing. Breakers bound each phase through the physical pool.
+            net = sum(f for f in _reconstruct_signed_per_phase(site, 0.0) if f is not None)
+            total = max(0.0, net + battery_adjustment_total)
+            legs = [
+                total if cons is not None else 0.0
+                for cons in (site.consumption.a, site.consumption.b, site.consumption.c)
+            ]
+            constraints = PhaseConstraints.from_pool(*legs, total)
+            if site.inverter_max_power:
+                household = sum(_get_household_per_phase(site))
+                constraints.ABC = min(constraints.ABC, max(0, site.inverter_max_power / site.voltage - household))
+                constraints = constraints.normalize()
+            return constraints
         # Off-grid a symmetric inverter pools as well - see _build_inverter_constraints.
         per_phase = None
         if not (site.inverter_supports_asymmetric or site.is_off_grid):
@@ -1207,7 +1248,7 @@ def _reconstruct_placement(site: SiteContext, *, net: bool = False):
     verdict that engaged it. This is the part of that reconstruction that
     depends on the grid readings, split out because ``excess_margin`` is no
     longer its only consumer: the forecast's charge-limit advice steers on the
-    same reconstructed export (see ``engine/hub_result._compute_forecast_advice``).
+    same reconstructed export (see ``engine/hub_result._compute_charge_advice``).
 
     Off-grid there are no readings at all, so nothing is reconstructed from
     them: export is 0 and the managed draws are handed back wholesale.
@@ -1288,6 +1329,14 @@ def _reconstruct_placement(site: SiteContext, *, net: bool = False):
     else:
         export = sum(max(0.0, v) for v in signed if v is not None)
     return export * site.voltage, battery_restored
+
+
+def _phases_netted(site: SiteContext) -> bool:
+    """The grid-tied site's meter sums the phases for billing (hub option
+    *Phases are billed*, GitHub issue 23): surplus is the site's net total and
+    any phase may take it. Off-grid already pools, and an asymmetric inverter
+    already places its output on any leg."""
+    return site.phases_summed_for_billing and not site.is_off_grid
 
 
 def _reconstruct_signed_per_phase(site: SiteContext, restored_per_phase: float):
@@ -1450,10 +1499,10 @@ def excess_figures(site: SiteContext, hysteresis: float = 0.0) -> tuple:
       PERMITTED to take, which is what ``site.battery_max_charge_power`` carries.
       Same principle as the full battery, one step short of it: while our own
       charge control holds an inverter's register at, say, 6.5 kW of a 10 kW
-      rating - the PV clipping forecast reserving room for the afternoon - the
-      missing 3.5 kW is not a place this site can put production either, and
-      counting it would make the sum unreachable for the whole clipping window,
-      which is precisely when the surplus Excess loads exist to soak up appears.
+      rating - the battery parked at its destination - the missing 3.5 kW is not
+      a place this site can put production either, and counting it would make
+      the sum unreachable for as long as the hold lasts, which is precisely when
+      the surplus Excess loads exist to soak up appears.
       Only actual enforcement narrows it; a battery merely *advised* a lower rate
       still charges at its rating. The engine assembles the number
       (``engine/fleet.charge_power_total``) - this stays one figure in watts.
@@ -1730,9 +1779,11 @@ def _calculate_excess_available(site: SiteContext) -> PhaseConstraints:
         else 0.0
     )
 
-    if site.inverter_supports_asymmetric or site.is_off_grid:
+    if site.inverter_supports_asymmetric or site.is_off_grid or _phases_netted(site):
         # The inverter can put its output on any leg, so the site total is the
-        # only bound and a single-phase load may reach all of it. Same shape as
+        # only bound and a single-phase load may reach all of it. A meter that
+        # sums the phases makes that true for billing whatever the inverter
+        # does: the load's phase imports what the others export. Same shape as
         # the gross asymmetric pool; ``netting`` only changes how it is read.
         #
         # OFF-GRID joins this branch, and must: the symmetric arm below bounds
@@ -1942,6 +1993,10 @@ def _excess_phase_is_importing(load: LoadContext, site: SiteContext) -> bool:
     # The forecast verdict's top-up is the battery's charge handed to the loads:
     # it is part of what each phase would export without that charge.
     flows = _reconstruct_signed_per_phase(site, -_forecast_topup_per_phase(site))
+    if _phases_netted(site):
+        # The meter sums the phases: a phase that buys is paid for by the
+        # others' export, so only the site as a whole can be buying.
+        return sum(f for f in flows if f is not None) < 0
     return any(
         letter in mask and flow is not None and flow < 0
         for letter, flow in zip("ABC", flows)
@@ -2100,12 +2155,9 @@ def _mode_source_limit(
     # can still be exporting, and a load that displaces export costs the
     # inverter no extra output.
     if behavior == BEHAVIOR_BINARY_EXCESS:
-        if (
-            site.battery_soc is not None
-            and site.battery_soc_full is not None
-            and site.battery_soc >= site.battery_soc_full
-            and _inverter_covers_load(load, site)
-        ):
+        # Near-full only counts while the sun still produces (site.sun_recent):
+        # a full pack after sunset is stored energy, not curtailed sun.
+        if site.battery_full_in_sun and _inverter_covers_load(load, site):
             return load.max_current
         # A fixed-power load of the early-start group (``early_start_ok`` is
         # True here only while the group is due) was judged on the ENERGY it
@@ -2271,6 +2323,26 @@ def _distribute_power(
     return _distribute_per_phase_priority(site, physical_pool, solar_pool, excess_pool)
 
 
+# How far short of its minimum (A) the site total may be for a load that is
+# already running to keep it: the total wobbles by tenths of an amp, and a
+# three-phase charger whose 18 A of minimum sat on an 18.0-18.2 A import
+# allowance lost and won its place every other cycle, the load behind it
+# getting everything in between (the third site, 2026-11-20).
+RUNNING_LOAD_SHORT_A = 0.5
+
+
+def _keeps_its_place(load: LoadContext, physical: PhaseConstraints, mask: str) -> bool:
+    """A load that draws keeps its minimum while the SITE TOTAL is short of it
+    by no more than RUNNING_LOAD_SHORT_A. Each of its own phases must still
+    hold the minimum in full: a breaker is never overbooked, only the total -
+    in practice the import power limit, an average over minutes."""
+    if (load.l1_current + load.l2_current + load.l3_current) / len(mask) < 1.0:
+        return False
+    if any(getattr(physical, phase) < load.min_current for phase in mask):
+        return False
+    return load.min_current - physical.get_available(mask) <= RUNNING_LOAD_SHORT_A
+
+
 def _allocate_minimums(
     loads: list[LoadContext],
     site: SiteContext,
@@ -2337,7 +2409,7 @@ def _allocate_minimums(
             continue
 
         # Physical pool must have room on the wire
-        if physical.get_available(mask) < load.min_current:
+        if physical.get_available(mask) < load.min_current and not _keeps_its_place(load, physical, mask):
             allocated[load.entity_id] = 0
             footprints[load.entity_id] = 0
             continue
@@ -2438,10 +2510,10 @@ def _excess_ahead(
     """
     if not any(claims.values()):
         return None
-    if site.inverter_supports_asymmetric:
-        # One shared total - the inverter can put its output on any leg, so
-        # every claim comes off that total and what is left spreads over this
-        # load's own legs.
+    if site.inverter_supports_asymmetric or _phases_netted(site):
+        # One shared total - the inverter can put its output on any leg (or the
+        # meter sums the phases), so every claim comes off that total and what
+        # is left spreads over this load's own legs.
         return (excess_start.ABC - sum(claims.values())) / len(mask)
     remaining = PhaseConstraints.from_per_phase(
         excess_start.A - claims["A"],

@@ -50,6 +50,11 @@ def determine_charging_status(
     # way - we cannot claim a car is plugged in on a status we cannot read.
     if connector_status == "Available" or units.is_unavailable_state(connector_status):
         return "Unplugged"
+    # A faulted connector delivers nothing whatever it is offered: it read
+    # "Charging" from the limit alone (the third site's go-e, "Contactor
+    # missing", 2026-11-05 - JUG-38).
+    if connector_status == "Faulted":
+        return "Charger fault"
     if not dynamic_control_on:
         return hands_off_status(sensor._runtime())
     if sensor._operating_mode == EVSE_MODE_HOLD.key:
@@ -80,6 +85,10 @@ def determine_charging_status(
         return f"Paused: {remaining}s"
 
     if limit > 0:
+        # the charger's own current setting holds it under what we allow (JUG-46)
+        own = sensor._runtime().get("charger_limit") if hasattr(sensor, "_runtime") else None
+        if own is not None and own < limit:
+            return f"Charging - limited by the charger's own setting ({own:.0f} A)"
         return "Charging"
 
     mode = sensor._operating_mode

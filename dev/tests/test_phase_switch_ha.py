@@ -287,6 +287,47 @@ async def test_the_profile_carries_the_phase_count_and_marks_the_switch(hass):
     assert "numberPhases" not in calls[-1]
 
 
+async def test_a_phase_change_moves_the_fallback_profile_and_validity_starts_in_the_past(hass):
+    """The baseline profile (id 10, one stack level down) gets the new phase
+    count ahead of the working profile, whose validFrom lies a minute back -
+    a go-e whose clock ran 1.35 s behind held no valid profile on every send
+    and fell back to three phases mid one-phase charge (2026-11-19)."""
+    from datetime import datetime, timezone
+
+    hub = _hub("pswb")
+    entry = _charger(hub, charge_rate_unit="A")
+    profiles = []
+
+    async def set_charge_rate(call):
+        profiles.append(call.data["custom_profile"])
+
+    hass.services.async_register("ocpp", "set_charge_rate", set_charge_rate)
+    hass.states.async_set(STATUS, "Charging")
+    rt = {EVSE_RT_PHASE_SUPPORTED: True, EVSE_RT_PHASES: 1}
+    sensor = _sensor(hass, entry, rt)
+
+    # the pause on the old count leaves the fallback alone ...
+    assert await send_ocpp_command(sensor, 10.0, hub, 50.0, effective_status="Charging", draw=0.0)
+    assert [p["chargingProfileId"] for p in profiles] == [11]
+    # ... the new count goes out with the fallback first
+    assert await send_ocpp_command(sensor, 10.0, hub, 120.0, effective_status="Charging", draw=0.0)
+    _, base, work = profiles
+    assert (base["chargingProfileId"], base["stackLevel"]) == (10, work["stackLevel"] - 1)
+    assert base["chargingSchedule"]["chargingSchedulePeriod"] == [
+        {"startPeriod": 0, "limit": 6.0, "numberPhases": 1}
+    ]
+    assert "validFrom" not in base
+    assert work["chargingSchedule"]["chargingSchedulePeriod"][0]["numberPhases"] == 1
+    if "validFrom" in work:
+        start = datetime.strptime(work["validFrom"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+        assert 59 <= (datetime.now(timezone.utc) - start).total_seconds() <= 62
+        assert work["chargingSchedule"]["startSchedule"] == work["validFrom"]
+
+    # the same count again: the working profile alone
+    assert await send_ocpp_command(sensor, 10.0, hub, 150.0, effective_status="Charging", draw=10.0)
+    assert len(profiles) == 4 and profiles[-1]["chargingProfileId"] == 11
+
+
 def test_the_pause_before_a_switch():
     rt = {EVSE_RT_COMMANDED_PHASES: 3}
     # nothing due, or a 0 A command anyway: no pause
@@ -423,6 +464,67 @@ async def test_a_phase_change_pauses_first_and_three_restarts_at_the_minimum(has
     assert back[0] == 10_960.0
     # one ramp step above the minimum at most, nowhere near one phase's 16 A
     assert 6.0 <= back[1] <= 9.0
+
+
+async def test_a_shortage_while_a_switch_settles_does_not_arm_the_charge_pause(hass):
+    """JUG-43, the third site 2026-11-20 19:36: right after a change to one phase
+    the allowance restarts at the minimum and phase A's room dipped under it for
+    a couple of cycles; two such cycles armed the 3-minute pause, and the charger
+    sat at 0 A with 9.6 A allocated. Within the settling window a shortage sends
+    0 A while it lasts but arms no pause."""
+    from custom_components.dynamic_ocpp_evse.const import CONF_UPDATE_FREQUENCY, EVSE_RT_COMMANDED_LIMIT
+    from custom_components.dynamic_ocpp_evse.sensor import LoadJugglerDeviceSensor, async_run_hub_cycle
+
+    from .closed_loop import clocked
+
+    hub = _hub("pswp")
+    entry = _charger(hub, charge_rate_unit="A", **{CONF_UPDATE_FREQUENCY: 45})
+    hub.add_to_hass(hass)
+    entry.add_to_hass(hass)
+    hass.data[DOMAIN] = {
+        "hubs": {hub.entry_id: {"entry": hub, "loads": [entry.entry_id]}},
+        "loads": {entry.entry_id: {"entry": entry, "hub_entry_id": hub.entry_id,
+                                   "dynamic_control": True, EVSE_RT_PHASE_SUPPORTED: True}},
+    }
+    sensor = LoadJugglerDeviceSensor(hass, entry, hub, SLUG, SLUG)
+    hass.data[DOMAIN].setdefault("load_processors", {})[hub.entry_id] = {entry.entry_id: sensor}
+    rt = hass.data[DOMAIN]["loads"][entry.entry_id]
+    sent = []
+
+    async def accept(domain, service, data, *args, **kwargs):
+        if service == "set_charge_rate":
+            period = data["custom_profile"]["chargingSchedule"]["chargingSchedulePeriod"][0]
+            sent.append((clock.now, period["limit"], period.get("numberPhases")))
+
+    def world(house_a):
+        draw = rt.get(EVSE_RT_COMMANDED_LIMIT) or 0.0
+        one = rt.get(EVSE_RT_COMMANDED_PHASES, 3) == 1
+        house = dict(HOUSE, a=house_a)
+        for phase in "abc":
+            on = phase == "a" or not one
+            hass.states.async_set(f"sensor.pswp_{phase}", f"{house[phase] + (draw if on else 0):.2f}", AMPS)
+        hass.states.async_set(STATUS, "Charging")
+        hass.states.async_set(f"sensor.{SLUG}_current", f"{draw:.2f}", AMPS)
+
+    armed = []
+    with clocked(accept) as clock:
+        for i in range(150):
+            # phase B stays full (three phases pause it); phase A's house jumps
+            # to 17 A just after the one-phase profile, past its next command slot
+            world(17.0 if 10_062.0 <= clock.now <= 10_140.0 else 2.0)
+            await async_run_hub_cycle(hass, hub)
+            if sensor._pause_started_at is not None:
+                armed.append(clock.now)
+            clock.now += 2
+
+    ones = [s for s in sent if s[2] == 1]
+    assert ones and ones[0][0] == 10_060.0
+    # the shortage itself still sends 0 A at its slot ...
+    assert (10_114.0, 0, 1) in sent
+    # ... but arms no pause: charging again at the next slot after the dip, not
+    # 3 minutes later (without the rule: armed at 10 114, back only at 10 298)
+    assert armed == []
+    assert any(s[1] >= 6.0 and 10_140.0 <= s[0] <= 10_170.0 for s in sent)
 
 
 def test_the_last_switch_to_one_phase_survives_a_restart_of_home_assistant():
