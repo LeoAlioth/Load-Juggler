@@ -294,3 +294,25 @@ async def test_an_agreeing_description_on_the_inverters_own_device_wins_a_tie(ha
          patch.object(er.EntityRegistry, "async_get", lambda self, eid: SimpleNamespace(device_id=devices.get(eid))):
         await migration.async_import_all(hass)
     assert _inverter(hass).options["inverter_output_phase_a_entity_id"] == "sensor.mp_out_l1"
+
+
+async def test_grid_readings_in_watts_are_not_taken_for_amps(hass):
+    """Dom rehearsal: the hub's phase "current" fields hold the Deye's external CT POWER sensors (W). Taken as amps
+    and multiplied by the voltage, Load Juggler's house figure was off and the agreeing inverters 'differed'."""
+    hub = _old(hass, OLD, {"entry_type": "hub", "name": "D", "entity_id": "d"},
+               {"phase_a_current_entity_id": "sensor.ct1_power", "phase_voltage": 230})
+    _old(hass, OLD, {"entry_type": "inverter", "name": "Deye", "hub_entry_id": hub.entry_id},
+         {"inverter_output_phase_a_entity_id": "sensor.load_port", "inverter_input_is_grid": True})
+    _old(hass, "load_insights", {"name": "Home"}, {"inverters": [{"device": None, "power_a": "sensor.out",
+                                                                   "topology": "parallel"}]}, version=1, minor=1)
+    hass.states.async_set("sensor.ct1_power", "500", {"unit_of_measurement": "W"})
+    stats = {"sensor.load_port": {t: 2000.0 for t in range(300)}, "sensor.out": {t: 1500.0 for t in range(300)},
+             "sensor.ct1_power": {t: 500.0 for t in range(300)}}
+
+    async def fake(hass, ids):
+        return {k: v for k, v in stats.items() if k in ids}
+
+    with patch.object(migration, "_house_stats", fake):
+        await migration.async_import_all(hass)
+    inv = _inverter(hass)
+    assert ir.async_get(hass).async_get_issue(DOMAIN, f"inverter_readings_differ_{inv.entry_id}") is None

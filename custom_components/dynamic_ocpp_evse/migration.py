@@ -113,16 +113,33 @@ async def _house_stats(hass, entity_ids: set) -> dict:
     return {eid: {r["start"]: r["mean"] for r in rs if r.get("mean") is not None} for eid, rs in rows.items()}
 
 
+async def _stat_units(hass, entity_ids: set) -> dict:
+    """{statistic id: unit} from the recorder's statistics metadata; {} when it can't be read."""
+    try:
+        from homeassistant.components.recorder import get_instance
+        from homeassistant.components.recorder.statistics import get_metadata
+
+        meta = await get_instance(hass).async_add_executor_job(
+            lambda: get_metadata(hass, statistic_ids={e for e in entity_ids if e.startswith("sensor.")}))
+        return {sid: m[1].get("unit_of_measurement") for sid, m in meta.items()}
+    except Exception:  # noqa: BLE001 - no recorder (tests) or no metadata: the states decide alone
+        return {}
+
+
 async def async_merge_inverter(hass, options: dict, insights_inv: dict, voltage: float, grid: list) -> tuple[dict, bool]:
     """One inverter entry's options with Load Insights' description merged in, and whether the two still differ
     (then both are kept and the repair asks). ``grid`` is the hub's grid readings, (entity id, is amps)."""
     if same_point(options, insights_inv):
         return options, False
+    stat_units = await _stat_units(hass, {v for v in options.values() if isinstance(v, str)} | {eid for eid, _ in grid})
 
     def unit_of(eid):
+        # the state's unit, else the statistics' own (a source not loaded yet at the import)
         state = hass.states.get(eid)
-        return state.attributes.get("unit_of_measurement") if state else None
+        return (state.attributes.get("unit_of_measurement") if state else None) or stat_units.get(eid)
 
+    # a grid "current" field may hold a power sensor (Dom: the Deye's external CT power, W); unknown stays amps
+    grid = [(eid, unit_of(eid) is None or unit_of(eid).upper() in ("A", "MA")) for eid, _ in grid]
     mine = description_of(options, unit_of)
     try:
         ids = {v for d in (mine, insights_inv) for k, v in d.items() if k.startswith(("power", "current")) and v}
