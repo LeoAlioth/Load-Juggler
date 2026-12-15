@@ -623,6 +623,7 @@ def attach_to_source(hass, entity, source: Optional[str], entry: ConfigEntry, ke
     device = async_entity_id_to_device(hass, source) if hass is not None and source else None
     if device is not None:
         entity.device_entry = device
+        entity._attr_device_info = None  # a device_info left set (on_site) wins over device_entry
     else:
         entity._attr_device_info = _child_device(entry, key, name, model)
 

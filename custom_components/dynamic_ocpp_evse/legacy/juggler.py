@@ -53,7 +53,7 @@ _CT_KEYS = (CONF_PHASE_A_CURRENT_ENTITY_ID, CONF_PHASE_B_CURRENT_ENTITY_ID, CONF
 async def async_upgrade(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Load Juggler 2.x's migration chain, unchanged (moved here in 3.0.0): any 2.x entry to the 2.12 shape, in
     place through async_update_entry - the import runs it on the old domain's entries."""
-    _LOGGER.info("Migrating from version %s.%s to version 2.5",
+    _LOGGER.info("Migrating from version %s.%s",
                  entry.version,
                  getattr(entry, 'minor_version', 0))
 

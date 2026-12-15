@@ -260,3 +260,37 @@ async def test_an_agreeing_total_only_description_never_empties_the_outputs(hass
         await migration.async_import_all(hass)
     opts = _inverter(hass).options
     assert opts["inverter_output_phase_a_entity_id"] == "sensor.load_port" and opts["inverter_input_is_grid"] is True
+
+
+async def test_the_parts_take_the_name_the_user_gave_the_insights_entry(hass):
+    """Kozolec's entry was renamed "Kozolec Insights" while its stored name stayed the default "Home" (rehearsal)."""
+    _two_hubs(hass)
+    li = MockConfigEntry(domain="load_insights", version=1, minor_version=1, title="Kozolec Insights",
+                         data={"name": "Home"})
+    li.add_to_hass(hass)
+    await migration.async_import_all(hass)
+    parts = {e.data["entry_type"]: e for e in hass.config_entries.async_entries(DOMAIN)
+             if e.data.get("entry_type") in ("detection", "forecasts")}
+    assert parts["detection"].title == "Kozolec Insights load detection"
+    assert parts["forecasts"].title == "Kozolec Insights forecasts"
+    assert parts["detection"].data["name"] == parts["forecasts"].data["name"] == "Kozolec Insights"
+
+
+async def test_an_agreeing_description_on_the_inverters_own_device_wins_a_tie(hass):
+    """Kozolec rehearsal: Load Juggler read the GX device's consumption, Load Insights the MultiPlus output - one
+    phase each, the same figures. The tie kept Load Juggler's; the spec keeps the reading on the inverter's device."""
+    hub = _old(hass, OLD, {"entry_type": "hub", "name": "K", "entity_id": "k"}, {"phase_voltage": 230})
+    _old(hass, OLD, {"entry_type": "inverter", "name": "MP", "hub_entry_id": hub.entry_id},
+         {"inverter_output_phase_a_entity_id": "sensor.gx_consumption_l1", "inverter_input_is_grid": True})
+    _old(hass, "load_insights", {"name": "Home"}, {"inverters": [{"device": "multiplus", "power_a": "sensor.mp_out_l1",
+                                                                   "topology": "series"}]}, version=1, minor=1)
+    stats = {"sensor.gx_consumption_l1": {t: 605.0 for t in range(300)}, "sensor.mp_out_l1": {t: 605.0 for t in range(300)}}
+    devices = {"sensor.gx_consumption_l1": "gx", "sensor.mp_out_l1": "multiplus"}
+
+    async def fake(hass, ids):
+        return {k: v for k, v in stats.items() if k in ids}
+
+    with patch.object(migration, "_house_stats", fake), \
+         patch.object(er.EntityRegistry, "async_get", lambda self, eid: SimpleNamespace(device_id=devices.get(eid))):
+        await migration.async_import_all(hass)
+    assert _inverter(hass).options["inverter_output_phase_a_entity_id"] == "sensor.mp_out_l1"

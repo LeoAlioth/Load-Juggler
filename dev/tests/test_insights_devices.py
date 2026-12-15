@@ -88,3 +88,17 @@ async def test_part_devices_hang_under_the_hub_device(hass):
     assert info["identifiers"] == {(DOMAIN, part.entry_id)} and info["via_device_id"] == hub_device.id
     assert info["manufacturer"] == "Load Juggler" and info["model"] == "Forecasts"
     assert "via_device_id" not in part_device_info(hass, SimpleNamespace(entry_id="x", data={}), "Forecasts")
+
+
+async def test_an_entity_already_on_the_site_device_moves_to_the_plug_device(hass):
+    """The per-device forecast is built on the site device first (on_site); a device_info left set wins over
+    device_entry when the platform adds it, so the forecast stayed on the site device (Kozolec rehearsal)."""
+    from homeassistant.helpers.device_registry import DeviceInfo
+
+    _, part = _entries(hass)
+    _, device = _plug(hass)
+    entity = Entity()
+    entity._attr_device_info = DeviceInfo(identifiers={(DOMAIN, part.entry_id)})
+    attach_to_source(hass, entity, "sensor.washer_energy", part, "load_Washer", "Washer", "Load")
+    assert entity.device_entry.id == device.id
+    assert entity.device_info is None

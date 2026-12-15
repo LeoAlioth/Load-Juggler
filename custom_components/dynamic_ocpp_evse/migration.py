@@ -142,8 +142,14 @@ async def async_merge_inverter(hass, options: dict, insights_inv: dict, voltage:
     # per-phase outputs only: a total-only description would empty all three output fields (review I4)
     on_own_device = bool(own_out) and all(
         getattr(registry.async_get(e), "device_id", None) == insights_inv.get("device") for e in own_out)
-    fuller = len([k for k in insights_inv if k not in ("topology", "device")]) > len([k for k in mine if k != "topology"])
-    return (apply_insights_description(options, insights_inv) if on_own_device and fuller else dict(options)), False
+    theirs_n = len([k for k in insights_inv if k not in ("topology", "device")])
+    mine_n = len([k for k in mine if k != "topology"])
+    mine_out = [v for k, v in mine.items() if k.startswith(("power_", "current_")) and v]
+    mine_on_own = bool(mine_out) and all(
+        getattr(registry.async_get(e), "device_id", None) == insights_inv.get("device") for e in mine_out)
+    # the fuller description; on a tie the one on the inverter's own device (Kozolec: MultiPlus output over the GX)
+    take = on_own_device and (theirs_n > mine_n or (theirs_n == mine_n and not mine_on_own))
+    return (apply_insights_description(options, insights_inv) if take else dict(options)), False
 
 
 async def _import_insights(hass, old, idmap) -> None:
@@ -158,7 +164,7 @@ async def _import_insights(hass, old, idmap) -> None:
     hub_id = insights_hub(hass, hubs, meter)
     if hub_id is None:
         # an Insights-only site: a hub from the dashboard - breaker empty, no loads, so no control
-        name = old.data.get(CONF_NAME) or old.title or "Home"
+        name = old.title or old.data.get(CONF_NAME) or "Home"
         # marked as the Load Insights entry's hub, so a retry after a failure further on finds it (idmap) again
         marker = {MIGRATED_FROM: {"domain": old.domain, "entry_id": f"{old.entry_id}_hub", "was_disabled": False}}
         hub = await _create(hass, name, {CONF_NAME: name, CONF_ENTITY_ID: "dynamic_ocpp_evse", ENTRY_TYPE: ENTRY_TYPE_HUB,
@@ -199,7 +205,7 @@ async def _import_insights(hass, old, idmap) -> None:
                                   severity=ir.IssueSeverity.WARNING, translation_key="inverter_readings_differ",
                                   data={"entry_id": entry.entry_id})
     # the two parts (spec 4.1); the forecasts part stands for the old entry in the id map
-    name = old.data.get(CONF_NAME) or old.title
+    name = old.title or old.data.get(CONF_NAME)  # the title is what the user renamed (Kozolec rehearsal)
     base = {CONF_HUB_ENTRY_ID: hub_id, CONF_NAME: name, **_marker(old, was_disabled)}
     if _part(hass, hub_id, ENTRY_TYPE_DETECTION) is None:
         await _create(hass, f"{name} load detection", {**base, ENTRY_TYPE: ENTRY_TYPE_DETECTION}, parts.detection,
