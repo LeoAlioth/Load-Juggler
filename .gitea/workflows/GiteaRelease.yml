@@ -105,7 +105,8 @@ jobs:
             if [ -n "$LAST_TAG" ]; then
               echo "Changes since $LAST_TAG:" > /tmp/release_body.md
               echo "" >> /tmp/release_body.md
-              git log "$LAST_TAG..HEAD" --pretty=format:"- %s" >> /tmp/release_body.md
+              # --first-parent: a merged history (Load Insights, 3.0.0) is one line, not its thousands of commits
+              git log --first-parent "$LAST_TAG..HEAD" --pretty=format:"- %s" >> /tmp/release_body.md
             else
               echo "All commits:" > /tmp/release_body.md
               echo "" >> /tmp/release_body.md
@@ -268,9 +269,12 @@ jobs:
           fi
 
           # Create the release
-          BODY=$(jq -Rs '.' < /tmp/release_body.md)
+          # The JSON goes in a file: a long body on the command line fails with "Argument list too long"
+          jq -Rs --arg tag "$TAG_NAME" --arg name "$RELEASE_NAME $TAG_NAME" --argjson pre "$PRE" \
+            '{tag_name: $tag, name: $name, body: ., prerelease: $pre, draft: false}' \
+            < /tmp/release_body.md > /tmp/github_release.json
           RELEASE_RESPONSE=$(curl -s -X POST "${GH[@]}" \
-            -d "{\"tag_name\": \"$TAG_NAME\", \"name\": \"$RELEASE_NAME $TAG_NAME\", \"body\": $BODY, \"prerelease\": $PRE, \"draft\": false}" \
+            --data-binary @/tmp/github_release.json \
             "${GH_API}/releases")
 
           echo "GitHub Release response: $RELEASE_RESPONSE"
