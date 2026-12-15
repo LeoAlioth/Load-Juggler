@@ -2486,6 +2486,12 @@ class PhaseState:
             a, b, f = smoothed[(hour - 1) % 24], smoothed[hour], frac + 0.5
         return a + (b - a) * f
 
+    def base_load_peak(self) -> Optional[float]:
+        """The highest hour of base_load_at's day profile; None until something was read."""
+        self.base_load_at(0.0)                      # builds the profile only when floor_days changed
+        smoothed = self._floor_prof[2]
+        return max(smoothed) if smoothed else None
+
     def _smoothed_floor(self) -> Optional[List[float]]:
         """base_load_at's day profile: per hour the lowest minimum over floor_days, an hour never read
         taking the nearest hour that was, smoothed over BASE_LOAD_SMOOTH_H hours; None until something was read."""
@@ -11109,6 +11115,15 @@ class Fleet:
                  for b, st in zip(bases, [st for st in sts if st.last_ts is not None])]
         bases = [b for b in bases if b is not None]
         return (sum(bases) if bases else None), sum(st.floor_wh for st in sts)
+
+    def base_load_peak(self, meter: str, phase: Optional[str] = None) -> Optional[float]:
+        """Whether a meter has a base load at all (the Base load entities): its phases' highest hours
+        summed, so the hour a restart lands in never decides it (Andrej's site, 15.12.); None while
+        nothing was read yet."""
+        det = self._det(meter)
+        peaks = [st.base_load_peak() for p, st in (det.phases.items() if det else ()) if phase is None or p == phase]
+        peaks = [x for x in peaks if x is not None]
+        return sum(peaks) if peaks else None
 
     def entity_names(self) -> List[str]:
         """Every name a named load's entities exist for: the names the library wears and the names still

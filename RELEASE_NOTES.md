@@ -43,6 +43,8 @@ Load Juggler and Load Insights are one integration from this release on (Load Ju
 
 ### Bug Fixes
 
+- **A restart no longer deletes a meter's Base load sensors** (Load detection): whether a meter has a base load was judged from the hour Home Assistant started in, so a restart in a quiet hour could remove its Base load power and energy, and they stayed away until that hour came round at a reload. It now goes by the meter's highest hour of the day; a meter under 2 W all day still gets none. A sensor that was removed comes back, with its history, after updating.
+
 - **An export limit of 0 now means zero export; leave it empty for no limit** (hub settings, export page): until now 0 meant "no export limit", so a zero-export site (for example a Deye set to zero export) could not say so, and Excess never started from export there. Now an empty field means no limit, as 0 did before, and 0 means nothing may leave the site: Excess then judges the battery alone, as off-grid, and the battery gets no charge cap (slowing the charge would only curtail sooner). **After updating, a limit you had at 0 reads empty** (it meant no limit); set it to 0 again if your site really exports nothing.
 
 - **Excess on a full battery only while the sun is producing**: a plug, a hot water tank's boost or an SG Ready heat pump in Excess also runs whenever the battery is at its Full SOC (97 % by default). That now needs the sun to have produced at least 100 W in the last 15 minutes, so after sunset a full battery is no longer run down by the loads meant to soak up surplus sun; a short cloud does not stop them.

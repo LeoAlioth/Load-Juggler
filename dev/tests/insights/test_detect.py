@@ -7390,6 +7390,34 @@ def test_the_base_load_is_the_hour_of_days_minimum_not_the_idle_floor():
     assert abs(st.base_load_at(day0 + 15 * 86400.0 + 3600.0 * 2.5) - 150.0) < 1e-6
 
 
+def test_whether_a_meter_has_a_base_load_goes_by_its_highest_hour_not_the_hour_now():
+    """Andrej's site, 15.12.: a restart deleted the grid's Base load power and energy - at setup the
+    floor for that hour read under BASE_LOAD_MIN_W, though the grid draws 18 + 28 W in other hours,
+    and a reload did not bring them back. Whether a meter has a base load goes by the highest hour of
+    its day profile, so the hour a restart lands in never decides it; a floor under the minimum at every
+    hour still has none."""
+    day0 = (int(T0 // 86400) + 1) * 86400.0
+    f = D.Fleet()
+    for ph, (low, high) in {"a": (0.0, 0.0), "b": (0.5, 18.0), "c": (0.5, 28.0)}.items():
+        st = D.PhaseState()
+        st.baseline, st.noise, st.level = high, 2.0, high
+        for k in range(24 * 6):                          # under 1 W from 12:00 to 18:00, 18/28 W otherwise
+            st.process(day0 + k * 600.0, low if 12 <= k // 6 < 18 else high)
+        st.process(day0 + 86400.0, high)
+        f.main.phases[ph] = st
+    now = day0 + 86400.0 + 3600.0 * 14.5
+    assert f.main.phases["b"].base_load_at(now) < 1.0          # the hour a restart may land in
+    assert abs(f.base_load_peak("") - 46.0) < 1e-6
+    assert abs(f.base_load_peak("", "c") - 28.0) < 1e-6
+    quiet = D.Fleet()                                            # under the minimum all day
+    st = D.PhaseState()
+    for k in range(24 * 6):
+        st.process(day0 + k * 600.0, 0.5)
+    quiet.main.phases["a"] = st
+    assert quiet.base_load_peak("") < 2.0                       # BASE_LOAD_MIN_W (insights/const.py)
+    assert D.Fleet().base_load_peak("") is None                 # nothing read yet: not known
+
+
 def test_a_reading_of_a_few_exact_values_is_complete_at_once():
     """INS-39, 2026-12-04: Home's Cistilna naprava is a template, 115 W while its plug is on, else 0, written
     the moment the switch flips. Read as a meter polled every ~38 s, a new level waited three intervals (116 s)
