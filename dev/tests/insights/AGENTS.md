@@ -2,7 +2,7 @@
 
 ## Never ship a detector change unmeasured
 
-**Forecast changes are measured with `tests/forecast_bench.py cov`** (INS-15,
+**Forecast changes are measured with `dev/tests/insights/forecast_bench.py cov`** (INS-15,
 2026-10-19) on two windows per site, under one rule, deterministic replay (no
 noise band; a tie is "not worse"): per site, the whole-house series (`site`)
 must not rise in hour-ahead MAE, day-ahead MAE or noon-tomorrow kWh MAE on
@@ -73,20 +73,20 @@ deploy cycle plus a ten-day rebuild.
 
 ```bash
 pytest dev/tests/                                         # from the repo root: every test, Load Juggler's and these (one run since 3.0.0)
-python3 tests/energy_bench.py card [DIAL=V ...]           # THE score: capture / impurity per measured load
-python3 tests/energy_bench.py invariance SITE FOLDER      # what the pass slicing changes, session by session
-python3 tests/energy_bench.py diff A.json B.json          # two scorecards, load by load
-python3 tests/energy_bench.py worth SITE [DIAL=V ...]     # what each meter is worth to every other load
-python3.14 tests/forecast_bench.py SITE START END STEP_H [OUT=ids] [MODE=helper|parts] [SINCE=date] [module.CONST=V]  # forecast backtest, profile and level only: hour-/day-ahead MAE, noon-tomorrow kWh; data/forecast/<site>-{prefs,stats}.json from energy/get_prefs + recorder/statistics_during_period (hour, change, kWh) via HA_Configs/tools/ws.mjs
-python3.14 tests/forecast_bench.py cov SITE START END [STEP_H=1] [module.CONST=V] [TEMPS=0] [FROM=iso] [SERIES=site,id] [TAG=t]  # the covariate backtest: temperature, calendars, attached sensors, nowcast; every series; JSON in data/forecast/results/ (INS-15)
-python3 tests/bench.py score kozolec FOLDER [DIAL=V ...]  # purity and concentration (diagnostics)
-python3 tests/bench.py score home FOLDER HOUSE=prod [DIAL=V ...]
-python3 tests/bench.py kiln FOLDER HOUSE=prod [DIAL=V ...]  # the unmetered kiln
-python3 tests/bench.py score SITE FOLDER SUBS=prod        # feed production's meters to the Fleet
-python3 tests/bench.py attrib SITE FOLDER                 # where each device's sessions are placed
-python3 tests/bench.py pump FOLDER HOUSE=prod             # every hidrofor run, run by run
-python3 tests/bench.py lengths KILN_FOLDER PUMP_FOLDER HOUSE=prod   # lengths vs real ones
-python3 tests/replay.py data/history/kozolec              # the raw detector output (not Home: its house is built by bench.py)
+python3 dev/tests/insights/energy_bench.py card [DIAL=V ...]           # THE score: capture / impurity per measured load
+python3 dev/tests/insights/energy_bench.py invariance SITE FOLDER      # what the pass slicing changes, session by session
+python3 dev/tests/insights/energy_bench.py diff A.json B.json          # two scorecards, load by load
+python3 dev/tests/insights/energy_bench.py worth SITE [DIAL=V ...]     # what each meter is worth to every other load
+python3.14 dev/tests/insights/forecast_bench.py SITE START END STEP_H [OUT=ids] [MODE=helper|parts] [SINCE=date] [module.CONST=V]  # forecast backtest, profile and level only: hour-/day-ahead MAE, noon-tomorrow kWh; data/forecast/<site>-{prefs,stats}.json from energy/get_prefs + recorder/statistics_during_period (hour, change, kWh) via HA_Configs/tools/ws.mjs
+python3.14 dev/tests/insights/forecast_bench.py cov SITE START END [STEP_H=1] [module.CONST=V] [TEMPS=0] [FROM=iso] [SERIES=site,id] [TAG=t]  # the covariate backtest: temperature, calendars, attached sensors, nowcast; every series; JSON in data/forecast/results/ (INS-15)
+python3 dev/tests/insights/bench.py score kozolec FOLDER [DIAL=V ...]  # purity and concentration (diagnostics)
+python3 dev/tests/insights/bench.py score home FOLDER HOUSE=prod [DIAL=V ...]
+python3 dev/tests/insights/bench.py kiln FOLDER HOUSE=prod [DIAL=V ...]  # the unmetered kiln
+python3 dev/tests/insights/bench.py score SITE FOLDER SUBS=prod        # feed production's meters to the Fleet
+python3 dev/tests/insights/bench.py attrib SITE FOLDER                 # where each device's sessions are placed
+python3 dev/tests/insights/bench.py pump FOLDER HOUSE=prod             # every hidrofor run, run by run
+python3 dev/tests/insights/bench.py lengths KILN_FOLDER PUMP_FOLDER HOUSE=prod   # lengths vs real ones
+python3 dev/tests/insights/replay.py data/history/kozolec              # the raw detector output (not Home: its house is built by bench.py)
 ```
 
 `data/` is gitignored twice over; site history never reaches the remote. Each
@@ -97,7 +97,7 @@ ground truth** rather than counting signatures — fewer signatures is also what
 over-merging looks like. **The headline is the scorecard** (`energy_bench.py
 card`, below): capture and impurity per measured load, hidden, circuits and fed
 side by side, and the invariance count - how many sessions the pass slicing changes.
-Those numbers belong in the commit message. `tests/bench.py` keeps two
+Those numbers belong in the commit message. `dev/tests/insights/bench.py` keeps two
 session-count diagnostics, for finding out WHY a score moved:
 
 - **purity** — does one signature hold one device
@@ -130,7 +130,7 @@ The bench now PINS the house power roles to the site's configured entities
 the 3EMs' factors in the history the guess took Hiša's power for the house's
 and every count halved (caught in the recapture, 2026-09-30).
 
-### The scorecard (`tests/energy_bench.py`)
+### The scorecard (`dev/tests/insights/energy_bench.py`)
 
 One question per MEASURED load - how well is it estimated from the main meter
 - in two numbers (2026-10-02; a boiler that used 10 kWh, 9.5 kWh
@@ -369,7 +369,7 @@ blob, one signature of 16,876 runs and ~470 kWh holding 4-9 % of every device.
   difference before averaging them. `NOISE_REL_FLOOR_FACTOR` was found this
   way: Kozolec's best floor and Home's best factor back-solved to the same 1.5.
 - **Tune on one window, validate on days the tuning never saw.** Fetch the
-  newest days with `tests/fetch_history.py` (it skips days already on disk)
+  newest days with `dev/tests/insights/fetch_history.py` (it skips days already on disk)
   and keep them out of every sweep until the choice is made.
 - **Dials interact.** Once a large change is decided, re-sweep the small ones
   on top of it rather than against the old baseline.
@@ -426,4 +426,4 @@ same span only.
 - **Judge groupings on known truth, too** (from the owner, 2026-10-15). Every edge or grouping change is also scored against the known-truth set next to the edge card: Le Hottie's HA program windows (microwave vs oven elements, Mansarda C), the kettle mornings and the 12 Oct panini-press run (Mansarda B), and plugs replayed hidden from the detector so their real steps label the grid's edges. Report the truth-set results first and the proxy scores second. Compare methods at equal group counts: "mixed" favours methods that split into many groups or ignore the property that decides, so a pattern grouping that looks purer may only be fragmenting. Edge-pattern snippets lost on this set (2026-10-15); keep the scalar surge and settle.
 - **Stage 1 is edges and grouping only** (2026-10-14). While the cross-meter edges work is in stage 1, judge changes on the edge card alone (conservation, coverage, invariance, tightness, mixed, duplicates, count, mirror), and do not run or cite the energy card as pass or fail. A device-assignment problem (a meter step claimed twice, say) is recorded as "later", not proposed as the next step. See `dev/TODO.md`.
 - **CPython, not PyPy** (2026-10-02). PyPy was tried on a Home replay and declined: it stops at 3.11, and the gain was not worth it. Benches run on python3.14; speed comes from the bench and detector code.
-- **The bench PC is the owner's desktop** (2026-10-04). When he says he is using it, start no new jobs there: run cards on the Mac (python3.14, `PYTHONHASHSEED=0`, at most about 8 processes in total) and tell running agents the same. Go back to the bench PC only when he says it is free. See `docs/bench-machine.md`.
+- **The bench PC is the owner's desktop** (2026-10-04). When he says he is using it, start no new jobs there: run cards on the Mac (python3.14, `PYTHONHASHSEED=0`, at most about 8 processes in total) and tell running agents the same. Go back to the bench PC only when he says it is free. See `docs/insights/bench-machine.md`.

@@ -343,6 +343,28 @@ Four distribution modes for multi-load setups: **Shared** (equal split), **Prior
 7. **Grid CT consumption includes load draws**: Grid current sensors measure TOTAL site import, which includes managed-load power. `engine/hub_calculation.py` (`_apply_feedback_loop()`) subtracts each load's l1/l2/l3_current from `site.consumption` before calling the engine (step 0). Without this, the engine double-counts load power as both "consumption" and "load demand", leading to under-allocation or false pauses. Hub sensor display values intentionally show the raw (unadjusted) grid readings.
 8. **Config keys mean what their UI says**: before changing what a key gates or its precedence, read its label and `data_description` in `strings.json` (and `sl.json`), not the key name. A flag that only creates a slider does not switch off the sensor that overrides it. An unticked box beside a configured sensor is the normal setup, not a leftover.
 
+## Load Insights (load detection and forecasts)
+
+Since 3.0.0 the hub's *Load detection* and *Forecasts* parts: finding individual appliances in whole-house meter readings, naming them, and forecasting consumption, solar and the battery. Home and Kozolec are where its dials were measured (Home: 3-phase, SolarEdge SE17K + M1 meter, 0.01 A current resolution; Kozolec: off-grid single-phase Victron MultiPlus II, 0.1 A); Andrej's site, Dom and Sean's site run it too.
+
+| path | what |
+|---|---|
+| `insights/core/` | the pure tier, no Home Assistant import, what the benches replay: `detect.py` (edges, steps, runs, pairs, signatures), `classify.py`, `autoname.py`, `planning.py` (Max / Min SOC, daily excess, `max_soc_by_hour`), `grid.py` (the meter and battery forecast, the inverter's floor), `snow.py` (corrected solar), `roommodel.py`, `heatnudge.py` |
+| `insights/detection.py` | the HA runner: streams the sensors' state changes into the detector, reads the recorder only for gaps, owns `DETECTOR_GENERATION` |
+| `insights/coordinator.py` | the forecasts: house, devices, solar, grid and battery, SOC planning |
+| `insights/config_flow.py`, `sensor.py`, `number.py`, `frontend/` | the parts' option pages (sections in `insights/flowgroups.py`), entities, the dashboard cards |
+| `phases.py`, `energy_prefs.py` | at the package root, shared with Load Juggler's flows (single copies) |
+| `dev/tests/insights/` | its tests (in the one pytest run) and the benches (`bench.py`, `energy_bench.py`, `truth_bench.py`, `forecast_bench.py`, `replay.py`, `snow_backtest.py`, `roommodel_bench.py`) |
+
+Detailed rules, read before changing the area: `custom_components/dynamic_ocpp_evse/insights/AGENTS.md` (the dials and their measured history, detector internals, storage and generations, the terms - pair, signature, step, run, claim -, shipping a detector change, known shortfalls and ruled-out ideas) and `dev/tests/insights/AGENTS.md` (the bench process, the scorecard, how to tune). Reference: `docs/insights/sites.md` (how the sites are wired, which readings can be trusted), `docs/insights/history.md` (the dated design log), `docs/insights/bench-machine.md`.
+
+- **A constant that describes the world is measured from the data; one that describes what to show a person may be a judgement.** Resolution, noise and sampling interval are measured per reading (`PhaseState.quantum`, `noise`, `interval`), and the constants around them are counts of those measurements (`PF_MIN_QUANTA`, `SUSTAIN_CADENCES`), never watts or seconds tuned on one site.
+- **Steady-state appliances first.** A change that clearly improves kilns, boilers, fridges and switched pumps and makes highly variable loads (computers, variable-speed pumps, a UPS) somewhat worse is worth taking; report the two groups separately.
+- **Steps are declared on the site consumption** (grid meter plus inverters), never on the raw grid meter while PV runs through it. **One measure for every meter**: every meter's steps come from the same detector over the same span on both sides of a comparison.
+- **Staged work keeps every stage**; the stages are judged together (the owner, 2026-10-23).
+- **Benches decide detector changes**, and commit messages carry the evidence: what was measured, swept and ruled out, and what was a judgement.
+- **Priorities** (as the owner set them): detection is the focus; forecasting is parked, except the corrected solar forecast (snow cover), reopened 2026-12-02. Read `dev/TODO.md` before starting forecast or edge work. The Insights backlog is https://gitea.alpacasbarn.com/LeoAlioth/Load-Insights/issues (same token and labels as Load Juggler's).
+
 ## Standing rules
 
 - **Private project, not Ixtlan work.** Skip the work-context logging for this repo; never add entries for it to `/Volumes/Razvijam/work-context.md` or `open-tickets.md`.
