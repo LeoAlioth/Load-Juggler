@@ -465,6 +465,12 @@ def _clear_linked_fields(hass, entry, data: dict, options: dict, parts: set) -> 
     for key in (*SITE_FIGURES, *LOAD_FIGURES):
         value = options.get(key) if key in options else data.get(key)
         row = ents.async_get(value) if isinstance(value, str) and value else None
+        if row is None and isinstance(value, str):
+            # an entity id the import renamed (RENAMES: home_soc_target -> home_max_soc) - #57 M3
+            for old_suffix, new_suffix in RENAMES.items():
+                if value.endswith(f"_{old_suffix}"):
+                    row = ents.async_get(value[: -len(old_suffix)] + new_suffix)
+                    value = row.entity_id if row is not None else value
         if row is None or row.config_entry_id not in parts:
             continue
         probe = SimpleNamespace(entry_id=entry.entry_id, data={k: v for k, v in data.items() if k != key},

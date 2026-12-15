@@ -93,3 +93,37 @@ async def test_issues_of_the_old_domains_are_gone_when_no_old_entry_is_left(hass
                           translation_key="x")
     await _run(hass)
     assert ir.async_get(hass).async_get_issue("load_insights", "stale_thing") is None
+
+
+async def test_a_field_naming_the_old_soc_target_is_cleared_to_the_link(hass):
+    """#57 M3, seen live on Dom: the Deye's ceiling source named Load Insights' soc_target by its Slovenian entity id;
+    the import renames the sensor to max_soc (entity id kept) and the field must go over to the direct link."""
+    from custom_components.dynamic_ocpp_evse.insights.link import linked_entity
+
+    hub = _old(hass, OLD, {"entry_type": "hub", "name": "Hub", "entity_id": "site"})
+    _old(hass, OLD, {"entry_type": "inverter", "name": "Deye", "hub_entry_id": hub.entry_id},
+         {"inverter_soc_limit_normal_entity_id": "sensor.dom_ciljni_soc"})
+    li = _old(hass, "load_insights", {"name": "Dom"})
+    er.async_get(hass).async_get_or_create("sensor", "load_insights", f"{li.entry_id}_soc_target", config_entry=li,
+                                           suggested_object_id="dom_ciljni_soc")
+    await _run(hass)
+    [inv] = _by_type(hass, "inverter")
+    assert not inv.options.get("inverter_soc_limit_normal_entity_id")
+    assert linked_entity(hass, inv, "inverter_soc_limit_normal_entity_id") == "sensor.dom_ciljni_soc"
+
+
+async def test_a_field_naming_a_renamed_soc_target_is_cleared_to_the_link(hass):
+    """#57 M3: the entity id ends in _soc_target, so the import renames it to _max_soc; the field naming the old id
+    goes over to the direct link rather than being rewritten to the new id."""
+    from custom_components.dynamic_ocpp_evse.insights.link import linked_entity
+
+    hub = _old(hass, OLD, {"entry_type": "hub", "name": "Hub", "entity_id": "site"})
+    _old(hass, OLD, {"entry_type": "inverter", "name": "Deye", "hub_entry_id": hub.entry_id},
+         {"inverter_soc_limit_normal_entity_id": "sensor.home_soc_target"})
+    li = _old(hass, "load_insights", {"name": "Home"})
+    er.async_get(hass).async_get_or_create("sensor", "load_insights", f"{li.entry_id}_soc_target", config_entry=li,
+                                           suggested_object_id="home_soc_target")
+    await _run(hass)
+    [inv] = _by_type(hass, "inverter")
+    assert not inv.options.get("inverter_soc_limit_normal_entity_id")
+    assert linked_entity(hass, inv, "inverter_soc_limit_normal_entity_id") == "sensor.home_max_soc"
