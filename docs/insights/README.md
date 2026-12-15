@@ -47,7 +47,7 @@ Juggler's battery thresholds, pacing and early starts (its *Battery and forecast
 The model lives in `custom_components/load_insights/insights/` and imports no Home Assistant. Tests run on bare Python:
 
 ```bash
-python3 tests/run_all.py
+pytest dev/tests/        # from the repo root; one run with Load Juggler's tests since 3.0.0
 ```
 
 Load detection is replayed over exported history without Home Assistant - see `AGENTS.md`.

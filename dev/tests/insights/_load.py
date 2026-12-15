@@ -5,6 +5,7 @@ the pure tier must never need. Register stub parent packages whose only job
 is to carry ``__path__``, then import the pure modules normally through them.
 """
 import importlib
+import importlib.util
 import sys
 import types
 from pathlib import Path
@@ -13,8 +14,15 @@ ROOT = Path(__file__).resolve().parents[3]
 INSIGHTS = ROOT / "custom_components" / "dynamic_ocpp_evse" / "insights"
 
 
+def _with_ha() -> bool:
+    return importlib.util.find_spec("homeassistant") is not None
+
+
 def load(name: str):
-    """``load("core.profile")`` -> that module, HA-free."""
+    """``load("core.profile")`` -> that module. With Home Assistant installed (the venv, CI, one pytest run
+    beside Load Juggler's tests) the real package; without it, HA-free through stub parents."""
+    if _with_ha():
+        return importlib.import_module(f"custom_components.dynamic_ocpp_evse.insights.{name}")
     for pkg, path in (
         ("custom_components", ROOT / "custom_components"),
         ("custom_components.dynamic_ocpp_evse", ROOT / "custom_components" / "dynamic_ocpp_evse"),

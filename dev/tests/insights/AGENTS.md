@@ -72,7 +72,7 @@ There is a bench. Use it — replaying costs minutes and a live site costs a
 deploy cycle plus a ten-day rebuild.
 
 ```bash
-python3 tests/run_all.py                                  # every pure test file, all must pass
+pytest dev/tests/                                         # from the repo root: every test, Load Juggler's and these (one run since 3.0.0)
 python3 tests/energy_bench.py card [DIAL=V ...]           # THE score: capture / impurity per measured load
 python3 tests/energy_bench.py invariance SITE FOLDER      # what the pass slicing changes, session by session
 python3 tests/energy_bench.py diff A.json B.json          # two scorecards, load by load

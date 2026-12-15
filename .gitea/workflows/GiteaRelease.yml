@@ -7,7 +7,7 @@ env:
   GH_REPO: LeoAlioth/Load-Juggler     # the GitHub repository HACS reads
   RELEASE_NAME: Load Juggler          # releases are titled "<this> <tag>"
   PYTHON_VERSION: "3.14"
-  TEST_CMD: python -m pip install --upgrade pip && pip install -r requirements_dev.txt && pytest dev/tests/ -v && python dev/tests/insights/run_all.py
+  TEST_CMD: python -m pip install --upgrade pip && pip install -r requirements_dev.txt && pytest dev/tests/ -v
 
 on:
   push:

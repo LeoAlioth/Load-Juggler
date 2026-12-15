@@ -7,9 +7,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.config_entries import ConfigEntries
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-# Load Insights' tests (dev/tests/insights/) are plain scripts run by dev/tests/insights/run_all.py,
-# not pytest tests: keep pytest from collecting them.
-collect_ignore_glob = ["insights/*"]
+# Load Insights' tests (dev/tests/insights/) run in the same pytest run since 3.0.0; its bench and replay
+# scripts are not tests (no test_ prefix) and are not collected.
 
 from custom_components.dynamic_ocpp_evse.const import (
     DOMAIN,
