@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.service import async_set_service_schema
 
 from ..const import DOMAIN
 
@@ -48,3 +49,7 @@ def async_register_legacy_services(hass) -> None:
         for name in names:
             if not hass.services.has_service(domain, name):
                 hass.services.async_register(domain, name, forwarder(domain, name))
+                # own description: the old integration (and its services.yaml) may be gone - #57
+                async_set_service_schema(hass, domain, name, {
+                    "name": f"{name} (deprecated)",
+                    "description": f"Old name, deprecated: use {DOMAIN}.{name}. Removed in 3.2.0.", "fields": {}})
