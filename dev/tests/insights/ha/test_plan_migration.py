@@ -1,8 +1,6 @@
 """The SOC planning as of 2026-12-11 (the owner): the target and minimum entities take their
 new keys with their entity ids renamed (so the recorder keeps their history), "Not in the
-house forecast" moves into "Left out of Max SOC", and chargers are ticked there once.
-
-.venv/bin/python dev/tests/insights/ha/test_plan_migration.py"""
+house forecast" moves into "Left out of Max SOC", and chargers are ticked there once."""
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -34,9 +32,10 @@ class _Entities:
         self.rows[new_entity_id] = r
 
 
-def _setup(entities, devices, juggler=(), ocpp=()):
-    I.er = SimpleNamespace(async_get=lambda hass: entities)
-    I.dr = SimpleNamespace(async_get=lambda hass: SimpleNamespace(async_get=devices.get))
+def _setup(monkeypatch, entities, devices, juggler=(), ocpp=()):
+    # monkeypatch: restored after the test, so the fakes never reach later tests in the same run
+    monkeypatch.setattr(I, "er", SimpleNamespace(async_get=lambda hass: entities))
+    monkeypatch.setattr(I, "dr", SimpleNamespace(async_get=lambda hass: SimpleNamespace(async_get=devices.get)))
     by_domain = {I.DOMAIN: list(juggler), I.OCPP_DOMAIN: list(ocpp)}
     return SimpleNamespace(config_entries=SimpleNamespace(async_entries=lambda d: by_domain.get(d, [])))
 
@@ -49,10 +48,10 @@ def _row(unique_id=None, device_id=None, config_entry_id=None):
     return SimpleNamespace(unique_id=unique_id, device_id=device_id, config_entry_id=config_entry_id)
 
 
-def test_the_target_and_minimum_entities_move_to_their_new_keys_and_ids():
+def test_the_target_and_minimum_entities_move_to_their_new_keys_and_ids(monkeypatch):
     ents = _Entities({"sensor.garage_home_soc_target": _row("e1_soc_target"),
                       "sensor.my_own_name": _row("e1_soc_minimum")})
-    hass = _setup(ents, {})
+    hass = _setup(monkeypatch, ents, {})
     entry = SimpleNamespace(entry_id="e1", options={})
     I._migrate_plan(hass, entry, _site())
     assert ("sensor.garage_home_soc_target", "e1_max_soc", "sensor.garage_home_max_soc") in ents.updates
@@ -61,7 +60,7 @@ def test_the_target_and_minimum_entities_move_to_their_new_keys_and_ids():
     assert len(ents.updates) == 2
 
 
-def test_the_old_list_moves_to_the_max_soc_and_chargers_are_ticked_once():
+def test_the_old_list_moves_to_the_max_soc_and_chargers_are_ticked_once(monkeypatch):
     ents = _Entities({"sensor.ev_charger_energy": _row(device_id="d_lj"),
                       "sensor.wallbox_energy": _row(device_id="d_ocpp"),
                       "sensor.pump_energy": _row(device_id="d_pump"),
@@ -70,7 +69,7 @@ def test_the_old_list_moves_to_the_max_soc_and_chargers_are_ticked_once():
                "d_pump": SimpleNamespace(config_entries={"shelly"})}
     juggler = [SimpleNamespace(entry_id="lj_evse", data={}),                       # no device_type: a charger
                SimpleNamespace(entry_id="lj_tank", data={"device_type": "hot_water_tank"})]
-    hass = _setup(ents, devices, juggler, [SimpleNamespace(entry_id="oc1")])
+    hass = _setup(monkeypatch, ents, devices, juggler, [SimpleNamespace(entry_id="oc1")])
     site = _site("sensor.ev_charger_energy", "sensor.wallbox_energy", "sensor.pump_energy", "sensor.boiler_energy")
     entry = SimpleNamespace(entry_id="e1", options={"forecast_exclude": ["sensor.pump_energy"]})
     out = I._migrate_plan(hass, entry, site)
