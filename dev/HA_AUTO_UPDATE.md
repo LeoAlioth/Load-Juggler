@@ -55,6 +55,14 @@ variables:
 conditions:
   - condition: template
     value_template: "{{ target is not none and target != 'None' }}"
+  - alias: Never install a version older than the installed one
+    condition: template
+    value_template: >-
+      {% set new_v = trigger.json.version | string %}
+      {% set old_v = state_attr(target, 'installed_version') %}
+      {% set new = (new_v | regex_findall('[0-9]+') | map('int') | list) + ([] if '-' in new_v else [99999999]) %}
+      {% set old = (old_v | regex_findall('[0-9]+') | map('int') | list) + ([] if '-' in old_v else [99999999]) %}
+      {{ new >= old }}
 actions:
   - action: update.install
     target:
@@ -68,6 +76,11 @@ actions:
       notification_id: "{{ trigger.json.repository.split('/')[1] | lower }}_restart_pending"
 mode: queued
 ```
+
+The second condition skips a build older than the installed one: every release calls the
+webhook, stable ones too, and 2.1.8 published on 2026-12-15 was installed over 3.0.0 this way
+(2.x cannot read 3.0.0's entries, so none loaded). `version()` is not used because it cannot
+order the dev tags (a time starting with 0 is not valid SemVer).
 
 A payload naming a repository the map does not know is ignored, so adding a
 third integration later is one line here and nothing else.
