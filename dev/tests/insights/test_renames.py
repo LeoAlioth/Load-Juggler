@@ -25,20 +25,6 @@ NEW_2026_6 = {
 }
 
 
-def test_a_renamed_entity_is_followed_through_the_settings():
-    renames = {"sensor.boiler_energy": "sensor.bojler_energy", "climate.t": "climate.termostat"}
-    options = {"input_entities": ["climate.t", "sensor.room"],
-               "input_links": {"climate.t": ["sensor.boiler_energy", "load:Mat"]},
-               "detection": {"single_device": ["sensor.boiler_energy"], "interval_minutes": "5"},
-               "inverters": [{"power": "sensor.boiler_energy_x"}]}
-    out = R.follow_renames(options, renames)
-    assert out["input_entities"] == ["climate.termostat", "sensor.room"]
-    assert out["input_links"] == {"climate.termostat": ["sensor.bojler_energy", "load:Mat"]}
-    assert out["detection"] == {"single_device": ["sensor.bojler_energy"], "interval_minutes": "5"}
-    assert out["inverters"] == [{"power": "sensor.boiler_energy_x"}]     # only a whole id is one
-    assert R.follow_renames(options, {}) == options
-
-
 def test_the_dashboard_is_told_what_its_renamed_statistics_became():
     renames = {"sensor.evse_energy": "sensor.elvi_energy", "sensor.grid_import_w": "sensor.m1_import_w",
                "sensor.water": "sensor.voda", "sensor.not_on_it": "sensor.x"}

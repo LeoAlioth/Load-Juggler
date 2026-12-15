@@ -20,7 +20,6 @@ from .const import (
     DEFAULT_NAME,
     DOMAIN,
     JUGGLER_DEVICE_TYPE,
-    JUGGLER_DOMAIN,
     JUGGLER_EVSE,
     OCPP_DOMAIN,
     SERVICE_BACKFILL_STATISTICS,
@@ -36,7 +35,7 @@ from .detection import DetectionRunner, RuntimeData, area_id, loaded, runner_of
 from .sensor import part_device_info
 from .core.inputs import migrate_inputs, relink
 from ..energy_prefs import SiteModel
-from .core.renames import follow_renames
+from ..registry import follow_renames
 from .runtime import hub_of, is_forecasts, is_part, site_of
 from ..const import ENTRY_TYPE, ENTRY_TYPE_DETECTION
 from ..helpers import drop_device_entry
@@ -191,7 +190,7 @@ def _chargers(hass: HomeAssistant, site: SiteModel) -> list[str]:
     entity's own entry or its device's. No name hints: a wrong match would
     silently take a real load out of the Max SOC."""
     ents, devs = er.async_get(hass), dr.async_get(hass)
-    ids = {e.entry_id for e in hass.config_entries.async_entries(JUGGLER_DOMAIN)
+    ids = {e.entry_id for e in hass.config_entries.async_entries(DOMAIN)
            if e.data.get(JUGGLER_DEVICE_TYPE, JUGGLER_EVSE) == JUGGLER_EVSE}
     ids |= {e.entry_id for e in hass.config_entries.async_entries(OCPP_DOMAIN)}
     out = []

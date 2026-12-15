@@ -276,7 +276,6 @@ REFRESH_SECOND = 30
 HORIZON_HOURS = 168
 
 # Load Juggler's tank entries, read from outside (its config keys and the boost slider's unique id suffix)
-JUGGLER_DOMAIN = DOMAIN  # Load Juggler and Insights are one integration since 3.0.0
 JUGGLER_DEVICE_TYPE = "device_type"
 # a thermostat load's device type -> what Load Insights learns it as (insights/thermal.py KINDS)
 JUGGLER_THERMOSTAT_KINDS = {"hot_water_tank": "tank", "room_thermostat": "room"}

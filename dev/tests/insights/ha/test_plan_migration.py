@@ -37,7 +37,7 @@ class _Entities:
 def _setup(entities, devices, juggler=(), ocpp=()):
     I.er = SimpleNamespace(async_get=lambda hass: entities)
     I.dr = SimpleNamespace(async_get=lambda hass: SimpleNamespace(async_get=devices.get))
-    by_domain = {I.JUGGLER_DOMAIN: list(juggler), I.OCPP_DOMAIN: list(ocpp)}
+    by_domain = {I.DOMAIN: list(juggler), I.OCPP_DOMAIN: list(ocpp)}
     return SimpleNamespace(config_entries=SimpleNamespace(async_entries=lambda d: by_domain.get(d, [])))
 
 

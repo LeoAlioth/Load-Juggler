@@ -17,3 +17,4 @@ data/
 *.parquet
 *.pkl
 *.joblib
+.coverage

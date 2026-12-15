@@ -42,7 +42,6 @@ from .const import (
     JUGGLER_NORMAL_SUFFIX,
     JUGGLER_CLIMATE,
     JUGGLER_DEVICE_TYPE,
-    JUGGLER_DOMAIN,
     JUGGLER_THERMOSTAT_KINDS,
     JUGGLER_TANK_POWER,
     CONF_INPUT_ENTITIES,
@@ -1078,7 +1077,7 @@ class InsightsCoordinator(DataUpdateCoordinator):
         out: Dict[str, dict] = {}
         reasons: Dict[str, str] = {}
         self.thermal_reasons = reasons
-        entries = self.hass.config_entries.async_entries(JUGGLER_DOMAIN)
+        entries = self.hass.config_entries.async_entries(DOMAIN)
         self._thermal_note(None, f"{len(entries)} Load Juggler entries, "
                                  f"{sum(1 for e in entries if e.data.get(JUGGLER_DEVICE_TYPE) in JUGGLER_THERMOSTAT_KINDS)} tanks, "
                                  f"{len(by_device)} dashboard devices on a registry device")
