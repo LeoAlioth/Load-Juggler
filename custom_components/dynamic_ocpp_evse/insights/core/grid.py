@@ -83,13 +83,23 @@ class GridForecast:
 
 def build(consumption: Sequence[Sample], pv: Optional[Dict[float, float]] = None,
           soc: Optional[float] = None, capacity_kwh: Optional[float] = None,
-          topology: str = LAYOUT_PARALLEL) -> GridForecast:
+          topology: str = LAYOUT_PARALLEL, floor: Optional[Dict[float, float]] = None,
+          shave_kw: Optional[Dict[float, float]] = None,
+          grid_charge_kw: Optional[float] = None) -> GridForecast:
     """``consumption`` is the hourly forecast; ``pv`` maps hour key to forecast
     PV kWh for that hour. ``soc`` is the pack's state of charge NOW.
 
     ``topology`` says where the pack sits relative to the conversion, which
-    is where the losses land - see the module docstring."""
+    is where the losses land - see the module docstring.
+
+    The inverter's floor (#7): ``floor`` maps hour key to the SOC (%) below
+    which the inverter only peak-shaves - the pack covers a deficit down to it,
+    and below it only the import above that hour's ``shave_kw`` (none: nothing).
+    ``grid_charge_kw`` (None: off) lets the grid charge the pack back toward
+    the floor, in the room under the limit after the house, at most that power.
+    An hour without a floor runs as before."""
     pv = pv or {}
+    shave = shave_kw or {}
     # Everything below is in AC-DELIVERED terms, so the topology shows up
     # only as efficiencies. On the series path the arrays are DC and reach
     # the house through the inverter, so a kWh of array is worth INVERTER
@@ -114,6 +124,9 @@ def build(consumption: Sequence[Sample], pv: Optional[Dict[float, float]] = None
             p = p * INVERTER            # DC array, as it arrives at the loads
         net_before = c - p
         battery = 0.0
+        key = t.timestamp()
+        has_floor = model_battery and floor is not None and key in floor
+        floor_kwh = (floor[key] / 100.0) * capacity_kwh if has_floor else 0.0
         if model_battery:
             if net_before < 0:                       # surplus: charge
                 offered = -net_before
@@ -124,10 +137,23 @@ def build(consumption: Sequence[Sample], pv: Optional[Dict[float, float]] = None
             else:                                    # deficit: discharge
                 wanted = net_before
                 # and more leaves the pack than arrives at the house
-                drawn = min(wanted / discharge_eff,
-                            max(0.0, level))
+                drawn = min(wanted / discharge_eff, max(0.0, level - floor_kwh))
+                rest = wanted - drawn * discharge_eff
+                if rest > 0 and has_floor:
+                    # below the floor: only the peak above the limit, while there is energy
+                    limit = shave.get(key)
+                    peak = 0.0 if limit is None else max(0.0, rest - limit)
+                    drawn += min(peak / discharge_eff, max(0.0, level - drawn))
                 level -= drawn
                 battery = drawn * discharge_eff
+            if has_floor and grid_charge_kw is not None and level < floor_kwh:
+                # the grid fills toward the floor in the room under the limit after the house
+                limit = shave.get(key)
+                room = float("inf") if limit is None else max(0.0, limit - max(0.0, net_before - battery))
+                offered = min(room, grid_charge_kw, (floor_kwh - level) / charge_eff)
+                if offered > 0:
+                    level += offered * charge_eff
+                    battery -= offered
         rows.append(GridHour(
             when=t, consumption_kwh=c, pv_kwh=p,
             net_before_battery_kwh=net_before, battery_kwh=battery,
@@ -142,3 +168,23 @@ def usable_pv(g: GridForecast) -> Dict[float, float]:
     left over after a full pack (``-net_kwh``). The corrected forecast is what the panels could make;
     this is shown beside it, never folded into what the planner reads."""
     return {h.when.timestamp(): max(0.0, h.pv_kwh - max(0.0, -h.net_kwh)) for h in g.hours}
+
+
+def week_back(history: Sequence[Tuple[float, float]], keys: Sequence[float], tz,
+              fallback: Optional[float]) -> Dict[float, float]:
+    """Hour key -> the value an entity (the peak-shaving limit, #7) had at the same LOCAL hour a week earlier:
+    the last of ``history`` ((epoch, value), oldest first) at or before then, else ``fallback`` (its current
+    value; None leaves the hour out). The future limits from price planning are #19; this stays their fallback."""
+    from bisect import bisect_right
+    from datetime import timedelta
+
+    times = [t for t, _ in history]
+    out: Dict[float, float] = {}
+    for k in keys:
+        local = datetime.fromtimestamp(k, tz).replace(tzinfo=None) - timedelta(days=7)
+        then = local.replace(tzinfo=tz).timestamp()
+        i = bisect_right(times, then)
+        value = history[i - 1][1] if i else fallback
+        if value is not None:
+            out[k] = value
+    return out

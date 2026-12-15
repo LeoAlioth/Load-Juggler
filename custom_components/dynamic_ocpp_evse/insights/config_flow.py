@@ -21,6 +21,11 @@ from .const import (
     CONF_PLAN_EXCLUDE_MAX,
     CONF_PLAN_EXCLUDE_MIN,
     CONF_PLAN_EXPORT_LIMIT,
+    CONF_PLAN_GRID_CHARGE,
+    CONF_PLAN_GRID_CHARGE_ENTITY,
+    CONF_PLAN_GRID_CHARGE_MAX,
+    CONF_PLAN_SHAVE_FLOOR_ENTITY,
+    CONF_PLAN_SHAVE_LIMIT_ENTITY,
     CONF_PLAN_DAYS,
     CONF_PLAN_FULL_SOC,
     CONF_PLAN_FULL_SOC_ENTITY,
@@ -415,6 +420,16 @@ def _plan_schema(current: dict, devices: dict) -> dict:
         selector.EntitySelector(selector.EntitySelectorConfig(domain=["number", "input_number"]))
     for key in (CONF_PLAN_MINIMUM_CAP, CONF_PLAN_HOLD_ABOVE_MINIMUM):
         out[vol.Optional(key, default=current.get(key, PLAN_DEFAULTS[key]))] = selector.BooleanSelector()
+    # the inverter's floor in the battery SOC forecast (#7)
+    for key, domains in ((CONF_PLAN_SHAVE_FLOOR_ENTITY, ["sensor", "number", "input_number"]),
+                         (CONF_PLAN_SHAVE_LIMIT_ENTITY, ["sensor", "number", "input_number"])):
+        out[vol.Optional(key, description={"suggested_value": current.get(key)})] = \
+            selector.EntitySelector(selector.EntitySelectorConfig(domain=domains))
+    out[vol.Optional(CONF_PLAN_GRID_CHARGE, default=current.get(CONF_PLAN_GRID_CHARGE, False))] = selector.BooleanSelector()
+    out[vol.Optional(CONF_PLAN_GRID_CHARGE_ENTITY, description={"suggested_value": current.get(CONF_PLAN_GRID_CHARGE_ENTITY)})] = \
+        selector.EntitySelector(selector.EntitySelectorConfig(domain=["switch", "input_boolean", "binary_sensor"]))
+    out[vol.Optional(CONF_PLAN_GRID_CHARGE_MAX, description={"suggested_value": current.get(CONF_PLAN_GRID_CHARGE_MAX)})] = \
+        _num(0, 100000, 100, "W")
     for key in (CONF_PLAN_SPREAD, CONF_PLAN_EXCLUDE_MAX, CONF_PLAN_EXCLUDE_MIN) if devices else ():
         out[vol.Optional(key, description={"suggested_value": [
             e for e in current.get(key) or [] if e in devices]})] = selector.SelectSelector(
@@ -914,7 +929,10 @@ class LoadInsightsOptionsFlow(SectionedFlowMixin, config_entries.OptionsFlow):
         carried over whole."""
         if user_input is not None:
             own = {k for k, _, _ in _plan_fields()} | {CONF_PLAN_FULL_SOC_ENTITY, CONF_PLAN_SPREAD, CONF_PLAN_EXCLUDE_MAX,
-                                                     CONF_PLAN_EXCLUDE_MIN, CONF_PLAN_MINIMUM_CAP, CONF_PLAN_HOLD_ABOVE_MINIMUM}
+                                                     CONF_PLAN_EXCLUDE_MIN, CONF_PLAN_MINIMUM_CAP, CONF_PLAN_HOLD_ABOVE_MINIMUM,
+                                                     CONF_PLAN_SHAVE_FLOOR_ENTITY, CONF_PLAN_SHAVE_LIMIT_ENTITY,
+                                                     CONF_PLAN_GRID_CHARGE, CONF_PLAN_GRID_CHARGE_ENTITY,
+                                                     CONF_PLAN_GRID_CHARGE_MAX}
             keep = {k: v for k, v in self.config_entry.options.items() if k not in own}
             # a 0 is an answer (no derate, no floor), and so is an unticked cap (False == 0); an emptied selector clears
             return self.async_create_entry(data={**keep, **{

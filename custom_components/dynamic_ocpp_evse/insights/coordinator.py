@@ -52,6 +52,11 @@ from .const import (
     CONF_PLAN_DAYS,
     CONF_PLAN_FULL_SOC,
     CONF_PLAN_FULL_SOC_ENTITY,
+    CONF_PLAN_GRID_CHARGE,
+    CONF_PLAN_GRID_CHARGE_ENTITY,
+    CONF_PLAN_GRID_CHARGE_MAX,
+    CONF_PLAN_SHAVE_FLOOR_ENTITY,
+    CONF_PLAN_SHAVE_LIMIT_ENTITY,
     CONF_PLAN_MINIMUM_FLOOR,
     CONF_PLAN_HOLD_ABOVE_MINIMUM,
     CONF_PLAN_MINIMUM_CAP,
@@ -89,10 +94,11 @@ from .core.inputs import LOAD_PREFIX, label_history, own_scoped, project, scoped
 from .core.covariates import interpolate_hourly, with_current_point
 from .core.detect import site_topology
 from .core import heatnudge, snow
-from .core.grid import GridForecast, build as build_grid
+from .core.grid import GridForecast, build as build_grid, week_back
 from .runtime import inverters_of, site_options
 from .detection import base_load_entities, named_load_energy
-from .core.planning import absorption_rate, base_consumption, leave_out, plan_all, room_from_series, spread_evenly, sun_window
+from .core.planning import (absorption_rate, base_consumption, leave_out, max_soc_by_hour, plan_all, room_from_series,
+                            spread_evenly, sun_window)
 from ..energy_prefs import SiteModel
 from .core.profile import Forecast, assemble, floor_hour, forecast, hour_buckets
 from .core.scoring import Ledger
@@ -197,6 +203,7 @@ class InsightsCoordinator(DataUpdateCoordinator):
         self._ledgers: Optional[Dict[str, Ledger]] = None
         self._capacity_kwh: Optional[float] = None  # the capacity sensor's last good reading
         self._plan_last: Dict[str, dict] = {}       # each planning sensor's last complete reading
+        self._plan_args: Optional[tuple] = None     # _plan's inputs, for the floor's later hours (#7)
         self._plan_inputs: Optional[tuple] = None   # the last refresh's planning inputs, for async_replan
         self.options_seen: dict = {}                # the options the entry runs on (__init__._async_options_changed)
         # a room's hourly rows (insights/roommodel.py merge_hours): the recorder keeps a thermostat's
@@ -469,16 +476,21 @@ class InsightsCoordinator(DataUpdateCoordinator):
         stored = (opts.get(CONF_DETECTION) or {}).get(CONF_LAYOUT)
         declared = site_topology(inverters_of(self.hass, self.config_entry), LAYOUT_ALIASES.get(stored, stored))
         topology = declared if declared in (LAYOUT_PARALLEL, LAYOUT_SERIES) else LAYOUT_PARALLEL
-        grid = await self.hass.async_add_executor_job(
-            functools.partial(build_grid, cons_fc.hourly, pv, soc,
-                              site.battery_capacity_kwh, topology=topology),
-        )
         try:
             self._plan_inputs = (site, now, cons_fc, device_fc, pv, pv_raw, soc)
             plan = self._plan(*self._plan_inputs, opts)
         except Exception:  # noqa: BLE001 - the last readings stand, the forecasts go on
             _LOGGER.exception("SOC planning failed; keeping its last readings")
             plan = dict(self._plan_last)
+        try:
+            floor_kw = await self._inverter_floor(now, [t.timestamp() for t, _ in cons_fc.hourly], opts, plan)
+        except Exception:  # noqa: BLE001 - the forecast then runs as if the pack followed the house
+            _LOGGER.exception("The inverter's floor was not read; the SOC forecast ignores it this time")
+            floor_kw = {}
+        grid = await self.hass.async_add_executor_job(
+            functools.partial(build_grid, cons_fc.hourly, pv, soc,
+                              site.battery_capacity_kwh, topology=topology, **floor_kw),
+        )
         device_room = {d.energy: room_from_series(series.get(d.energy, ()), now) for d in site.devices}
         try:
             device_thermal = await self._thermal_rooms(site, series, now, start, opts, temps_hist,
@@ -781,8 +793,10 @@ class InsightsCoordinator(DataUpdateCoordinator):
                "minimum_cap": bool(get(CONF_PLAN_MINIMUM_CAP)), "target_offset": get(CONF_PLAN_TARGET_OFFSET),
                "target_margin": get(CONF_PLAN_TARGET_MARGIN), "hold_above_minimum": bool(get(CONF_PLAN_HOLD_ABOVE_MINIMUM)),
                "export_limit": get(CONF_PLAN_EXPORT_LIMIT), "weights": weights}
-        fresh = plan_all(now, use_for["excess"], pv, site.battery_capacity_kwh, soc,
-                         full if full is not None else get(CONF_PLAN_FULL_SOC), cfg, use_for=use_for)
+        full_soc = full if full is not None else get(CONF_PLAN_FULL_SOC)
+        # what the inverter's floor needs to re-plan the later hours (#7)
+        self._plan_args = (use_for["excess"], pv, site.battery_capacity_kwh, full_soc, cfg, use_for)
+        fresh = plan_all(now, use_for["excess"], pv, site.battery_capacity_kwh, soc, full_soc, cfg, use_for=use_for)
         label = lambda s: next((d.label for d in site.devices if d.energy == s), s)  # noqa: E731
         out: Dict[str, Optional[dict]] = {}
         for n, r in fresh.items():
@@ -1225,6 +1239,47 @@ class InsightsCoordinator(DataUpdateCoordinator):
                 i += 1
             if current is not None:
                 out[k] = current
+        return out
+
+    async def _inverter_floor(self, now: datetime, keys: List[float], opts, plan) -> dict:
+        """build_grid's floor arguments (#7): the floor SOC by hour (this part's own Max SOC: as it will read at
+        each hour; any other entity: its value now), the peak-shaving limit by hour (last week's at the same
+        hour, else now's), and the grid charging cap. {} without a floor entity."""
+        floor_entity = opts.get(CONF_PLAN_SHAVE_FLOOR_ENTITY)
+        if not floor_entity or not keys:
+            return {}
+        own = er.async_get(self.hass).async_get(floor_entity)
+        if own is not None and own.unique_id == f"{self.config_entry.entry_id}_max_soc" and self._plan_args:
+            current = (plan.get("target") or {}).get("value")
+            use, pv, capacity, full_soc, cfg, use_for = self._plan_args
+            floor = await self.hass.async_add_executor_job(functools.partial(
+                max_soc_by_hour, keys, now.tzinfo, current, use, pv, capacity, full_soc, cfg, use_for))
+        else:
+            value = _read_number(self.hass, [floor_entity])
+            floor = {k: value for k in keys} if value is not None else {}
+        out: dict = {"floor": floor}
+        limit_entity = opts.get(CONF_PLAN_SHAVE_LIMIT_ENTITY)
+        if limit_entity:
+            st = self.hass.states.get(limit_entity)
+            scale = 1.0 if st is not None and str(st.attributes.get("unit_of_measurement", "")).lower() == "kw" else 0.001
+            now_value = _read_number(self.hass, [limit_entity])
+            rows = await get_instance(self.hass).async_add_executor_job(
+                functools.partial(history.state_changes_during_period, self.hass, now - timedelta(days=8), now,
+                                  limit_entity, no_attributes=True))
+            changes = []
+            for row in rows.get(limit_entity, ()):
+                try:
+                    changes.append((row.last_changed.timestamp(), float(row.state) * scale))
+                except (TypeError, ValueError):
+                    continue
+            out["shave_kw"] = week_back(changes, keys, now.tzinfo,
+                                        now_value * scale if now_value is not None else None)
+        switch = opts.get(CONF_PLAN_GRID_CHARGE_ENTITY)
+        charging = (self.hass.states.is_state(switch, "on") if switch
+                    else bool(opts.get(CONF_PLAN_GRID_CHARGE, False)))
+        if charging:
+            cap = opts.get(CONF_PLAN_GRID_CHARGE_MAX)
+            out["grid_charge_kw"] = cap / 1000.0 if cap else float("inf")
         return out
 
     async def _soc_history(self, site: SiteModel, now: datetime, hours: int = 48) -> tuple:

@@ -68,6 +68,15 @@ CONF_PLAN_EXPORT_LIMIT = "plan_export_limit"
 # (the owner, 2026-12-11): chargers out of the Max SOC by default (ticked once, remembered in
 # CONF_PLAN_CHARGERS_SEEDED so an unticked one stays so), nothing out of the Min SOC.
 CONF_PLAN_EXCLUDE_MAX = "plan_exclude_max"
+# The inverter's floor in the battery SOC forecast (#7, the owner 2026-12-14): below the floor SOC the inverter
+# only peak-shaves - the pack covers the import above the limit and nothing else. The floor entity may be this
+# part's own Max SOC sensor (then it follows Max SOC hour by hour); the limit takes last week's value at the same
+# hour. Grid charging (or a switch standing in for it) fills back toward the floor, at most the maximum power.
+CONF_PLAN_SHAVE_FLOOR_ENTITY = "plan_shave_floor_entity"
+CONF_PLAN_SHAVE_LIMIT_ENTITY = "plan_shave_limit_entity"
+CONF_PLAN_GRID_CHARGE = "plan_grid_charge"
+CONF_PLAN_GRID_CHARGE_ENTITY = "plan_grid_charge_entity"
+CONF_PLAN_GRID_CHARGE_MAX = "plan_grid_charge_max"     # W; empty = no limit
 CONF_PLAN_EXCLUDE_MIN = "plan_exclude_min"
 CONF_PLAN_CHARGERS_SEEDED = "plan_chargers_seeded"
 OCPP_DOMAIN = "ocpp"
@@ -76,7 +85,7 @@ PLAN_DEFAULTS = {
     CONF_PLAN_DAYS: 5, CONF_PLAN_PRODUCTION_SCALE: 1.0, CONF_PLAN_CONSUMPTION_SCALE: 1.0,
     CONF_PLAN_FULL_SOC: 100, CONF_PLAN_MINIMUM_FLOOR: 10, CONF_PLAN_MINIMUM_CAP: False,
     CONF_PLAN_TARGET_OFFSET: 5, CONF_PLAN_TARGET_MARGIN: 10, CONF_PLAN_HOLD_ABOVE_MINIMUM: False,
-    CONF_PLAN_EXPORT_LIMIT: 0.0,
+    CONF_PLAN_EXPORT_LIMIT: 0.0, CONF_PLAN_GRID_CHARGE: False,
 }
 PLAN_SENSORS = ("target", "minimum", "excess")
 # per sensor and side: (full hours, derate %/h)
@@ -297,6 +306,8 @@ FORECASTS_KEYS = frozenset({
     CONF_PLAN_FULL_SOC_ENTITY, CONF_PLAN_MINIMUM_FLOOR, CONF_PLAN_MINIMUM_CAP, CONF_PLAN_TARGET_OFFSET,
     CONF_PLAN_TARGET_MARGIN, CONF_PLAN_HOLD_ABOVE_MINIMUM, CONF_PLAN_SPREAD, CONF_PLAN_EXPORT_LIMIT,
     CONF_PLAN_EXCLUDE_MAX, CONF_PLAN_EXCLUDE_MIN, CONF_PLAN_CHARGERS_SEEDED,
+    CONF_PLAN_SHAVE_FLOOR_ENTITY, CONF_PLAN_SHAVE_LIMIT_ENTITY, CONF_PLAN_GRID_CHARGE, CONF_PLAN_GRID_CHARGE_ENTITY,
+    CONF_PLAN_GRID_CHARGE_MAX,
     CONF_SOLAR_CORRECTION, CONF_SOLAR_RAW_ENTRIES, CONF_SOLAR_LIMIT_ENTITIES, CONF_SOLAR_DEFAULT_TILT,
     CONF_HEAT_DEVICES,
 })

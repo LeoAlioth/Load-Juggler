@@ -372,5 +372,21 @@ def test_base_consumption_is_unknown_without_a_forecast_for_either_day():
     assert got["value"] == 500 and got["attributes"]["tomorrow"] is None
 
 
+def test_max_soc_by_hour_starts_at_the_one_in_force_and_follows_the_planner():
+    """#7: the floor follows Max SOC hour by hour - each forecast hour re-plans with that hour as now; an hour
+    the horizon cannot cover keeps the last value."""
+    cfg = {"days": 1, "production_scale": 1.0, "consumption_scale": 1.0, "floor": 10,
+           "weights": {n: ((1e9, 0), (1e9, 0)) for n in ("target", "minimum", "excess")}}
+    use = {k: 0.5 for k in KEYS[:72]}
+    sun = {k: v for k, v in day_sun(3.0).items() if k in use}
+    keys = KEYS[:72]
+    by_hour = PL.max_soc_by_hour(keys, TZ, 77, use, sun, 50.0, 90.0, cfg)
+    assert by_hour[keys[0]] == 77                                     # the hour under way: the Max SOC in force
+    one = PL.plan_all(datetime.fromtimestamp(keys[5], TZ), use, sun, 50.0, None, 90.0, cfg)["target"]["value"]
+    assert by_hour[keys[5]] == one
+    last = PL.plan_all(datetime.fromtimestamp(keys[48], TZ), use, sun, 50.0, None, 90.0, cfg)["target"]["value"]
+    assert by_hour[keys[71]] == last                                  # past the horizon's reach: held
+
+
 if __name__ == "__main__":
     run_main(globals())

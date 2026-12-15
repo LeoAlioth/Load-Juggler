@@ -127,5 +127,85 @@ def test_usable_pv_cuts_what_a_full_pack_cannot_take():
     assert u[(T0 + timedelta(hours=1)).timestamp()] == 0.0
 
 
+# --- the inverter's floor (#7): below the slot SOC the inverter only peak-shaves ---
+
+def flat(v, n, start=T0):
+    return {(start + timedelta(hours=i)).timestamp(): v for i in range(n)}
+
+
+def test_the_pack_holds_at_the_floor_and_the_grid_carries_the_house():
+    g = G.build(hours([2.0, 2.0, 2.0]), soc=85.0, capacity_kwh=10.0, floor=flat(80.0, 3))
+    # 0.5 kWh above the floor leaves the pack in the first hour, then nothing
+    assert [round(h.soc, 2) for h in g.hours] == [80.0, 80.0, 80.0]
+    assert round(g.hours[0].battery_kwh, 3) == round(0.5 * G.AC_DISCHARGE, 3)
+    assert [round(h.net_kwh, 3) for h in g.hours[1:]] == [2.0, 2.0]
+
+
+def test_below_the_floor_the_pack_covers_only_the_peak_above_the_limit():
+    g = G.build(hours([5.0]), soc=80.0, capacity_kwh=10.0, floor=flat(80.0, 1), shave_kw=flat(3.0, 1))
+    assert round(g.hours[0].net_kwh, 3) == 3.0
+    assert round(g.hours[0].battery_kwh, 3) == 2.0
+
+
+def test_an_hour_under_the_limit_leaves_the_pack_alone():
+    g = G.build(hours([2.0]), soc=80.0, capacity_kwh=10.0, floor=flat(80.0, 1), shave_kw=flat(3.0, 1))
+    assert round(g.hours[0].soc, 2) == 80.0 and round(g.hours[0].net_kwh, 3) == 2.0
+
+
+def test_grid_charging_fills_toward_the_floor_within_the_room_under_the_limit():
+    # 70 % of 10 kWh, floor 80: 1 kWh short. House 1 kWh, limit 3 kW: 2 kWh of room, enough
+    g = G.build(hours([1.0, 1.0]), soc=70.0, capacity_kwh=10.0, floor=flat(80.0, 2), shave_kw=flat(3.0, 2),
+                grid_charge_kw=float("inf"))
+    assert round(g.hours[0].soc, 2) == 80.0
+    assert round(g.hours[0].net_kwh, 3) == round(1.0 + 1.0 / G.AC_CHARGE, 3)
+    assert round(g.hours[1].net_kwh, 3) == 1.0               # at the floor: nothing more
+
+
+def test_grid_charging_keeps_to_its_maximum_power():
+    g = G.build(hours([1.0]), soc=70.0, capacity_kwh=10.0, floor=flat(80.0, 1), shave_kw=flat(3.0, 1),
+                grid_charge_kw=0.5)
+    assert round(g.hours[0].net_kwh, 3) == 1.5
+    assert round(g.hours[0].soc, 2) == round(70.0 + 0.5 * G.AC_CHARGE * 10.0, 2)
+
+
+def test_without_grid_charging_a_pack_below_the_floor_just_holds():
+    g = G.build(hours([1.0]), soc=70.0, capacity_kwh=10.0, floor=flat(80.0, 1), shave_kw=flat(3.0, 1))
+    assert round(g.hours[0].soc, 2) == 70.0 and round(g.hours[0].net_kwh, 3) == 1.0
+
+
+def test_the_sun_still_charges_a_pack_below_the_floor():
+    g = G.build(hours([1.0]), pv([3.0]), soc=70.0, capacity_kwh=10.0, floor=flat(80.0, 1))
+    assert round(g.hours[0].soc, 2) == round(70.0 + 2.0 * G.AC_CHARGE * 10.0, 2)
+
+
+def test_a_floor_that_steps_down_overnight_lets_the_pack_follow():
+    # Max SOC gliding 80 -> 60 overnight: the pack follows it down, never below
+    g = G.build(hours([2.0] * 3), soc=80.0, capacity_kwh=10.0, floor={**flat(80.0, 1),
+                **flat(70.0, 1, T0 + timedelta(hours=1)), **flat(60.0, 1, T0 + timedelta(hours=2))})
+    assert [round(h.soc, 2) for h in g.hours] == [80.0, 70.0, 60.0]
+
+
+def test_the_limit_for_an_hour_is_last_weeks_at_the_same_hour():
+    # 8 kW by day, 16 kW from 22:00 - a week ago; the forecast hours take those
+    week_ago = T0 - timedelta(days=7)
+    history = [(week_ago.timestamp(), 8.0), ((week_ago + timedelta(hours=22)).timestamp(), 16.0)]
+    keys = [(T0 + timedelta(hours=h)).timestamp() for h in (10, 22, 23)]
+    assert G.week_back(history, keys, TZ, fallback=5.0) == dict(zip(keys, [8.0, 16.0, 16.0]))
+
+
+def test_no_history_a_week_back_takes_the_current_value():
+    keys = [T0.timestamp()]
+    assert G.week_back([], keys, TZ, fallback=5.0) == {T0.timestamp(): 5.0}
+    assert G.week_back([], keys, TZ, fallback=None) == {}
+
+
+def test_the_week_back_hour_is_the_same_local_hour_across_the_clock_change():
+    # 25 Oct 2026 the clocks go back: 22:00 on 31 Oct is 22:00 local on 24 Oct, 169 hours earlier, not 168
+    t = datetime(2026, 10, 31, 22, 0, tzinfo=TZ)
+    then = datetime(2026, 10, 24, 22, 0, tzinfo=TZ)
+    history = [(then.timestamp() - 3600, 8.0), (then.timestamp(), 16.0)]
+    assert G.week_back(history, [t.timestamp()], TZ, fallback=None) == {t.timestamp(): 16.0}
+
+
 if __name__ == "__main__":
     run_main(globals())

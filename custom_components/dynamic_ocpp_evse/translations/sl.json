@@ -2736,6 +2736,23 @@
                             "plan_hold_above_minimum": "Privzeto izklopljeno. Vklopljeno: največji SOC ostane vsaj za zgornji odmik nad najmanjšim SOC, da baterija sama prenese naslednje oblačno obdobje - za otočni sistem. Izklopljeno: samo nad spodnjo mejo, da sonce obdrži prostor, oblačno obdobje pa pokrije omrežje - za sistem, priklopljen na omrežje. Atribut held_by največjega SOC pove, kaj ga je zadržalo."
                         }
                     },
+                    "inverter_floor": {
+                        "name": "Spodnja meja razsmernika (napoved SOC baterije)",
+                        "data": {
+                            "plan_shave_floor_entity": "Spodnja meja SOC razsmernika",
+                            "plan_shave_limit_entity": "Omejitev konične moči",
+                            "plan_grid_charge": "Omrežje polni do spodnje meje",
+                            "plan_grid_charge_entity": "Stikalo polnjenja iz omrežja",
+                            "plan_grid_charge_max": "Največja moč polnjenja iz omrežja (W)"
+                        },
+                        "data_description": {
+                            "plan_shave_floor_entity": "Neobvezno. SOC, pod katerim razsmernik le še reže konice (njegovi SOC termini): napoved SOC baterije tam baterijo zadrži, hišo pa napaja omrežje. Če termini sledijo največjemu SOC, izberi senzor največjega SOC tega dela: napoved mu potem sledi uro za uro.",
+                            "plan_shave_limit_entity": "Neobvezno. Uvoz iz omrežja (W ali kW), ki ga razsmernik dovoli, preden pomaga baterija. Pod spodnjo mejo baterija pokrije le uvoz nad to mejo; vsaka ura napovedi vzame vrednost iste ure pred tednom dni. Prazno: pod spodnjo mejo se baterija sploh ne prazni.",
+                            "plan_grid_charge": "Vklopljeno: pod spodnjo mejo omrežje baterijo napolni nazaj do nje, v okviru omejitve konične moči.",
+                            "plan_grid_charge_entity": "Neobvezno. Stikalo, ki pove, ali razsmernik polni iz omrežja; nadomesti nastavitev zgoraj.",
+                            "plan_grid_charge_max": "Neobvezno. Največja moč, s katero omrežje polni baterijo. Prazno: brez omejitve."
+                        }
+                    },
                     "target": {
                         "name": "Uteži največjega SOC",
                         "data": {

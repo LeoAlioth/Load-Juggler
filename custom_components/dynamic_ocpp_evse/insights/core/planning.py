@@ -450,3 +450,22 @@ def plan_all(now: datetime, use: Dict[float, float], production: Dict[float, flo
         # An inverter's SOC slots take 0-100: a dull week's dip can hold it far above
         t["value"] = max(0, min(100, t["value"]))
     return out
+
+
+def max_soc_by_hour(keys: Sequence[float], tz, current: Optional[float], use: Dict[float, float],
+                    production: Dict[float, float], capacity: Optional[float], full_soc: float, cfg: dict,
+                    use_for: Optional[Dict[str, Dict[float, float]]] = None) -> Dict[float, float]:
+    """Hour key -> the Max SOC as it will read at that hour (#7: the inverter's slots follow it, so it is the
+    floor the pack holds): the hour under way takes ``current``, each later one the planner re-run with that
+    hour as now, on the same forecasts. An hour the horizon cannot cover keeps the last value."""
+    out: Dict[float, float] = {}
+    last = current
+    for i, k in enumerate(keys):
+        if i:
+            r = plan_all(datetime.fromtimestamp(k, tz), use, production, capacity, None, full_soc, cfg, tz,
+                         use_for)["target"]
+            if r is not None:
+                last = r["value"]
+        if last is not None:
+            out[k] = last
+    return out

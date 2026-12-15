@@ -2736,6 +2736,23 @@
                             "plan_hold_above_minimum": "Off by default. On: the Max SOC is held at least the points above at or over the Min SOC, so the pack alone carries the next dull spell - for an off-grid site. Off: above the floor only, so the sun keeps its room and the grid carries the dull spell - for a grid-tied site. held_by on the Max SOC says which held it."
                         }
                     },
+                    "inverter_floor": {
+                        "name": "Inverter floor (battery SOC forecast)",
+                        "data": {
+                            "plan_shave_floor_entity": "Inverter floor SOC",
+                            "plan_shave_limit_entity": "Peak-shaving limit",
+                            "plan_grid_charge": "Grid charges up to the floor",
+                            "plan_grid_charge_entity": "Grid charging switch",
+                            "plan_grid_charge_max": "Maximum grid charge power (W)"
+                        },
+                        "data_description": {
+                            "plan_shave_floor_entity": "Optional. The SOC below which the inverter only peak-shaves (its SOC slots): the battery SOC forecast then holds the pack there and lets the grid carry the house. Pick this part's own Max SOC sensor when the slots follow it: the forecast then follows Max SOC hour by hour.",
+                            "plan_shave_limit_entity": "Optional. The grid import (W or kW) the inverter allows before the battery helps. Below the floor the battery covers only the import above it; each forecast hour takes its value from the same hour a week earlier. Empty: below the floor the battery does not discharge at all.",
+                            "plan_grid_charge": "On: below the floor the grid charges the battery back up to it, in the room under the peak-shaving limit.",
+                            "plan_grid_charge_entity": "Optional. A switch that says whether the inverter charges from the grid; it takes over from the setting above.",
+                            "plan_grid_charge_max": "Optional. The most the grid charges the battery with. Empty: no limit."
+                        }
+                    },
                     "target": {
                         "name": "Max SOC weights",
                         "data": {

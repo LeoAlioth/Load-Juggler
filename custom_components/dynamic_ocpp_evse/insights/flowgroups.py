@@ -14,6 +14,9 @@ def _abc(prefix: str) -> tuple:
 _PLAN = [
     ("scope", ("plan_days", "plan_production_scale", "plan_consumption_scale"), False),
     ("battery", ("plan_full_soc", "plan_full_soc_entity", "plan_minimum_floor", "plan_target_offset", "plan_target_margin", "plan_export_limit", "plan_minimum_cap", "plan_hold_above_minimum"), False),
+    # the inverter's floor in the battery SOC forecast (#7); closed: most sites leave it empty
+    ("inverter_floor", ("plan_shave_floor_entity", "plan_shave_limit_entity", "plan_grid_charge",
+                        "plan_grid_charge_entity", "plan_grid_charge_max"), True),
 ] + [
     (sensor, tuple(f"plan_{sensor}_{side}_{what}" for side in ("consumption", "production")
                    for what in ("full_hours", "derate")), True)
