@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _load import load, run_main  # noqa: E402
+from _load import load  # noqa: E402
 
 A = load("core.autoname")
 C = load("core.classify")
@@ -526,7 +526,3 @@ def test_a_base_load_is_its_meters_less_the_meters_inside_it():
 def test_the_runner_asks_the_namer_only_after_history_is_read():
     named = (BASE / "autonaming.py").read_text(encoding="utf-8")
     assert re.search(r"if not r\.enabled or r\.refiling or not r\.caught_up:\s+return", named)
-
-
-if __name__ == "__main__":
-    run_main(globals())

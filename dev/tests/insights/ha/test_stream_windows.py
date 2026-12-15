@@ -22,7 +22,6 @@ sys.path.insert(0, str(ROOT / "dev" / "tests" / "insights"))
 
 from homeassistant.const import COMPRESSED_STATE_LAST_UPDATED, COMPRESSED_STATE_STATE  # noqa: E402
 
-from _load import run_main  # noqa: E402
 import custom_components.dynamic_ocpp_evse.insights.detection as D  # noqa: E402
 from custom_components.dynamic_ocpp_evse.insights.const import CONF_DETECTION, CONF_INVERTERS, GRID_PREFIX  # noqa: E402
 from custom_components.dynamic_ocpp_evse.insights.core.detect import Fleet  # noqa: E402
@@ -223,7 +222,3 @@ def test_the_named_loads_energy_is_worked_out_once_for_all_their_sensors():
     finally:
         r.fleet.energy_by_name = real
     assert got[:2] == [1234.0, 0.0] and len(calls) == 2, (got[:2], calls)
-
-
-if __name__ == "__main__":
-    run_main(globals())

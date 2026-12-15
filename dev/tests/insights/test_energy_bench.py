@@ -7,7 +7,6 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _load import run_main  # noqa: E402
 import energy_bench  # noqa: E402
 
 
@@ -64,7 +63,3 @@ def test_a_reading_is_scaled_by_the_unit_beside_its_file():
         scale = {e: replay.D.unit_scale(u) for e, u in replay.units(files).items()}
         got, _ = replay._series([str(tuning)], False, scale)
         assert got["sensor.ev"][0][1] == 10780.0 and got["sensor.plug"][0][1] == 5.0
-
-
-if __name__ == "__main__":
-    run_main(globals())

@@ -46,8 +46,3 @@ def test_remove_entry_takes_ours_off():
     asyncio.run(N.async_remove_dashboard(None, "entry"))
     assert [d["stat_consumption"] for d in manager.data["device_consumption"]] == [OWNERS]
     assert Store.removed
-
-
-if __name__ == "__main__":
-    test_remove_entry_takes_ours_off()
-    print("ok")

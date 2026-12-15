@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _load import load, load_component, run_main  # noqa: E402
+from _load import load, load_component  # noqa: E402
 
 D = load_component("phases")
 
@@ -402,6 +402,3 @@ def test_support_is_the_share_of_votes_the_answer_agrees_with():
     assert found == {"l1": "B", "l2": "A", "l3": "C"}, found
     assert D.support({"l1": row}, found) == max(row.values()) / sum(row.values())
     assert D.support({}, found) == 0.0
-
-if __name__ == "__main__":
-    run_main(dict(globals()))

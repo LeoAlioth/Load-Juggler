@@ -60,9 +60,3 @@ def test_a_slider_writes_its_option_back_rounded():
     assert written == [{**base, CONF_PLAN_TARGET_MARGIN: 12}], written
     full = PlanNumber(NS(entry_id="e1", options={}), *PLAN_NUMBERS[0])
     assert full.native_value == 100.0                               # the default when never set
-
-
-if __name__ == "__main__":
-    test_a_slider_change_replans_and_any_other_change_reloads()
-    test_a_slider_writes_its_option_back_rounded()
-    print("ok")

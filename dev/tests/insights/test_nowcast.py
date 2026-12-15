@@ -7,7 +7,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _load import load, run_main  # noqa: E402
+from _load import load  # noqa: E402
 
 N = load("core.nowcast")
 P = load("core.profile")
@@ -147,7 +147,3 @@ def test_a_second_reading_of_the_same_thing_is_not_added():
     assert nc.engaged and len(nc.used) == 1, nc.used
     lead1 = nc.matrix[1][0]
     assert math.isclose(lead1, -0.01, rel_tol=0.25), lead1   # not +5 and -5
-
-
-if __name__ == "__main__":
-    run_main(globals())

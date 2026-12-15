@@ -5,7 +5,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _load import load, run_main  # noqa: E402
+from _load import load  # noqa: E402
 
 PL = load("core.planning")
 TZ = ZoneInfo("Europe/Ljubljana")
@@ -386,7 +386,3 @@ def test_max_soc_by_hour_starts_at_the_one_in_force_and_follows_the_planner():
     assert by_hour[keys[5]] == one
     last = PL.plan_all(datetime.fromtimestamp(keys[48], TZ), use, sun, 50.0, None, 90.0, cfg)["target"]["value"]
     assert by_hour[keys[71]] == last                                  # past the horizon's reach: held
-
-
-if __name__ == "__main__":
-    run_main(globals())

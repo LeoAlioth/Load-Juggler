@@ -55,13 +55,3 @@ def test_a_sensor_is_made_for_each_load_with_the_models_figures_once():
     assert room_model_devices(data, known) == [ENERGY]
     assert room_model_devices(data, known) == []           # already made
     assert room_model_devices(None, set()) == []
-
-
-if __name__ == "__main__":
-    n = 0
-    for name, fn in list(globals().items()):
-        if name.startswith("test_") and callable(fn):
-            fn()
-            print("PASS", name)
-            n += 1
-    print(f"OK - {n} passed")

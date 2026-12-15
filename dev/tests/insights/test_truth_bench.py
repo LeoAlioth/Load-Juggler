@@ -7,7 +7,6 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _load import run_main  # noqa: E402
 import truth_bench as T  # noqa: E402
 
 
@@ -52,7 +51,3 @@ def test_carried_and_plug_truth():
     assert truth == {0: "Hidrofor", 2: "Hidrofor"} and lab == {0: "Hidrofor"} and found == {0: True, 2: False}
     lab, found = T.carried(hidden["edges"], [st("", "a", 3020.0, -200.0)], {0: "x"})
     assert lab == {1: "x"} and found == {0: True}
-
-
-if __name__ == "__main__":
-    run_main(globals())

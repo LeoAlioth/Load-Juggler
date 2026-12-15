@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _load import load, run_main  # noqa: E402
+from _load import load  # noqa: E402
 
 C = load("core.classify")
 
@@ -251,7 +251,3 @@ def test_the_surge_is_judged_against_the_load_it_belongs_to():
     big = C.classify(watts=10000, pf=0.99, levels=1.0, duration_s=1800,
                      phases="a", inrush_w=400.0)
     assert big.kind == C.HEATER, big.kind
-
-
-if __name__ == "__main__":
-    run_main(dict(globals()))

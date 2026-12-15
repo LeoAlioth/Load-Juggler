@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _load import load, run_main  # noqa: E402
+from _load import load  # noqa: E402
 
 series = load("core.series")
 T0 = datetime(2026, 9, 14, 0, 0, tzinfo=timezone.utc)
@@ -63,7 +63,3 @@ def test_coverage_reports_when_the_remainder_became_complete_and_who_is_missing(
 def test_no_devices_returns_the_base():
     base = [(H(0), 5.0)]
     assert series.subtract_all(base, {}, []) == base
-
-
-if __name__ == "__main__":
-    run_main(globals())

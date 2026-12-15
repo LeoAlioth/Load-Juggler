@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _load import load, run_main  # noqa: E402
+from _load import load  # noqa: E402
 
 D = load("core.detect")
 
@@ -39,7 +39,3 @@ def test_best_evidence_first_and_only_the_fields_the_card_reads():
     assert set(rows[0]) == {"id", "name", "phases", "watts_by_phase", "count", "typical_duration_s", "typical_interval_s",
                             "interval_spread_s", "last_seen_ts", "evidence", "where", "guess"}
     assert set(rows[0]["guess"]) == {"kind", "confidence"} and "," not in rows[0]["where"]
-
-
-if __name__ == "__main__":
-    run_main(globals())

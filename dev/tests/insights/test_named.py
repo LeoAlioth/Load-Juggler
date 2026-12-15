@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _load import load, run_main  # noqa: E402
+from _load import load  # noqa: E402
 
 named = load("core.named")
 D = load("core.detect")
@@ -270,7 +270,3 @@ def test_the_reading_counts_only_what_detection_gains():
     r, seen = step(r, seen, 9.4999, True)                      # a rounding hair down
     assert r == 26.5
     assert step(26.5, None, 9.6, True) == (26.5, 9.6)          # a restart: nothing to count from yet
-
-
-if __name__ == "__main__":
-    run_main(globals())

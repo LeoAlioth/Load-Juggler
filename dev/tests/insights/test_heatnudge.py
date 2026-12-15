@@ -9,7 +9,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _load import load, run_main  # noqa: E402
+from _load import load  # noqa: E402
 
 H = load("core.heatnudge")
 TZ = ZoneInfo("Europe/Ljubljana")
@@ -404,7 +404,3 @@ def test_a_scored_day_is_not_downgraded_once_its_activity_history_is_gone():
     assert H.keep_scored(mod, {"basis": "modelled", "gap": 0.7})["gap"] == 0.7
     src = (BASE / "coordinator.py").read_text(encoding="utf-8")
     assert "heatnudge.keep_scored(card_days.get(d.isoformat()), card)" in src
-
-
-if __name__ == "__main__":
-    run_main(globals())

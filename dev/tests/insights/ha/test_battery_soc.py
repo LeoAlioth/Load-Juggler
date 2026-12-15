@@ -11,7 +11,6 @@ ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "dev" / "tests" / "insights"))
 
-from _load import run_main  # noqa: E402
 import custom_components.dynamic_ocpp_evse.insights.coordinator as C  # noqa: E402
 
 SITE = SimpleNamespace(battery_soc=["sensor.soc"])
@@ -34,7 +33,3 @@ def test_a_sensor_not_loaded_yet_takes_the_last_hourly_mean():
 
 def test_no_sensor_and_no_history_is_no_battery():
     assert C._battery_soc(hass(None), SITE, ()) is None
-
-
-if __name__ == "__main__":
-    run_main(globals())

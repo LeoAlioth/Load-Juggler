@@ -17,7 +17,6 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _load import run_main  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3] / "custom_components" / "dynamic_ocpp_evse" / "insights"
 # what a Home Assistant base class provides that a subclass may read
@@ -83,26 +82,18 @@ def test_no_class_reads_an_attribute_it_never_sets():
 
 
 def test_no_test_is_written_where_nothing_will_run_it():
-    """Two ways a test can sit in the file and never execute, both of which
-    happened here on the same afternoon: a second ``def`` of a name silently
-    replaces the first, and anything below ``run_main(globals())`` is defined
-    after the collection that would have found it. Neither fails, neither
-    warns, and the only symptom is a test that cannot be made to fail
-    (2026-09-19 - test_detect.py had 27 of the first kind and then, while
-    they were being removed, gained three of the second)."""
+    """A second ``def`` of a name silently replaces the first: it never fails, never warns, and the only
+    symptom is a test that cannot be made to fail (2026-09-19 - test_detect.py had 27). pytest does not
+    catch it either."""
     dead = []
     for path in sorted(pathlib.Path(__file__).parent.glob("test_*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"))
-        main = next((n.lineno for n in tree.body if isinstance(n, ast.If)
-                     and ast.dump(n.test).find("__main__") >= 0), None)
         seen = set()
         for n in tree.body:
             if not isinstance(n, ast.FunctionDef) or not n.name.startswith("test_"):
                 continue
             if n.name in seen:
                 dead.append(f"{path.name}:{n.lineno} {n.name} shadows an earlier one")
-            if main is not None and n.lineno > main:
-                dead.append(f"{path.name}:{n.lineno} {n.name} is below run_main")
             seen.add(n.name)
     assert not dead, dead
 
@@ -127,7 +118,3 @@ def test_every_way_the_library_is_thrown_away_carries_the_names():
         if not carries:
             bad.append(f"{fn.name} (line {fn.lineno}) replaces self.fleet without carry_names")
     assert not bad, bad
-
-
-if __name__ == "__main__":
-    run_main(globals())

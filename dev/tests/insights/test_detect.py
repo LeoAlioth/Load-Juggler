@@ -8,7 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from datetime import datetime, timezone  # noqa: E402
-from _load import load, run_main  # noqa: E402
+from _load import load  # noqa: E402
 
 D = load("core.detect")
 T0 = 1_789_000_000.0     # some epoch, arbitrary
@@ -7691,7 +7691,3 @@ def test_a_length_split_never_blocks_a_signature_join():
     assert not det.pairs[0].takes_len(400.0)
     det._join_shared_stops()
     assert len({s.signature for s in det.pairs}) == 1
-
-
-if __name__ == "__main__":
-    run_main(globals())

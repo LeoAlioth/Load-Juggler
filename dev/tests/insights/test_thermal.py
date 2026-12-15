@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _load import load, run_main  # noqa: E402
+from _load import load  # noqa: E402
 
 TH = load("core.thermal")
 H = 3600.0
@@ -81,7 +81,3 @@ def test_the_room_is_degrees_below_boost_times_k_and_never_negative():
     assert TH.room_from_thermal(0.2, 61.0, 60.0) == 0.0
     assert TH.room_from_thermal(0.2, None, 60.0) is None
     assert TH.room_from_thermal(0.2, 42.0, None) is None
-
-
-if __name__ == "__main__":
-    run_main(globals())

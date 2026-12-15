@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _load import load, load_component, run_main  # noqa: E402
+from _load import load, load_component  # noqa: E402
 
 model = load_component("energy_prefs")
 SiteModel, PowerSpec = model.SiteModel, model.PowerSpec
@@ -154,6 +154,3 @@ def test_its_own_estimates_listed_on_the_dashboard_are_not_devices():
     assert "sensor.pec_za_glino_energy" not in site.all_statistic_ids()
     # and without the list, as before
     assert len(SiteModel.from_prefs(prefs).devices) == 2
-
-if __name__ == "__main__":
-    run_main(globals())

@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _load import load, run_main  # noqa: E402
+from _load import load  # noqa: E402
 
 E = load("core.edges")
 D = load("core.detect")
@@ -458,7 +458,3 @@ def test_ins9_a_windows_ends_fold_a_runs_slow_changes():
     assert a._ends(g[0])[1] == 299.99                           # the decay is part of the rise; the drift, 200 s on, is not
     assert a._ends(g[3])[0] == g[1].b                           # the drift is part of the fall
     assert a._ends(p[0])[1] == 319.99                           # the plug's own next step, the stop; not the grid's
-
-
-if __name__ == "__main__":
-    run_main(globals())

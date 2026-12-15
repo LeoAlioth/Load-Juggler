@@ -19,7 +19,6 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _load import run_main  # noqa: E402
 
 SENSOR = Path(__file__).resolve().parents[3] / "custom_components" / "dynamic_ocpp_evse" / "insights" / "sensor.py"
 
@@ -119,7 +118,3 @@ def test_the_card_reads_the_running_rows_the_sensor_publishes():
     assert {"name", "meter", "id", "watts", "phases", "since", "where", "tag"} <= keys, keys
     for k in ("r.meter", "r.id", "r.name", "r.watts", "r.phases", "r.since", "r.where", "r.tag"):
         assert k in card, k
-
-
-if __name__ == "__main__":
-    run_main(globals())

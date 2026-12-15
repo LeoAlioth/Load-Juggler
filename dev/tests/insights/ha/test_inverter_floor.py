@@ -16,7 +16,6 @@ ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "dev" / "tests" / "insights"))
 
-from _load import run_main  # noqa: E402
 import custom_components.dynamic_ocpp_evse.insights.coordinator as C  # noqa: E402
 
 TZ = ZoneInfo("Europe/Ljubljana")
@@ -80,7 +79,3 @@ def test_grid_charging_from_the_switch_or_the_setting_with_its_cap():
     assert "grid_charge_kw" not in run(states, {**base, "plan_grid_charge": True, "plan_grid_charge_entity": "switch.gc"})
     assert run(states, {**base, "plan_grid_charge": True})["grid_charge_kw"] == float("inf")
     assert run(states, {**base, "plan_grid_charge": True, "plan_grid_charge_max": 2500})["grid_charge_kw"] == 2.5
-
-
-if __name__ == "__main__":
-    run_main(globals())

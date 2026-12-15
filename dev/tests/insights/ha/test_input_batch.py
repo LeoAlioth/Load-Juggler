@@ -18,7 +18,6 @@ sys.path.insert(0, str(ROOT / "dev" / "tests" / "insights"))
 
 from homeassistant.core import State  # noqa: E402
 
-from _load import run_main  # noqa: E402
 import custom_components.dynamic_ocpp_evse.insights.detection as D  # noqa: E402
 from custom_components.dynamic_ocpp_evse.insights.const import CONF_INPUT_ENTITIES  # noqa: E402
 
@@ -167,7 +166,3 @@ def test_listening_that_begins_after_the_last_gap_read_loses_nothing():
     live, calls = _passes(batch=True, live=True, listen_late_s=30.0)
     assert _handed(live) == _handed(one_each)
     assert calls == 2 + 2 + 1, calls      # pass 0 and the gap pass 1 from the recorder, then live; pass 20's input
-
-
-if __name__ == "__main__":
-    run_main(globals())

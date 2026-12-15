@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _load import load, run_main  # noqa: E402
+from _load import load  # noqa: E402
 
 R = load("core.renames")
 
@@ -56,7 +56,3 @@ def test_the_dashboard_is_told_what_its_renamed_statistics_became():
     assert set(R.dashboard_renames(prefs, {"sensor.water": "sensor.voda"})[1]) == {"device_consumption_water"}
     assert R.dashboard_renames(prefs, {"sensor.not_on_it": "sensor.x"}) == ({}, {})
     assert R.dashboard_renames(None, renames) == ({}, {})
-
-
-if __name__ == "__main__":
-    run_main(globals())

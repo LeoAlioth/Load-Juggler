@@ -7,7 +7,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _load import load, run_main  # noqa: E402
+from _load import load  # noqa: E402
 
 C = load("core.covariates")
 P = load("core.profile")
@@ -206,7 +206,3 @@ def test_forecast_temperatures_cover_the_hour_under_way():
     assert C.with_current_point(pts, None, top) == pts              # no reading: unchanged
     early = [(top - h, 9.0)] + pts
     assert C.with_current_point(early, 10.0, top) == early          # a point at or before the hour already covers it
-
-
-if __name__ == "__main__":
-    run_main(globals())

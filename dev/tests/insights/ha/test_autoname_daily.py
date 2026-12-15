@@ -101,17 +101,3 @@ def test_a_piece_joins_the_named_fridge_after_three_repaired_days_and_the_owners
         asyncio.run(n._join(rows, day))
     assert renamed == [(("", 89), "Hladilnik")]          # never joined again
     assert A.buried(A.facts_of(("", 89), piece), A.FRIDGE_KIND, n.tombs)
-
-
-if __name__ == "__main__":
-    failed = 0
-    for name, fn in sorted(globals().items()):
-        if name.startswith("test_") and callable(fn):
-            try:
-                fn()
-                print(f"PASS {name}")
-            except Exception as exc:  # noqa: BLE001
-                failed += 1
-                print(f"FAIL {name}: {type(exc).__name__}: {exc}")
-    print(f"OK - 0 failure(s)" if not failed else f"FAILED - {failed} failure(s)")
-    sys.exit(1 if failed else 0)

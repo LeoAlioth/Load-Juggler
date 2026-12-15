@@ -7,7 +7,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _load import load, run_main  # noqa: E402
+from _load import load  # noqa: E402
 
 CAL = load("core.calendars")
 P = load("core.profile")
@@ -220,7 +220,3 @@ def test_events_map_onto_hours_including_all_day_spans_and_titles_normalise():
     sig = CAL.CalendarSignals.from_events("c", [(s.timestamp() + 600, s.timestamp() + 3600 * 2 + 600, "  Big   Trip ")], keys)
     assert sig.existence == {hist[10].timestamp(), hist[11].timestamp(), hist[12].timestamp()}
     assert set(sig.titles) == {"big trip"}
-
-
-if __name__ == "__main__":
-    run_main(globals())

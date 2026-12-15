@@ -6,7 +6,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _load import load, run_main  # noqa: E402
+from _load import load  # noqa: E402
 
 I = load("core.inputs")
 CAL = load("core.calendars")
@@ -247,7 +247,3 @@ def test_a_linked_input_acts_on_its_device_the_meters_around_it_and_the_site():
     assert takes("sensor.mansarda_total_active_energy") == everywhere + ["binary_sensor.bathroom_presence_occupancy"]
     assert takes("sensor.hisa_total_active_energy") == everywhere + ["sensor.kiln_thermocouple"]
     assert takes("sensor.pec_za_glino_energy") == everywhere + ["sensor.kiln_thermocouple"]
-
-
-if __name__ == "__main__":
-    run_main(globals())

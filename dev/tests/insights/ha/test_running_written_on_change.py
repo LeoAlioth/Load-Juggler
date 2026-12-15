@@ -27,9 +27,3 @@ def test_written_when_the_running_set_changes_and_only_then():
     rows.clear()
     step(15.0)
     assert writes == [1, 1, 1]                    # and when it stopped
-
-
-if __name__ == "__main__":
-    test_written_when_the_running_set_changes_and_only_then()
-    print("PASS test_written_when_the_running_set_changes_and_only_then")
-    print("OK - 0 failure(s)")

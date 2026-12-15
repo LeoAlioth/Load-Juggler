@@ -14,7 +14,6 @@ ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "dev" / "tests" / "insights"))
 
-from _load import run_main  # noqa: E402
 import custom_components.dynamic_ocpp_evse.insights.detection as D  # noqa: E402
 from custom_components.dynamic_ocpp_evse.insights.const import CONF_DETECTION, CONF_INVERTERS, GRID_PREFIX  # noqa: E402
 
@@ -100,7 +99,3 @@ def test_an_inverter_set_up_wins_and_the_dashboard_is_not_read():
     r._inverter_split = no_split
     house = r._derive_load(None, None)
     assert min(w for rows in house.values() for _, w in rows) > 0.0
-
-
-if __name__ == "__main__":
-    run_main(globals())

@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _load import load, run_main  # noqa: E402
+from _load import load  # noqa: E402
 
 BASE = Path(__file__).resolve().parents[3] / "custom_components" / "dynamic_ocpp_evse" / "insights"
 GROUPS = load("flowgroups")
@@ -53,7 +53,3 @@ def test_the_form_code_uses_the_groups():
     src = (BASE / "config_flow.py").read_text(encoding="utf-8")
     # the parts are created through Load Juggler's flow since 3.0.0; their options pages keep the groups
     assert "GROUPS = OPTIONS_GROUPS" in src
-
-
-if __name__ == "__main__":
-    run_main(globals())

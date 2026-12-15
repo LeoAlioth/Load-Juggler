@@ -6,7 +6,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _load import load, run_main  # noqa: E402
+from _load import load  # noqa: E402
 
 P = load("core.profile")
 TZ = ZoneInfo("Europe/Ljubljana")
@@ -366,7 +366,3 @@ def test_the_repeated_dst_hour_does_not_collide_in_the_arithmetic():
     pred = [(t, float(i)) for i, t in enumerate(hours)]
     at = hours[2] + timedelta(minutes=30)
     assert math.isclose(P.next_hour_watts(pred, at), (0.5 * 2.0 + 0.5 * 3.0) * 1000.0)
-
-
-if __name__ == "__main__":
-    run_main(globals())

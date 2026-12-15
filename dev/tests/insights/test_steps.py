@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _load import load, run_main  # noqa: E402
+from _load import load  # noqa: E402
 
 S = load("core.steps")
 E = S.Edge
@@ -57,7 +57,3 @@ def test_a_slow_meters_edge_is_claimed_once_its_latency_is_in_the_reach():
     edges = {"grid": [E("grid", "X", 0.0, 1925.0, 25.0)], "Mansarda": [E("Mansarda", "X", 40.0, 1940.0, 5.0)]}
     assert len(S.build_steps(edges, DEPTH)) == 2
     assert len(S.build_steps(edges, DEPTH, reach=60.0)) == 1
-
-
-if __name__ == "__main__":
-    run_main(globals())

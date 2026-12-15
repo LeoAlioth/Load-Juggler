@@ -11,7 +11,6 @@ from types import SimpleNamespace
 ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "dev" / "tests" / "insights"))
-from _load import run_main  # noqa: E402
 import custom_components.dynamic_ocpp_evse.insights.detection as D  # noqa: E402
 
 
@@ -64,7 +63,3 @@ def test_before_channels_were_stored_the_detectors_own_channels_decide():
     assert D.channels_changed(None, {"Hiša": ["a"]}, {"Hiša": ["a", "b", "c"]})
     assert not D.channels_changed(None, {"Hiša": ["a", "b", "c"], "Plug": ["a"]},
                                   {"Hiša": ["a", "b", "c"], "Plug": ["a"], "Empty": []})
-
-
-if __name__ == "__main__":
-    run_main(globals())

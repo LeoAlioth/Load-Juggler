@@ -10,7 +10,6 @@ from types import SimpleNamespace
 ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "dev" / "tests" / "insights"))
-from _load import run_main  # noqa: E402
 import custom_components.dynamic_ocpp_evse.insights as I  # noqa: E402
 
 DOMAIN = "load_insights"
@@ -83,7 +82,3 @@ def test_the_old_list_moves_to_the_max_soc_and_chargers_are_ticked_once():
     entry.options = {**out, "plan_exclude_max": ["sensor.pump_energy", "sensor.ev_charger_energy"]}
     again = I._migrate_plan(hass, entry, site)
     assert again["plan_exclude_max"] == ["sensor.pump_energy", "sensor.ev_charger_energy"]
-
-
-if __name__ == "__main__":
-    run_main(globals())

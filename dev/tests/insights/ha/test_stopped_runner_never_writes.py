@@ -40,11 +40,3 @@ def test_a_running_runner_still_writes_when_due():
     persist, writes = _runner(stopping=False)
     asyncio.run(persist())
     assert writes == [1]
-
-
-if __name__ == "__main__":
-    for t in (test_a_stopped_runners_pass_writes_nothing, test_the_stops_own_forced_write_still_goes,
-              test_a_running_runner_still_writes_when_due):
-        t()
-        print("PASS", t.__name__)
-    print("OK - 0 failure(s)")

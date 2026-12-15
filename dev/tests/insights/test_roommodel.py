@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _load import load, run_main  # noqa: E402
+from _load import load  # noqa: E402
 
 RM = load("core.roommodel")
 H = 3600.0
@@ -326,7 +326,3 @@ def test_a_room_with_a_ground_link_is_judged_at_3_degrees_by_the_separate_coeffi
     assert abs(RM.daily_energy(two, 3.0, cold, 1000.0) - truth) <= 0.10 * truth
     # the single UA does not hold: refused, or far off (the 2026-11-29 Bee Room: 2.57 kWh modelled against 1.09)
     assert one is None or abs(RM.daily_energy(one, 3.0, cold, 1000.0) - truth) > 0.10 * truth
-
-
-if __name__ == "__main__":
-    run_main(globals())

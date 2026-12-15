@@ -6,7 +6,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _load import load, run_main  # noqa: E402
+from _load import load  # noqa: E402
 
 S = load("core.snow")
 TZ = ZoneInfo("Europe/Ljubljana")
@@ -351,7 +351,3 @@ def test_the_hour_after_sunset_counts_only_todays_daylight():
     raw = {H[j]: 5 * clear(H[j]) for j in range(48)}
     c = S.correct([S.Array(36, 174, raw)], weather(48, depth=0.0), history(10), set(), H[i], lat=LAT, lon=LON)
     assert abs(c.ceiling_kwh - 10 * sum(clear(H[j]) for j in range(24))) < 1e-6, c.ceiling_kwh
-
-
-if __name__ == "__main__":
-    run_main(globals())

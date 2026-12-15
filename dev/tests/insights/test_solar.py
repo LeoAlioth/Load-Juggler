@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _load import load, load_component, run_main  # noqa: E402
+from _load import load, load_component  # noqa: E402
 
 S = load("core.solar")
 P = load_component("phases")
@@ -34,7 +34,3 @@ def test_the_configured_grid_sensors_are_dropped_whatever_they_are_called():
 def test_an_inverters_own_phases_are_kept():
     rows = [e(f"sensor.inverter_ac_power_{p}", f"AC power {p.upper()}") for p in "abc"]
     assert S.array_rows(rows) == rows
-
-
-if __name__ == "__main__":
-    run_main(globals())

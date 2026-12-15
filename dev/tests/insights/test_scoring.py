@@ -6,7 +6,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _load import load, run_main  # noqa: E402
+from _load import load  # noqa: E402
 
 S = load("core.scoring")
 P = load("core.profile")
@@ -116,7 +116,3 @@ def test_the_ledger_round_trips_through_json():
     assert copy.last_day() == led.last_day()
     assert copy.pending == led.pending and copy.pending_band == led.pending_band
     assert S.Ledger.from_dict(None).metrics(now, 1)["n"] == 0
-
-
-if __name__ == "__main__":
-    run_main(globals())

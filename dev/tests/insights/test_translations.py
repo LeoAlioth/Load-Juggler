@@ -14,7 +14,6 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _load import run_main  # noqa: E402
 
 BASE = Path(__file__).resolve().parents[3] / "custom_components" / "dynamic_ocpp_evse" / "insights"
 FILES = ("../translations/en.json", "../translations/sl.json")   # merged into Load Juggler's (3.0.0)
@@ -63,7 +62,3 @@ def test_every_sensor_translation_key_in_code_has_a_name():
     names = set(_load(FILES[0])["entity"]["sensor"])
     names |= set(_load(FILES[0])["entity"].get("binary_sensor") or {})
     assert used <= names, used - names
-
-
-if __name__ == "__main__":
-    run_main(globals())

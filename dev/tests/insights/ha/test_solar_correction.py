@@ -14,7 +14,6 @@ ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "dev" / "tests" / "insights"))
 
-from _load import run_main  # noqa: E402
 import custom_components.dynamic_ocpp_evse.insights.coordinator as C  # noqa: E402
 from custom_components.dynamic_ocpp_evse.insights.const import (  # noqa: E402
     CONF_SOLAR_CORRECTION, CONF_SOLAR_DEFAULT_TILT, CONF_SOLAR_LIMIT_ENTITIES, CONF_SOLAR_RAW_ENTRIES)
@@ -235,7 +234,3 @@ def test_energy_platform_draws_the_dashboard_hours():
     entry = SimpleNamespace(runtime_data=SimpleNamespace(coordinator=SimpleNamespace(data=data)))
     hass = SimpleNamespace(config_entries=SimpleNamespace(async_get_entry=lambda i: entry))
     assert list(run(EN.async_get_solar_forecast(hass, "LI"))["wh_hours"].values()) == [250]
-
-
-if __name__ == "__main__":
-    run_main(globals())

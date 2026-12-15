@@ -5,7 +5,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _load import load, run_main  # noqa: E402
+from _load import load  # noqa: E402
 
 G = load("core.grid")
 TZ = ZoneInfo("Europe/Ljubljana")
@@ -205,7 +205,3 @@ def test_the_week_back_hour_is_the_same_local_hour_across_the_clock_change():
     then = datetime(2026, 10, 24, 22, 0, tzinfo=TZ)
     history = [(then.timestamp() - 3600, 8.0), (then.timestamp(), 16.0)]
     assert G.week_back(history, [t.timestamp()], TZ, fallback=None) == {t.timestamp(): 16.0}
-
-
-if __name__ == "__main__":
-    run_main(globals())
