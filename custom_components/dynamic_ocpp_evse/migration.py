@@ -22,6 +22,7 @@ from .const import (
     CONF_PHASE_C_CURRENT_ENTITY_ID, CONF_PHASE_VOLTAGE, DOMAIN, ENTRY_TYPE, ENTRY_TYPE_DETECTION,
     ENTRY_TYPE_FORECASTS, ENTRY_TYPE_HUB, ENTRY_TYPE_INVERTER, LEGACY_INSIGHTS_DOMAIN,
 )
+from .helpers import move_device_entry
 from .legacy import insights as legacy_insights
 from .migration_inverters import (
     agree, apply_insights_description, description_of, house_rows, pair, same_point,
@@ -347,8 +348,7 @@ def _move_devices(hass, old, entry, part, was_disabled) -> None:
             target = entry if kind == part else (_part(hass, entry.data.get(CONF_HUB_ENTRY_ID), kind) or entry)
         ids = {(DOMAIN, k.replace(old.entry_id, target.entry_id, 1)) if dom == old.domain else (dom, k)
                for dom, k in d.identifiers}
-        devs.async_update_device(d.id, add_config_entry_id=target.entry_id, new_identifiers=ids)
-        devs.async_update_device(d.id, remove_config_entry_id=old.entry_id)
+        move_device_entry(devs, d.id, old.entry_id, target.entry_id, new_identifiers=ids)
         if d.disabled_by == dr.DeviceEntryDisabler.CONFIG_ENTRY and not was_disabled:
             devs.async_update_device(d.id, disabled_by=None)
 

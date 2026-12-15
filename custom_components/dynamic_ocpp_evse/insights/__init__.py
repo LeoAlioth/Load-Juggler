@@ -39,6 +39,7 @@ from ..energy_prefs import SiteModel
 from .core.renames import follow_renames
 from .runtime import hub_of, is_forecasts, is_part, site_of
 from ..const import ENTRY_TYPE, ENTRY_TYPE_DETECTION
+from ..helpers import drop_device_entry
 from .repairs import async_dashboard_renamed
 
 _LOGGER = logging.getLogger(__name__)
@@ -314,7 +315,7 @@ def _prune_empty_devices(hass: HomeAssistant, entry: ConfigEntry) -> None:
         if er.async_entries_for_device(entities, device.id, include_disabled_entities=True):
             continue
         # only drops the device when this entry was the last one on it
-        devices.async_update_device(device.id, remove_config_entry_id=entry.entry_id)
+        drop_device_entry(devices, device, entry.entry_id)
 
 
 async def async_remove_config_entry_device(hass: HomeAssistant, entry: ConfigEntry, device) -> bool:

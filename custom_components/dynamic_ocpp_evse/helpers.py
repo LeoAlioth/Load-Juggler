@@ -511,3 +511,27 @@ def load_label(sensor) -> str:
     entry = getattr(sensor, "config_entry", None)
     data = getattr(entry, "data", None) or {}
     return data.get("name") or sensor._attr_name
+
+
+def _supports_new_config_entry_id(devs) -> bool:
+    import inspect
+    return "new_config_entry_id" in inspect.signature(type(devs).async_update_device).parameters
+
+
+def move_device_entry(devs, device_id: str, old_entry_id: str, new_entry_id: str, **changes):
+    """Move a device from one config entry to another (#57 M1): one call where Core has new_config_entry_id - the
+    separate add/remove calls are deprecated and raise from 2027.8 - the two calls on an older Core."""
+    if _supports_new_config_entry_id(devs):
+        return devs.async_update_device(device_id, new_config_entry_id=new_entry_id, **changes)
+    devs.async_update_device(device_id, add_config_entry_id=new_entry_id, **changes)
+    return devs.async_update_device(device_id, remove_config_entry_id=old_entry_id)
+
+
+def drop_device_entry(devs, device, entry_id: str) -> None:
+    """Take a device off a config entry: removed outright where a device belongs to one entry (Core 2026.12+),
+    else the entry is taken off it (the device goes once it was the last)."""
+    if hasattr(type(device), "config_entry_id"):
+        if device.config_entry_id == entry_id:
+            devs.async_remove_device(device.id)
+        return
+    devs.async_update_device(device.id, remove_config_entry_id=entry_id)
