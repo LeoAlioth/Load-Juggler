@@ -1611,6 +1611,10 @@ class DetectionRunner(DataUpdateCoordinator[None]):
         Every caller holds _lock or runs when no pass can (async_stop), so
         nothing changes the library while _write_store walks it.
         """
+        if self._stopping and not force:
+            # a pass still running when the runner stopped: the next runner has read the store already, and this
+            # write would race its own on the one .tmp file or land after it (Kozolec rehearsal, 2026-12-15)
+            return
         now = dt_util.utcnow().timestamp()
         due = self._saved_at is None or now - self._saved_at >= SAVE_MAX_INTERVAL_S
         # the older hours first: a reset's empty ones are never left beside
