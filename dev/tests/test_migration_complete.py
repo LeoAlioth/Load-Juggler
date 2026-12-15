@@ -130,7 +130,7 @@ async def test_entities_devices_and_stores_move(hass, site, hass_storage):
     # devices keep their ids, with new identifiers; the site device is the forecasts part's
     assert devs.async_get_devices(identifiers={(DOMAIN, forecasts.entry_id)})
     [fridge] = devs.async_get_devices(identifiers={(DOMAIN, f"{detection.entry_id}_load_Fridge")}) or [None]
-    assert fridge is not None and fridge.config_entries == {detection.entry_id}
+    assert fridge is not None and _device_entries(fridge) == {detection.entry_id}
     # stores
     assert hass_storage[f"{DOMAIN}.{forecasts.entry_id}.scoring"]["data"] == {"s": 1}
     assert hass_storage[f"{DOMAIN}.{detection.entry_id}.autoname"]["data"] == {"a": 1}
@@ -258,7 +258,7 @@ async def test_a_forecast_only_load_device_goes_to_forecasts_with_its_entities(h
     ent = er.async_get(hass).async_get("sensor.pond_pump_forecast")
     assert ent is not None and ent.config_entry_id == forecasts.entry_id
     moved = dr.async_get(hass).async_get(dev.id)
-    assert moved is not None and forecasts.entry_id in moved.config_entries
+    assert moved is not None and forecasts.entry_id in _device_entries(moved)
 
 
 async def test_forecasts_finishing_first_never_deletes_detection_entities(hass, site):
@@ -281,3 +281,10 @@ async def test_forecasts_finishing_first_never_deletes_detection_entities(hass, 
     ents = er.async_get(hass)
     assert ents.async_get("sensor.detected_loads") is not None and ents.async_get("sensor.home_max_soc") is not None
     assert hass.config_entries.async_get_entry(li.entry_id) is None
+
+
+def _device_entries(device):
+    """A device's config entries on either Core: one since 2026.12 (config_entry_id), a set before."""
+    if hasattr(type(device), "config_entry_id"):
+        return {device.config_entry_id}
+    return set(device.config_entries)

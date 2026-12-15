@@ -199,7 +199,9 @@ def _chargers(hass: HomeAssistant, site: SiteModel) -> list[str]:
         if ent is None:
             continue
         dev = devs.async_get(ent.device_id) if ent.device_id else None
-        if ent.config_entry_id in ids or (dev is not None and ids & set(dev.config_entries)):
+        dev_entries = ({dev.config_entry_id} if hasattr(type(dev), "config_entry_id")   # 2026.12+: one entry,
+                       else set(dev.config_entries)) if dev is not None else set()       # checked on the class
+        if ent.config_entry_id in ids or ids & dev_entries:
             out.append(d.energy)
     return out
 

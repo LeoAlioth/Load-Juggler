@@ -62,7 +62,7 @@ async def test_no_device_is_created_or_claimed_for_an_attached_forecast(hass):
     before = len(dr.async_get(hass).devices)
     attach_to_source(hass, Entity(), "sensor.washer_energy", part, "load_Washer", "Washer", "Load")
     assert len(dr.async_get(hass).devices) == before
-    assert dr.async_get(hass).async_get(device.id).config_entries == {shelly.entry_id}
+    assert _device_entries(dr.async_get(hass).async_get(device.id)) == {shelly.entry_id}
 
 
 async def test_a_named_load_forecast_is_on_its_detection_device(hass):
@@ -102,3 +102,10 @@ async def test_an_entity_already_on_the_site_device_moves_to_the_plug_device(has
     attach_to_source(hass, entity, "sensor.washer_energy", part, "load_Washer", "Washer", "Load")
     assert entity.device_entry.id == device.id
     assert entity.device_info is None
+
+
+def _device_entries(device):
+    """A device's config entries on either Core: one since 2026.12 (config_entry_id), a set before."""
+    if hasattr(type(device), "config_entry_id"):
+        return {device.config_entry_id}
+    return set(device.config_entries)
