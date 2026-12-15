@@ -166,7 +166,11 @@ async def async_merge_inverter(hass, options: dict, insights_inv: dict, voltage:
         getattr(registry.async_get(e), "device_id", None) == insights_inv.get("device") for e in mine_out)
     # the fuller description; on a tie the one on the inverter's own device (Kozolec: MultiPlus output over the GX)
     take = on_own_device and (theirs_n > mine_n or (theirs_n == mine_n and not mine_on_own))
-    return (apply_insights_description(options, insights_inv) if take else dict(options)), False
+    if take:
+        return apply_insights_description(options, insights_inv), False
+    # agreed but Load Juggler's kept: Load Insights goes on reading its own (detection can't use a description it
+    # wasn't set up with - Andrej's SolarEdge by phase currents left the solar out), with no repair to ask
+    return {**options, CONF_INSIGHTS_READINGS: dict(insights_inv)}, False
 
 
 async def _import_insights(hass, old, idmap) -> None:

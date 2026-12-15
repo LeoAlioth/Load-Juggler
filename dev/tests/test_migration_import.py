@@ -144,7 +144,7 @@ async def test_agreeing_inverters_merge_without_a_repair(hass):
     with _sean(hass, 300):
         await migration.async_import_all(hass)
     inv = _inverter(hass)
-    assert "insights_readings" not in inv.options
+    assert inv.options["insights_readings"]["power_a"] == "sensor.out"   # not on the inverter's device: Insights keeps its own
     assert ir.async_get(hass).async_get_issue(DOMAIN, f"inverter_readings_differ_{inv.entry_id}") is None
 
 
@@ -260,6 +260,10 @@ async def test_an_agreeing_total_only_description_never_empties_the_outputs(hass
         await migration.async_import_all(hass)
     opts = _inverter(hass).options
     assert opts["inverter_output_phase_a_entity_id"] == "sensor.load_port" and opts["inverter_input_is_grid"] is True
+    # Load Insights keeps reading its own total: detection cannot use a description it was not set up with
+    # (Andrej rehearsal: his SolarEdge by phase currents left the solar out, the house went -400 W a phase)
+    assert opts["insights_readings"]["power"] == "sensor.out"
+    assert ir.async_get(hass).async_get_issue(DOMAIN, f"inverter_readings_differ_{_inverter(hass).entry_id}") is None
 
 
 async def test_the_parts_take_the_name_the_user_gave_the_insights_entry(hass):
