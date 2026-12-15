@@ -1,8 +1,14 @@
 # Load Juggler
 
-Load management for Home Assistant. It splits the power a site has to spare - from solar, the battery and the grid
-connection - across your EV chargers (OCPP), smart plugs, hot water tank, heat pump and anything else that takes a setpoint,
-each in its own operating mode. Grid-tied or off-grid, one to three phases.
+Load management, consumption forecasts and appliance detection for Home Assistant. It splits the power a site has to
+spare - from solar, the battery and the grid connection - across your EV chargers (OCPP), smart plugs, hot water tank, heat
+pump and anything else that takes a setpoint, each in its own operating mode. It also forecasts what the site will use,
+plans the battery around it, and finds the individual appliances in your whole-house meter readings. Grid-tied or
+off-grid, one to three phases.
+
+> **Load Insights is now part of Load Juggler (3.0.0).** If you used both, update Load Juggler and restart once: your
+> Load Insights settings, entities, history and learned loads move over by themselves. Take a full backup first, and
+> remove Load Insights afterwards (a repair reminds you). See [Coming from Load Insights](#coming-from-load-insights).
 
 [![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=LeoAlioth&repository=Load-Juggler&category=integration)
 
@@ -12,7 +18,9 @@ each in its own operating mode. Grid-tied or off-grid, one to three phases.
 - **Priorities that follow the mode** - a more urgent mode is served first; the load's priority number decides within a mode.
 - **Phase-aware** - per-load phase mapping, symmetric and asymmetric inverters, circuit groups for loads sharing a breaker.
 - **A charger that can switch phases** charges on one phase instead of pausing, and returns to three when they have room.
-- **Battery and forecast aware** - SOC thresholds, pacing, early starts on a forecast excess, battery charge advice with Load Insights' Max SOC as the ceiling, optional writes to the inverter.
+- **Battery and forecast aware** - SOC thresholds, pacing, early starts on a forecast excess, battery charge advice with the forecast's Max SOC as the ceiling, optional writes to the inverter.
+- **Forecasts** (optional *Forecasts* part) - consumption, grid, battery SOC and per-device forecasts, hourly for a week with a likely range, plus the battery plan (Max SOC, Min SOC, the day's excess) that load control uses directly.
+- **Load detection** (optional *Load detection* part) - appliances found in the meter's per-phase readings, no training; name one once and it gets *running* and *power* sensors. More in [docs/insights/README.md](docs/insights/README.md).
 - **Dynamic Control** - a switch per load that hands it back to you; what it is left at is a setting.
 - **Failsafe** - loads fall back to a safe value when a sensor goes unavailable.
 - **Auto-detection** of sensors, phase mapping and charger settings; setup forms open pre-filled from the Energy dashboard (read only).
@@ -50,10 +58,18 @@ lanes by urgency tier, what each draws against what it may, in A or W, and arrow
 (`P1`, `P2`, ...) one place. Hover the circle (effective priority) or the `P` number for what each means; click a name for the
 load's settings.
 
-## With Load Insights
+## Coming from Load Insights
 
-[Load Insights](https://github.com/LeoAlioth/Load-Insights) forecasts a site's consumption and plans its battery's SOC
-target, minimum and daily excess. Load Juggler can use them for pacing and early starts. Neither needs the other.
+Since 3.0.0 Load Insights is part of Load Juggler: the hub is the site, and *Load detection* and *Forecasts* are optional
+parts under it, beside the loads. Load control, detection and forecasts each work without the others.
+
+- **Using both:** take a full backup (Settings, System, Backups), update Load Juggler and restart. The Load Insights entry
+  is imported and removed; entity ids stay the same, so dashboards, automations and history keep working. Then remove
+  Load Insights through the Marketplace (a repair says when it is still installed).
+- **Using only Load Insights:** install Load Juggler, update Load Insights to its last release (0.6.0) and restart: it
+  hands your settings over, and a hub is created for your site from the Energy dashboard.
+- The old `load_insights.*` service names keep working until 3.2.0. The details are in the
+  [3.0.0 release notes](RELEASE_NOTES.md).
 
 ## Install
 

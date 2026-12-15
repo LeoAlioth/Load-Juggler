@@ -618,7 +618,7 @@ It needs two optional sensors on the hub's *Battery and forecast policy* page:
 
 | Hub setting | Meaning |
 |-------------|---------|
-| **Excess energy** | kWh (Wh or kWh sensor) the paced loads may still use before sunset, for example a Load Insights planning sensor. A negative value counts as 0 |
+| **Excess energy** | kWh (Wh or kWh sensor) the paced loads may still use before sunset, by default the hub's *Forecasts* part (switch on, field empty), or any other sensor. A negative value counts as 0 |
 | **Sunset** | Timestamp sensor for when that excess energy has to be used by, for example the end of the day's solar production |
 
 The cap applies to each paced load on its own: two paced loads each get the full rate, so together they can use the energy at twice the pace. The cap is the same for every site and every phase count:
