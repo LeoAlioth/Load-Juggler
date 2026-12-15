@@ -320,3 +320,50 @@ async def test_grid_readings_in_watts_are_not_taken_for_amps(hass):
         await migration.async_import_all(hass)
     inv = _inverter(hass)
     assert ir.async_get(hass).async_get_issue(DOMAIN, f"inverter_readings_differ_{inv.entry_id}") is None
+
+
+async def test_a_disabled_insights_entry_changes_no_inverter_reading(hass):
+    """#57 M6: Load Insights switched off by the user - the import keeps its readings beside Load Juggler's, never
+    swaps what control reads, and raises no repair about a comparison nobody asked for."""
+    from homeassistant.config_entries import ConfigEntryDisabler
+
+    hub = _old(hass, OLD, {"entry_type": "hub", "name": "K", "entity_id": "k"}, {"phase_voltage": 230})
+    _old(hass, OLD, {"entry_type": "inverter", "name": "MP", "hub_entry_id": hub.entry_id},
+         {"inverter_output_phase_a_entity_id": "sensor.gx_consumption_l1", "inverter_input_is_grid": True})
+    _old(hass, "load_insights", {"name": "Home"}, {"inverters": [{"device": "multiplus", "power_a": "sensor.mp_out_l1",
+                                                                   "topology": "series"}]}, version=1, minor=1,
+         disabled_by=ConfigEntryDisabler.USER)
+    stats = {"sensor.gx_consumption_l1": {t: 605.0 for t in range(300)}, "sensor.mp_out_l1": {t: 605.0 for t in range(300)}}
+    devices = {"sensor.gx_consumption_l1": "gx", "sensor.mp_out_l1": "multiplus"}
+
+    async def fake(hass, ids):
+        return {k: v for k, v in stats.items() if k in ids}
+
+    with patch.object(migration, "_house_stats", fake), \
+         patch.object(er.EntityRegistry, "async_get", lambda self, eid: SimpleNamespace(device_id=devices.get(eid))):
+        await migration.async_import_all(hass)
+    inv = _inverter(hass)
+    assert inv.options["inverter_output_phase_a_entity_id"] == "sensor.gx_consumption_l1"
+    assert inv.options["insights_readings"]["power_a"] == "sensor.mp_out_l1"
+    assert ir.async_get(hass).async_get_issue(DOMAIN, f"inverter_readings_differ_{inv.entry_id}") is None
+
+
+async def test_a_disabled_insights_entrys_parts_are_never_set_up(hass):
+    """#57 M2: the parts of an Insights entry the user had disabled are created disabled - not set up and then
+    disabled a moment later (a detection pass or a forecast write could run in between)."""
+    from homeassistant.config_entries import ConfigEntryDisabler
+    import custom_components.dynamic_ocpp_evse as integration
+
+    _two_hubs(hass)
+    li = _li(hass, disabled_by=ConfigEntryDisabler.USER)
+    set_up = []
+
+    async def spy(hass, entry):
+        set_up.append(entry.data.get("entry_type"))
+        return True
+
+    with patch.object(integration, "async_setup_entry", spy):
+        await migration.async_import_all(hass)
+        await hass.async_block_till_done()
+    assert _new(hass)[li.entry_id].disabled_by is not None
+    assert "forecasts" not in set_up and "detection" not in set_up

@@ -132,3 +132,20 @@ async def test_empty_breaker_with_a_load_raises_breaker_rating_missing(hass, moc
     await hass.config_entries.async_setup(hub.entry_id)
     await hass.async_block_till_done()
     assert ir.async_get(hass).async_get_issue(DOMAIN, f"breaker_rating_missing_{hub.entry_id}")
+
+
+async def test_a_hub_that_already_has_entities_keeps_them_without_loads(hass, mock_hub_entry, mock_setup):
+    """#57 M4: a 2.x hub with no load (its site type comes from the 3.0 migration) must keep its hub entities -
+    they are registered already; only a new hub starts without control entities."""
+    from homeassistant.helpers import entity_registry as er
+    from custom_components.dynamic_ocpp_evse.const import DOMAIN
+
+    hub = _site_hub(mock_hub_entry)
+    hub.add_to_hass(hass)
+    er.async_get(hass).async_get_or_create("sensor", DOMAIN, f"{hub.entry_id}_site_available_power",
+                                           config_entry=hub)
+    await hass.config_entries.async_setup(hub.entry_id)
+    await hass.async_block_till_done()
+    assert hass.data[DOMAIN]["hubs"][hub.entry_id]["has_control"] is True
+    assert _forwarded(mock_setup, hub)
+    assert await hass.config_entries.async_unload(hub.entry_id)

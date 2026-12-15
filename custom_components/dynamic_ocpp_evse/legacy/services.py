@@ -28,8 +28,9 @@ def _new_fields(domain: str, name: str, data: dict) -> dict:
     return data
 
 
-def async_register_legacy_services(hass) -> None:
-    """Every old name not already owned by old code that is still installed."""
+def async_register_legacy_services(hass, take_over: bool = False) -> None:
+    """Every old name not already owned by old code that is still installed; ``take_over`` replaces the old
+    code's own (the import calls it once no old entry of that domain is enabled any more - #57 M5)."""
     warned: set = set()
 
     def forwarder(domain: str, name: str):
@@ -47,6 +48,8 @@ def async_register_legacy_services(hass) -> None:
 
     for domain, names in LEGACY_SERVICES.items():
         for name in names:
+            if take_over and hass.services.has_service(domain, name):
+                hass.services.async_remove(domain, name)
             if not hass.services.has_service(domain, name):
                 hass.services.async_register(domain, name, forwarder(domain, name))
                 # own description: the old integration (and its services.yaml) may be gone - #57

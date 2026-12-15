@@ -46,14 +46,29 @@ def _done(hass) -> dict:
 
 
 async def _create(hass, title, data, options, unique_id=None, disabled=False):
+    if disabled:
+        # added disabled, so Home Assistant never sets it up - not set up, then disabled a moment later (#57 M2)
+        import inspect
+        from types import MappingProxyType
+
+        from homeassistant.config_entries import ConfigEntry
+
+        from .config_flow.flow import LoadJugglerConfigFlow
+
+        kw = {"data": data, "options": options, "domain": DOMAIN, "title": title, "unique_id": unique_id,
+              "source": SOURCE_IMPORT, "version": LoadJugglerConfigFlow.VERSION,
+              "minor_version": LoadJugglerConfigFlow.MINOR_VERSION, "disabled_by": ConfigEntryDisabler.USER,
+              "discovery_keys": MappingProxyType({}), "subentries_data": None}
+        accepted = inspect.signature(ConfigEntry.__init__).parameters
+        entry = ConfigEntry(**{k: v for k, v in kw.items() if k in accepted})
+        await hass.config_entries.async_add(entry)
+        return entry
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": SOURCE_IMPORT},
         data={"legacy": {"title": title, "data": data, "options": options, "unique_id": unique_id}})
     entry = result.get("result")
     if entry is None:
         raise RuntimeError(f"import of {title} did not create an entry: {result.get('reason')}")
-    if disabled:
-        await hass.config_entries.async_set_disabled_by(entry.entry_id, ConfigEntryDisabler.USER)
     return entry
 
 
@@ -220,7 +235,11 @@ async def _import_insights(hass, old, idmap) -> None:
             await _create(hass, f"Inverter ({inv.get('device') or 'Load Insights'})",
                           {ENTRY_TYPE: ENTRY_TYPE_INVERTER, CONF_HUB_ENTRY_ID: hub_id}, readings)
             continue
-        options, differ = await async_merge_inverter(hass, dict(entry.options), inv, voltage, grid)
+        if was_disabled:
+            # Load Insights was switched off: control keeps what it reads, Insights' readings wait beside it (#57 M6)
+            options, differ = {**entry.options, CONF_INSIGHTS_READINGS: dict(inv)}, False
+        else:
+            options, differ = await async_merge_inverter(hass, dict(entry.options), inv, voltage, grid)
         hass.config_entries.async_update_entry(entry, options=options)
         if differ:
             ir.async_create_issue(hass, DOMAIN, f"inverter_readings_differ_{entry.entry_id}", is_fixable=False,
@@ -516,6 +535,11 @@ async def async_finish_import(hass, id_map: dict) -> None:
             _clear_linked_fields(hass, e, data, options, parts)
         if data != dict(e.data) or options != dict(e.options):
             hass.config_entries.async_update_entry(e, data=data, options=options)
+    if not any(e.disabled_by is None for d in OLD_DOMAINS for e in hass.config_entries.async_entries(d)):
+        # no old entry runs any more: the old names forward to the new services, not to old code (#57 M5)
+        from .legacy.services import async_register_legacy_services
+
+        async_register_legacy_services(hass, take_over=True)
     for step in (lambda: _drop_old_card_resources(hass),
                  lambda: _check_old_folders(hass)):
         try:

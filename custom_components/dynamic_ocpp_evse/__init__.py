@@ -718,8 +718,12 @@ async def _setup_hub_entry(hass: HomeAssistant, entry: ConfigEntry):
     
     # The hub is the site (3.0.0): with nothing to control it runs no cycle and has no control
     # entities, until its first load or battery-control inverter reloads it (_reload_hub_on_first_control).
-    # A hub from before 3.0 (no site type) keeps its platforms either way.
-    has_control = not get_entry_value(entry, CONF_SITE_TYPE, None) or hub_has_control(hass, entry.entry_id)
+    # A hub whose entities are registered already (every 2.x hub - the 3.0 migration gives it a site type) keeps
+    # its platforms either way, so the update removes none of them (#57 M4).
+    from homeassistant.helpers import entity_registry as er
+
+    has_control = (not get_entry_value(entry, CONF_SITE_TYPE, None) or hub_has_control(hass, entry.entry_id)
+                   or bool(er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)))
     hass.data[DOMAIN]["hubs"][entry.entry_id]["has_control"] = has_control
     # A grid-tied hub with something to control but no breaker rating gives its loads no grid share.
     from homeassistant.helpers import issue_registry as ir
