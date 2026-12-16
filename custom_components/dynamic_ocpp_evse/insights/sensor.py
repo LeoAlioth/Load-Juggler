@@ -506,8 +506,11 @@ class DeviceRoomSensor(CoordinatorEntity, SensorEntity):
         attrs = {"source": "thermal" if thermal else "history",
                  **{k: v for k, v in (thermal or {}).items() if k != "modes"}}     # the modes sit on the forecast sensor
         reason = getattr(self.coordinator, "thermal_reasons", {}).get(self._energy)
-        if reason and not thermal:
-            attrs["thermal_reason"] = reason   # a thermostat's device with no thermal figure says why (INS-35)
+        # a thermostat's device with no thermal figure says why (INS-35), and so does a room that fell back from its
+        # heat-loss model to energy per degree: the reason names the gate that refused the model (INS-24, 2026-12-16)
+        fell_back = bool(thermal) and thermal.get("kind") == "room" and thermal.get("source") != "room_model"
+        if reason and (not thermal or fell_back):
+            attrs["thermal_reason"] = reason
         return attrs
 
     @property

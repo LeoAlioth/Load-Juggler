@@ -55,3 +55,28 @@ def test_a_sensor_is_made_for_each_load_with_the_models_figures_once():
     assert room_model_devices(data, known) == [ENERGY]
     assert room_model_devices(data, known) == []           # already made
     assert room_model_devices(None, set()) == []
+
+
+def _room_sensor(thermal, reason):
+    from custom_components.dynamic_ocpp_evse.insights.sensor import DeviceRoomSensor
+    coordinator = SimpleNamespace(data=SimpleNamespace(device_thermal=thermal, device_room={ENERGY: 8.2}),
+                                  thermal_reasons={ENERGY: reason} if reason else {}, last_update_success=True)
+    return DeviceRoomSensor(coordinator, SimpleNamespace(entry_id="E"), SimpleNamespace(energy=ENERGY, label="Bee Room Heater"))
+
+
+def test_a_room_that_fell_back_to_energy_per_degree_says_why_the_model_was_refused():
+    # Kozolec 2026-12-16: the room sensor read source 'thermal' for a day with no way to see which gate refused the model
+    reason = "no room model (the two halves of the window disagree on UA); energy per degree instead; 0.818 kWh/K from 6 runs (room)"
+    s = _room_sensor({ENERGY: {"room": 8.2, "kwh_per_degree": 0.818, "runs": 6, "kind": "room"}}, reason)
+    assert s.extra_state_attributes["source"] == "thermal"
+    assert s.extra_state_attributes["thermal_reason"] == reason
+
+
+def test_a_room_on_its_model_and_a_tank_publish_no_reason():
+    note = "room model: C 0.62 kWh/K, UA 33 W/K, G 45 W from 1075 hours"
+    on_model = _room_sensor({ENERGY: {"room": 8.2, "source": "room_model", "kind": "room", "modes": MODES}}, note)
+    assert "thermal_reason" not in on_model.extra_state_attributes
+    tank = _room_sensor({ENERGY: {"room": 1.6, "kwh_per_degree": 0.3, "kind": "tank"}}, "0.304 kWh/K from 8 runs (tank)")
+    assert "thermal_reason" not in tank.extra_state_attributes
+    none = _room_sensor(None, "no boost setpoint")
+    assert none.extra_state_attributes["thermal_reason"] == "no boost setpoint"        # unchanged: no figure at all
