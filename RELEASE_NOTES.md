@@ -43,6 +43,8 @@ Load Juggler and Load Insights are one integration from this release on (Load Ju
 
 ### Bug Fixes
 
+- **Max SOC, Min SOC and Excess each list their own left-out and spread loads** (Forecasts part): the three sensors' `inputs` attribute showed the same `left_out` and `spread_evenly`, those of the last one, so Max and Min SOC looked as if nothing was left out. Only the attribute was wrong; the numbers always used each reading's own list.
+
 - **A restart no longer deletes a meter's Base load sensors** (Load detection): whether a meter has a base load was judged from the hour Home Assistant started in, so a restart in a quiet hour could remove its Base load power and energy, and they stayed away until that hour came round at a reload. It now goes by the meter's highest hour of the day; a meter under 2 W all day still gets none. A sensor that was removed comes back, with its history, after updating.
 
 - **An export limit of 0 now means zero export; leave it empty for no limit** (hub settings, export page): until now 0 meant "no export limit", so a zero-export site (for example a Deye set to zero export) could not say so, and Excess never started from export there. Now an empty field means no limit, as 0 did before, and 0 means nothing may leave the site: Excess then judges the battery alone, as off-grid, and the battery gets no charge cap (slowing the charge would only curtail sooner). **After updating, a limit you had at 0 reads empty** (it meant no limit); set it to 0 again if your site really exports nothing.

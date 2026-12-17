@@ -202,6 +202,17 @@ def test_the_minimum_cap_holds_it_to_100_or_the_target_and_keeps_the_raw_value()
     assert PL.capped_minimum(-3, 64) == (0, "0")
 
 
+def test_each_planning_reading_owns_its_inputs_so_the_caller_can_label_them_apart():
+    # the coordinator adds each reading's own left_out / spread_evenly to its "inputs"; one dict shared by the
+    # three readings made the last one (excess) overwrite the others' (Gitea #61)
+    cfg = {"days": 5, "production_scale": 0.95, "consumption_scale": 1.0, "floor": 10,
+           "weights": {"target": ((24, 0.9), (24, 0.9)), "minimum": ((48, 0.5), (48, 0.5)), "excess": ((24, 0), (24, 0))}}
+    out = PL.plan_all(NOW, {k: 0.5 for k in KEYS}, day_sun(3.0), 50.0, 60.0, 90.0, cfg)
+    out["target"]["attributes"]["inputs"]["left_out"] = ["Pond EVSE"]
+    assert "left_out" not in out["minimum"]["attributes"]["inputs"]
+    assert "left_out" not in out["excess"]["attributes"]["inputs"]
+
+
 def test_plan_all_caps_the_minimum_only_with_the_option_and_says_by_what():
     cfg = {"days": 5, "production_scale": 1.0, "consumption_scale": 1.0, "floor": 10, "hold_above_minimum": True,
            "weights": {"target": ((24, 0.9), (24, 0.9)), "minimum": ((48, 0.5), (48, 0.5)), "excess": ((24, 0), (24, 0))}}

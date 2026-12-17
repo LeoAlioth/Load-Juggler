@@ -411,7 +411,8 @@ def plan_all(now: datetime, use: Dict[float, float], production: Dict[float, flo
         if bal is None or (n == "excess" and soc is None):
             return None
         v, a = read(bal)
-        return {"value": v, "attributes": {**a, **common, "weights": weights_of(n), **(extra or {})}}
+        return {"value": v, "attributes": {**a, **common, "inputs": dict(common["inputs"]),
+                                           "weights": weights_of(n), **(extra or {})}}
 
     out = {
         "target": one("target", days * 24, False, lambda b: target(b, full_soc, capacity, tz, float(cfg.get("export_limit") or 0.0))),
