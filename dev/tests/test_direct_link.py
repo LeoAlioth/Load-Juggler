@@ -113,7 +113,7 @@ async def test_migrating_a_2x_entry_switches_off_its_empty_links(hass):
     hub = _entry(hass, {CONF_NAME: "Hub", CONF_ENTITY_ID: "hub", ENTRY_TYPE: ENTRY_TYPE_HUB},
                  **{CONF_PACING_ENERGY_ENTITY_ID: "sensor.li_daily_excess"})
     assert await async_migrate_entry(hass, hub)
-    assert (hub.version, hub.minor_version) == (3, 2)
+    assert (hub.version, hub.minor_version) == (3, 3)
     assert hub.options[toggle_key(CONF_PACING_HORIZON_ENTITY_ID)] is False
     assert toggle_key(CONF_PACING_ENERGY_ENTITY_ID) not in hub.options
 

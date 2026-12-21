@@ -186,7 +186,28 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
         hass.config_entries.async_update_entry(
             entry, options=links_off_where_empty(dict(entry.data), dict(entry.options)), minor_version=2)
+    if entry.minor_version < 3:
+        _drop_stale_references(hass, entry)
     return True
+
+
+def _drop_stale_references(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """3.2 -> 3.3: a hub loses the 2.x own-entity keys; a Load detection / Forecasts part loses the input entities
+    that were deleted for good (in the registry's deleted list, in neither the registry nor the state machine)."""
+    from .insights.const import CONF_INPUT_ENTITIES
+    from .legacy.juggler import drop_dead_hub_keys, prune_deleted_inputs
+
+    data, options = dict(entry.data), dict(entry.options)
+    kind = data.get(ENTRY_TYPE, ENTRY_TYPE_HUB)
+    if kind == ENTRY_TYPE_HUB:
+        data, options = drop_dead_hub_keys(data, options)
+    elif kind in (ENTRY_TYPE_DETECTION, ENTRY_TYPE_FORECASTS):
+        registry = er.async_get(hass)
+        deleted = {d.entity_id for d in registry.deleted_entities.values()}
+        options = prune_deleted_inputs(
+            options, CONF_INPUT_ENTITIES,
+            lambda e: e in deleted and registry.async_get(e) is None and hass.states.get(e) is None)
+    hass.config_entries.async_update_entry(entry, data=data, options=options, minor_version=3)
 
 
 def _charger_phase_count(entry: ConfigEntry) -> int:

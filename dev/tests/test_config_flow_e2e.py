@@ -1707,7 +1707,7 @@ async def test_migrated_load_entry_sets_up(hass: HomeAssistant, mock_hub_entry):
     await hass.async_block_till_done()
 
     assert entry.state is ConfigEntryState.LOADED
-    assert (entry.version, entry.minor_version) == (3, 2)   # the 2.x chain, then 3.1, then the link toggles
+    assert (entry.version, entry.minor_version) == (3, 3)   # the 2.x chain, then 3.1, the link toggles, the stale references
     assert entry.data[ENTRY_TYPE] == ENTRY_TYPE_LOAD
     assert entry.entry_id in hass.data[DOMAIN]["loads"]
     assert entry.entry_id in hass.data[DOMAIN]["load_allocations"]

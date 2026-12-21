@@ -376,3 +376,20 @@ def to_v3(data: dict, options: dict) -> tuple[dict, dict]:
         if merged.get(CONF_MAIN_BREAKER_RATING) is None:
             options[CONF_MAIN_BREAKER_RATING] = DEFAULT_MAIN_BREAKER_RATING
     return data, options
+
+
+# 3.2 -> 3.3: keys 2.x wrote on a hub for entities of its own that 3.x no longer has (nothing reads them any more)
+_DEAD_HUB_KEYS = ("allow_grid_charging_entity_id", "battery_soc_target_entity_id", "charging_mode_entity_id",
+                  "power_buffer_entity_id")
+
+
+def drop_dead_hub_keys(data: dict, options: dict) -> tuple[dict, dict]:
+    """On copies: the 2.x hub's own-entity keys, gone from both stores."""
+    return ({k: v for k, v in data.items() if k not in _DEAD_HUB_KEYS},
+            {k: v for k, v in options.items() if k not in _DEAD_HUB_KEYS})
+
+
+def prune_deleted_inputs(options: dict, key: str, is_gone) -> dict:
+    """On a copy: the entity ids under ``key`` that ``is_gone`` says were deleted for good."""
+    kept = [e for e in options.get(key) or [] if not is_gone(e)]
+    return {**options, key: kept} if key in options and len(kept) != len(options[key]) else dict(options)

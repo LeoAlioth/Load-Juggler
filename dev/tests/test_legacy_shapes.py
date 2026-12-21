@@ -61,7 +61,7 @@ async def test_a_2x_entry_of_the_new_domain_migrates_to_3_1(hass):
     e = MockConfigEntry(domain=DOMAIN, version=2, minor_version=12, data={"entry_type": "hub", "entity_id": "hub"})
     e.add_to_hass(hass)
     assert await async_migrate_entry(hass, e)
-    assert (e.version, e.minor_version) == (3, 2) and e.options["site_type"] == "off_grid"
+    assert (e.version, e.minor_version) == (3, 3) and e.options["site_type"] == "off_grid"
 
 
 async def test_a_newer_entry_is_refused(hass):

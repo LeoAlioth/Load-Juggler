@@ -43,6 +43,7 @@ Load Juggler and Load Insights are one integration from this release on (Load Ju
 
 ### Bug Fixes
 
+- **No more "unknown entity" repairs from old settings**: the update removes four leftover 2.x keys on the hub (they named entities Load Juggler no longer has, and nothing read them), and drops entities that were deleted for good from the *Load detection* and *Forecasts* input lists. Nothing is lost: an entity that still exists, or is only temporarily unavailable, stays.
 - **Max SOC, Min SOC and Excess each list their own left-out and spread loads** (Forecasts part): the three sensors' `inputs` attribute showed the same `left_out` and `spread_evenly`, those of the last one, so Max and Min SOC looked as if nothing was left out. Only the attribute was wrong; the numbers always used each reading's own list.
 
 - **A restart no longer deletes a meter's Base load sensors** (Load detection): whether a meter has a base load was judged from the hour Home Assistant started in, so a restart in a quiet hour could remove its Base load power and energy, and they stayed away until that hour came round at a reload. It now goes by the meter's highest hour of the day; a meter under 2 W all day still gets none. A sensor that was removed comes back, with its history, after updating.
